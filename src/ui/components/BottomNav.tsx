@@ -1,0 +1,113 @@
+import { ART_MANIFEST, artUrl } from '../../game/ArtManifest';
+import type { MetaSaveState } from '../../game/GameTypes';
+import type { LobbyTab } from '../GameStore';
+
+interface BottomNavProps {
+  activeTab: LobbyTab;
+  save: MetaSaveState;
+  onChangeTab: (tab: LobbyTab) => void;
+}
+
+const NAV_ITEMS: ReadonlyArray<{
+  id: LobbyTab;
+  label: string;
+  icon: string;
+}> = [
+  { id: 'tower', label: 'TOWER', icon: ART_MANIFEST.uiKit.iconTower },
+  { id: 'units', label: 'UNITS', icon: ART_MANIFEST.uiKit.iconUnits },
+  { id: 'skills', label: 'SKILLS', icon: ART_MANIFEST.uiKit.iconSkills },
+  { id: 'parts', label: 'PARTS', icon: ART_MANIFEST.uiKit.iconParts },
+  { id: 'gacha', label: 'GACHA', icon: ART_MANIFEST.uiKit.iconGacha },
+  { id: 'forge', label: 'FORGE', icon: ART_MANIFEST.uiKit.iconForge },
+];
+
+export function BottomNav({ activeTab, save, onChangeTab }: BottomNavProps) {
+  return (
+    <nav
+      aria-label="Main Navigation"
+      className="pointer-events-auto relative z-30 mt-1 flex h-[60px] shrink-0 items-stretch overflow-visible px-1"
+    >
+      {/* Crisp Vector Neo-Shibuya Dark Halftone Bottom Nav Bar */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[56px] overflow-hidden border-t-2 border-white bg-[#0b0e14] shadow-[0_-4px_14px_rgba(0,0,0,0.85)]"
+      >
+        <div
+          className="absolute inset-0 opacity-20"
+          style={{
+            backgroundImage: 'radial-gradient(rgba(255,255,255,0.4) 1px, transparent 1px)',
+            backgroundSize: '5px 5px',
+            maskImage:
+              'radial-gradient(circle at 0% 100%, #000 0%, transparent 28%), radial-gradient(circle at 100% 100%, #000 0%, transparent 28%)',
+            WebkitMaskImage:
+              'radial-gradient(circle at 0% 100%, #000 0%, transparent 28%), radial-gradient(circle at 100% 100%, #000 0%, transparent 28%)',
+            maskComposite: 'add',
+          }}
+        />
+      </div>
+
+      <div className="relative z-10 grid w-full grid-cols-6 items-end pb-1">
+        {NAV_ITEMS.map((item) => {
+          const isActive = activeTab === item.id;
+          const showGachaDot = item.id === 'gacha' && save.specialGachaPullsLeft > 0;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              data-tutorial-target={item.id === 'gacha' ? 'nav-gacha' : undefined}
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => onChangeTab(item.id)}
+              className={`group relative flex h-[54px] flex-col items-center justify-end pb-1 transition-transform duration-150 active:scale-95 ${
+                isActive ? 'z-20' : 'z-10'
+              }`}
+            >
+              {/* Razor-sharp CSS Hot-Pink + Gold Skewed Pop-up Plate for Active Tab */}
+              {isActive && (
+                <div
+                  aria-hidden="true"
+                  className="ns-nav-plate-pop pointer-events-none absolute -top-2 right-[1px] bottom-[-4px] left-[1px] -skew-x-7 border-t-[2.5px] border-r-2 border-l-2 border-[#f3e600] bg-gradient-to-b from-[#ff1e5a] to-[#c90f45] shadow-[3px_0_0_#000,-2px_0_0_#000,0_-2px_10px_rgba(255,30,90,0.45)]"
+                />
+              )}
+
+              {/* Icon (pops up larger and breaks the top edge when active) */}
+              <div
+                className={`relative z-10 flex items-center justify-center transition-transform duration-150 ${
+                  isActive
+                    ? 'ns-nav-icon-pop -translate-y-1.5 scale-115'
+                    : 'group-hover:-translate-y-0.5 group-hover:scale-105'
+                }`}
+              >
+                <img
+                  src={artUrl(item.icon)}
+                  alt=""
+                  className={`object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.9)] ${
+                    isActive ? 'h-9 w-9' : 'h-6.5 w-6.5 opacity-95'
+                  }`}
+                />
+                {showGachaDot && (
+                  <img
+                    src={artUrl(ART_MANIFEST.uiKit.accentNotifDot)}
+                    alt=""
+                    aria-hidden="true"
+                    className="ns-notif-bounce pointer-events-none absolute -top-1 -right-1.5 h-3 w-3 object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
+                  />
+                )}
+              </div>
+
+              {/* Crisp uppercase label */}
+              <span
+                className={`ctr-font-display relative z-10 mt-0.5 text-[9px] leading-none font-bold tracking-[0.06em] uppercase ${
+                  isActive
+                    ? 'ns-text-stroke-sm text-white'
+                    : 'text-slate-200/90 group-hover:text-white'
+                }`}
+              >
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}

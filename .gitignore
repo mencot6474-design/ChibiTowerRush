@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.vite/
+_tmp/
+smoke-output/
+.agents/
+.env
+.env.*
+*.zip
+.DS_Store
+Thumbs.db

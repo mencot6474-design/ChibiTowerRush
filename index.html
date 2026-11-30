@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Chibi Tower Rush</title>
+    <link rel="icon" type="image/webp" href="./ui-kit/icon-tower.webp" />
+    <meta name="theme-color" content="#080a0e" />
+    <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Exo+2:ital,wght@0,600;0,700;0,800;1,700&family=Kanit:ital,wght@1,800;1,900&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Exo+2:ital,wght@0,600;0,700;0,800;1,700&family=Kanit:ital,wght@1,800;1,900&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+  </head>
+  <body class="bg-[#080a0e] text-[#f1f5f9] overflow-hidden select-none">
+    <div id="app" class="ctr-viewport">
+      <div id="stageShell" class="ctr-stage-shell">
+        <div id="pixiRoot" class="ctr-pixi-root"></div>
+        <div id="hudRoot" class="ctr-hud-root"></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

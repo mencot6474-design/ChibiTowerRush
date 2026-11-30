@@ -1,0 +1,1866 @@
+import {
+  Application,
+  Assets,
+  BitmapFont,
+  BitmapText,
+  Container,
+  Graphics,
+  Rectangle,
+  Sprite,
+  Texture,
+} from 'pixi.js';
+import { assetUrl } from '../game/AssetUrl';
+import { ART_MANIFEST, chibiAttackUrl, chibiIdleUrl } from '../game/ArtManifest';
+import { computeCombatEventSchedule } from '../game/CombatEngine';
+import type { CombatState, CombatVisualEvent, StatArchetype, VfxSheetId } from '../game/GameTypes';
+import { assetPrewarmer } from './AssetPrewarmer';
+
+const LOBBY_TAB_BACKDROPS = [
+  'lobby-sanctum',
+  'bg-units',
+  'bg-skills',
+  'bg-parts',
+  'bg-gacha',
+  'bg-forge',
+] as const;
+
+const ALL_VFX_SHEETS: readonly VfxSheetId[] = [
+  'str-slash',
+  'agi-flurry',
+  'int-plasma',
+  'frost-lance',
+  'void-curse',
+  'mhp-bash',
+  'guard-aegis',
+  'heal-mend',
+  'buff-surge',
+  'cross-combo',
+];
+
+const VFX_FPS = 18;
+const VFX_BASE_SIZE = 188;
+
+const STAT_VFX_COLOR: Record<StatArchetype, number> = {
+  STR: 0xff3358,
+  AGI: 0xd8ff00,
+  INT: 0x00f0ff,
+  MHP: 0x38bdf8,
+};
+
+export const LOGICAL_WIDTH = 390;
+export const LOGICAL_HEIGHT = 693;
+
+const ATTACK_DURATION = 0.3;
+const SWITCH_DURATION = 0.26;
+
+interface IdlePose {
+  scaleX: number;
+  scaleY: number;
+  skewX: number;
+}
+
+/**
+ * Grounded 2D RPG breathing & stance weight shift (feet stay planted on ground shadow).
+ * Asymmetric breath curve + volume-preserving squash/stretch + subtle ankle-anchored sway.
+ */
+function computeGroundedIdle(
+  t: number,
+  phaseOffset: number,
+  tempo: number,
+  amplitude: number,
+  out: IdlePose,
+): IdlePose {
+  const w = t * tempo + phaseOffset;
+  // Asymmetric inhale/exhale wave: slightly sharper inhale, gentle relaxed exhale
+  const breath = (Math.sin(w) + 0.25 * Math.sin(w * 2 - 0.6)) / 1.25;
+  const sway = Math.sin(w * 0.5 + 0.4);
+  out.scaleY = 1 + breath * 0.026 * amplitude;
+  out.scaleX = 1 - breath * 0.017 * amplitude;
+  out.skewX = sway * 0.018 * amplitude;
+  return out;
+}
+
+interface AttackMotion {
+  dx: number;
+  dy: number;
+  scaleX: number;
+  scaleY: number;
+  skewX: number;
+}
+
+/**
+ * 3-Phase Anime Attack Choreography (animator-2d-game-fx):
+ * 0.00 - 0.18: Anticipation (pullback + crouch squash)
+ * 0.18 - 0.38: Snap Strike (fast lunge + forward stretch + hop arc)
+ * 0.38 - 1.00: Follow-Through & Ease-Out Settle (smooth return + landing settle)
+ * Allocation-free: writes directly into caller-provided `out` buffer.
+ */
+function computeAttackMotion(progress: number, dir: 1 | -1, out: AttackMotion): AttackMotion {
+  const p = Math.max(0, Math.min(1, progress));
+  if (p < 0.18) {
+    const u = p / 0.18;
+    const easeIn = u * u;
+    out.dx = -dir * 11 * easeIn;
+    out.dy = 2 * easeIn;
+    out.scaleX = 1 + 0.11 * easeIn;
+    out.scaleY = 1 - 0.11 * easeIn;
+    out.skewX = dir * 0.09 * easeIn;
+    return out;
+  }
+  if (p < 0.38) {
+    const u = (p - 0.18) / 0.2;
+    const easeOut = 1 - Math.pow(1 - u, 3);
+    const arc = Math.sin(u * Math.PI);
+    out.dx = dir * (-11 + 88 * easeOut);
+    out.dy = -dir * 34 * easeOut - arc * 12;
+    out.scaleX = 1.11 + 0.06 * easeOut;
+    out.scaleY = 0.89 + 0.03 * easeOut;
+    out.skewX = dir * (0.09 - 0.23 * easeOut);
+    return out;
+  }
+  const u = (p - 0.38) / 0.62;
+  const easeOut = 1 - Math.pow(1 - u, 3);
+  const settle = 1 - easeOut;
+  const landingSquash = Math.sin(u * Math.PI) * (1 - u) * 0.08;
+  out.dx = dir * 77 * settle;
+  out.dy = -dir * 34 * settle;
+  out.scaleX = 1 + 0.17 * settle + landingSquash;
+  out.scaleY = 1 - 0.08 * settle - landingSquash;
+  out.skewX = -dir * 0.14 * settle;
+  return out;
+}
+const COMBAT_ENEMY_X = 304;
+const COMBAT_ENEMY_Y = 342;
+const COMBAT_PLAYER_X = 84;
+const COMBAT_PLAYER_Y = 396;
+const RUN_PLAYER_X = 195;
+const RUN_PLAYER_Y = 398;
+
+const POPUP_FONT_NAME = 'CtrPopupBitmapFont';
+const POPUP_FONT_BASE_SIZE = 48;
+
+interface FloatingPopup {
+  text: BitmapText;
+  vx: number;
+  vy: number;
+  baseScale: number;
+  isBig: boolean;
+  age: number;
+  life: number;
+  maxLife: number;
+}
+
+interface AmbientMote {
+  gfx: Graphics;
+  baseX: number;
+  y: number;
+  speedY: number;
+  phase: number;
+  swayAmp: number;
+}
+
+interface SparkParticle {
+  gfx: Graphics;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+}
+
+interface ActiveSpriteVfx {
+  sprite: Sprite;
+  frames: Texture[];
+  frame: number;
+  fps: number;
+}
+
+export class TowerPixiStage {
+  private app: Application | null = null;
+  private worldLayer: Container | null = null;
+  private backdropLayer: Container | null = null;
+  private arenaLayer: Container | null = null;
+  private entityLayer: Container | null = null;
+  private vfxLayer: Container | null = null;
+
+  private currentBackdropId = '';
+  private currentMode: 'lobby' | 'sortie' | 'lobbyBg' | 'run' | 'combat' = 'lobby';
+  private lobbyPreviewKey = '';
+
+  private lobbySprites: Array<{ sprite: Sprite; baseScale: number; flipX: boolean }> = [];
+  private playerSprite: Sprite | null = null;
+  private enemySprite: Sprite | null = null;
+  private playerTargetH = 122;
+  private enemyTargetH = 136;
+  private shadowTexture: Texture | null = null;
+  private ambientMotes: AmbientMote[] = [];
+
+  private activePlayerId = '';
+  private activeEnemyId = '';
+  private playerAttackTimer = 0;
+  private playerAttackDuration = ATTACK_DURATION;
+  private enemyAttackTimer = 0;
+  private enemyAttackDuration = ATTACK_DURATION;
+  private playerSwitchTimer = 0;
+  private playerShakeTimer = 0;
+  private enemyShakeTimer = 0;
+  private playerFlashTimer = 0;
+  private enemyFlashTimer = 0;
+  private enemyDeathTimer = 0;
+  private playerDeathTimer = 0;
+  private enemyDead = false;
+  private playerDead = false;
+  private playerBaseScale = 1;
+  private enemyBaseScale = 1;
+  private playerSquashX = 1;
+  private playerSquashY = 1;
+  private playerSquashVx = 0;
+  private playerSquashVy = 0;
+  private enemySquashX = 1;
+  private enemySquashY = 1;
+  private enemySquashVx = 0;
+  private enemySquashVy = 0;
+  private trauma = 0;
+  private zoomPunch = 0;
+  private shakeTime = 0;
+  private hitStopTimer = 0;
+  private baseWorldX = 0;
+  private baseWorldY = 0;
+  private baseWorldScale = 1;
+  private elapsed = 0;
+  private scheduledImpacts: Array<{ delay: number; run: () => void }> = [];
+  private readonly idlePoseBuf: IdlePose = { scaleX: 1, scaleY: 1, skewX: 0 };
+  private readonly attackMotionBuf: AttackMotion = { dx: 0, dy: 0, scaleX: 1, scaleY: 1, skewX: 0 };
+  private mounted = false;
+
+  private static popupFontInstalled = false;
+  private popups: FloatingPopup[] = [];
+  private sparks: SparkParticle[] = [];
+  private spriteVfxs: ActiveSpriteVfx[] = [];
+  private popupPool: BitmapText[] = [];
+  private sparkPool: Graphics[] = [];
+  private spriteVfxPool: Sprite[] = [];
+  private vfxFrameCache = new Map<VfxSheetId, Texture[]>();
+  private vfxPreloadStarted = false;
+  private lobbyStageTexture: Texture | null = null;
+  private loadedBackdropUrl: string | null = null;
+  private loadedEnemyUrls: string[] = [];
+  private loadedLobbyUrls: string[] = [];
+  private loadedPlayerUrls = new Set<string>();
+  private cachedTextureLru = new Set<string>();
+  private pinnedTextureUrls = new Set<string>();
+  private texturePrefetchQueue: string[] = [];
+  private texturePrefetchSet = new Set<string>();
+  private texturePrefetchActive = 0;
+  private backdropRequestSeq = 0;
+  private stageRequestSeq = 0;
+  private contextLostHandler: ((e: Event) => void) | null = null;
+  private contextRestoredHandler: (() => void) | null = null;
+  private reducedMotion = false;
+  private lastPlayedEventsRef: readonly CombatVisualEvent[] | null = null;
+
+  setReducedMotion(enabled: boolean): void {
+    this.reducedMotion = enabled;
+    if (enabled) {
+      this.trauma = 0;
+      this.zoomPunch = 0;
+      this.hitStopTimer = 0;
+      this.playerShakeTimer = 0;
+      this.enemyShakeTimer = 0;
+      this.playerFlashTimer = 0;
+      this.enemyFlashTimer = 0;
+      if (this.playerSprite) this.playerSprite.tint = 0xffffff;
+      if (this.enemySprite) this.enemySprite.tint = 0xffffff;
+      if (this.worldLayer) {
+        this.worldLayer.scale.set(this.baseWorldScale);
+        this.worldLayer.x = this.baseWorldX;
+        this.worldLayer.y = this.baseWorldY;
+        this.worldLayer.rotation = 0;
+      }
+      for (const m of this.ambientMotes) {
+        m.gfx.visible = false;
+      }
+    } else {
+      for (const m of this.ambientMotes) {
+        m.gfx.visible = true;
+      }
+    }
+  }
+
+  private installPopupBitmapFont(reinstall = false): void {
+    if (reinstall && TowerPixiStage.popupFontInstalled) {
+      try {
+        BitmapFont.uninstall(POPUP_FONT_NAME);
+      } catch {
+        // Ignore if already uninstalled
+      }
+      TowerPixiStage.popupFontInstalled = false;
+    }
+    if (!TowerPixiStage.popupFontInstalled) {
+      BitmapFont.install({
+        name: POPUP_FONT_NAME,
+        resolution: 2,
+        style: {
+          fontFamily: 'Chakra Petch, Exo 2, sans-serif',
+          fontSize: POPUP_FONT_BASE_SIZE,
+          fontWeight: '700',
+          fill: 0xffffff,
+          stroke: { color: 0x080a0e, width: 6 },
+        },
+      });
+      TowerPixiStage.popupFontInstalled = true;
+    }
+  }
+
+  async mount(host: HTMLElement): Promise<void> {
+    const app = new Application();
+    await app.init({
+      preference: 'webgl',
+      antialias: true,
+      background: 0x080a0e,
+      resolution: Math.min(window.devicePixelRatio || 1, 3),
+      autoDensity: true,
+      resizeTo: host,
+    });
+
+    host.innerHTML = '';
+    host.appendChild(app.canvas);
+    this.app = app;
+    this.mounted = true;
+    if (import.meta.env.DEV) {
+      Object.assign(window, { app });
+    }
+
+    this.contextLostHandler = (e: Event) => {
+      e.preventDefault();
+    };
+    this.contextRestoredHandler = () => {
+      this.syncStageScale();
+      this.drawArenaPads(this.currentMode);
+    };
+    app.canvas.addEventListener('webglcontextlost', this.contextLostHandler, false);
+    app.canvas.addEventListener('webglcontextrestored', this.contextRestoredHandler, false);
+
+    const worldLayer = new Container();
+    this.worldLayer = worldLayer;
+    this.backdropLayer = new Container();
+    this.arenaLayer = new Container();
+    this.entityLayer = new Container();
+    this.vfxLayer = new Container();
+
+    worldLayer.addChild(this.backdropLayer, this.arenaLayer, this.entityLayer, this.vfxLayer);
+    app.stage.addChild(worldLayer);
+
+    this.drawArenaPads('lobby');
+    this.syncStageScale();
+    this.installPopupBitmapFont(false);
+    // Re-rasterize BitmapFont once external Google Fonts (Chakra Petch) finish loading on cold boot
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!this.mounted || !this.app) return;
+        this.installPopupBitmapFont(true);
+      });
+    }
+
+    app.renderer.on('resize', () => this.syncStageScale());
+    app.ticker.add((ticker) => {
+      const dt = Math.min(0.08, ticker.deltaMS / 1000);
+      this.update(dt);
+    });
+  }
+
+  private applyUniformScale(
+    sprite: Sprite,
+    tex: Texture,
+    targetHeight: number,
+    flipX = false,
+    maxWidth = 172,
+  ): number {
+    const scaleH = targetHeight / Math.max(1, tex.height);
+    const scaleW = maxWidth / Math.max(1, tex.width);
+    const s = Math.min(scaleH, scaleW);
+    sprite.scale.set(flipX ? -s : s, s);
+    return s;
+  }
+
+  private getShadowTexture(): Texture {
+    if (this.shadowTexture) return this.shadowTexture;
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.save();
+      ctx.translate(128, 32);
+      ctx.scale(1, 0.25);
+      const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, 122);
+      grad.addColorStop(0, 'rgba(6, 4, 12, 0.72)');
+      grad.addColorStop(0.36, 'rgba(8, 6, 14, 0.44)');
+      grad.addColorStop(0.7, 'rgba(8, 6, 14, 0.14)');
+      grad.addColorStop(1, 'rgba(8, 6, 14, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 122, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    this.shadowTexture = Texture.from(canvas);
+    return this.shadowTexture;
+  }
+
+  private addSoftGroundShadow(cx: number, cy: number, width: number, height: number, alpha = 1): void {
+    if (!this.arenaLayer) return;
+    const spr = new Sprite(this.getShadowTexture());
+    spr.anchor.set(0.5);
+    spr.x = cx;
+    spr.y = cy;
+    spr.width = width;
+    spr.height = height;
+    spr.alpha = alpha;
+    this.arenaLayer.addChild(spr);
+  }
+
+  private clearContainer(container: Container): void {
+    const removed = container.removeChildren();
+    for (const child of removed) {
+      child.destroy();
+    }
+  }
+
+  private drawArenaPads(mode: 'lobby' | 'sortie' | 'lobbyBg' | 'run' | 'combat'): void {
+    if (!this.arenaLayer) return;
+    this.currentMode = mode;
+    this.clearContainer(this.arenaLayer);
+
+    const g = new Graphics();
+    if (mode === 'lobby') {
+      // Subtle atmospheric scrim for Lobby showcase (lets warm terrace & castle art shine)
+      g.rect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT).fill({ color: 0x0b0e1a, alpha: 0.18 });
+    } else if (mode === 'sortie') {
+      // Tactical spotlight framing for Live-Stage Sortie Prep
+      g.rect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT).fill({ color: 0x090c17, alpha: 0.24 });
+    } else if (mode === 'lobbyBg') {
+      // Pure unobstructed Hub background for Roster & Gacha (no orphan floor shadow)
+      g.rect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT).fill({ color: 0x0b0e1a, alpha: 0.2 });
+    } else if (mode === 'run') {
+      // Vivid full-color world backdrop for Floor Picker / Events / Shop
+      g.rect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT).fill({ color: 0x0b0d17, alpha: 0.1 });
+    } else {
+      // Unobstructed full-bleed combat stage (zero top/bottom dark shadow boxes!)
+    }
+    this.arenaLayer.addChild(g);
+
+    if (mode === 'lobby' || mode === 'sortie') {
+      // Render illustrated Neo-Shibuya 3-Hero Rooftop Launch Stage (tower-squad-stage.webp) under the 3 chibis
+      const isSortie = mode === 'sortie';
+      const stageX = isSortie ? 230 : LOGICAL_WIDTH / 2;
+      const stageY = isSortie ? 280 : 456;
+      const targetW = isSortie ? 280 : 358;
+      const expectedMode = mode;
+
+      const stageContainer = new Container();
+      this.arenaLayer.addChild(stageContainer);
+
+      const attachStage = (tex: Texture) => {
+        if (!this.mounted || this.currentMode !== expectedMode || stageContainer.destroyed) return;
+        const spr = new Sprite(tex);
+        spr.anchor.set(0.5, 0.5);
+        const s = targetW / Math.max(1, tex.width);
+        spr.scale.set(s);
+        spr.x = stageX;
+        spr.y = stageY;
+        stageContainer.addChild(spr);
+      };
+
+      if (this.lobbyStageTexture) {
+        attachStage(this.lobbyStageTexture);
+      } else {
+        const stageUrl = assetUrl(ART_MANIFEST.uiKit.towerSquadStage);
+        void this.loadTextureSafe(stageUrl).then((tex) => {
+          if (!tex) return;
+          this.lobbyStageTexture = tex;
+          attachStage(tex);
+        });
+      }
+
+      // Grounded smooth radial AO contact shadows right on top of the 3 dark stage pads
+      if (isSortie) {
+        this.addSoftGroundShadow(144, 272, 52, 12, 0.88);
+        this.addSoftGroundShadow(316, 272, 52, 12, 0.88);
+        this.addSoftGroundShadow(230, 284, 72, 15, 0.94);
+      } else {
+        this.addSoftGroundShadow(86, 448, 64, 14, 0.88);
+        this.addSoftGroundShadow(304, 448, 64, 14, 0.88);
+        this.addSoftGroundShadow(195, 462, 90, 18, 0.94);
+      }
+    } else if (mode === 'run') {
+      this.addSoftGroundShadow(RUN_PLAYER_X, RUN_PLAYER_Y + 2, 92, 20, 0.9);
+    } else if (mode === 'combat') {
+      this.addSoftGroundShadow(COMBAT_ENEMY_X, COMBAT_ENEMY_Y + 3, 130, 26, 0.92);
+      this.addSoftGroundShadow(COMBAT_PLAYER_X, COMBAT_PLAYER_Y + 3, 108, 22, 0.9);
+    }
+
+    // Pooled ambient energy motes for subtle stage depth (disabled in reducedMotion)
+    this.ambientMotes = [];
+    const moteColors = [0x00f0ff, 0xd8ff00, 0xc084fc];
+    for (let i = 0; i < 7; i++) {
+      const m = new Graphics();
+      m.circle(0, 0, 1.5 + (i % 2) * 0.8).fill({ color: 0xffffff, alpha: 0.55 });
+      m.tint = moteColors[i % moteColors.length];
+      const baseX = 32 + ((i * 57) % (LOGICAL_WIDTH - 64));
+      const y = 80 + ((i * 93) % (LOGICAL_HEIGHT - 180));
+      m.x = baseX;
+      m.y = y;
+      m.visible = !this.reducedMotion;
+      this.arenaLayer.addChild(m);
+      this.ambientMotes.push({
+        gfx: m,
+        baseX,
+        y,
+        speedY: 9 + (i % 3) * 4,
+        phase: i * 1.15,
+        swayAmp: 6 + (i % 3) * 3,
+      });
+    }
+  }
+
+  private touchTextureUrl(url: string): void {
+    this.cachedTextureLru.delete(url);
+    this.cachedTextureLru.add(url);
+    const maxLru = 56;
+    if (this.cachedTextureLru.size <= maxLru) return;
+    for (const candidate of this.cachedTextureLru) {
+      if (this.cachedTextureLru.size <= maxLru) break;
+      if (
+        this.pinnedTextureUrls.has(candidate) ||
+        candidate === this.loadedBackdropUrl ||
+        this.loadedLobbyUrls.includes(candidate) ||
+        this.loadedEnemyUrls.includes(candidate) ||
+        this.loadedPlayerUrls.has(candidate)
+      ) {
+        continue;
+      }
+      this.cachedTextureLru.delete(candidate);
+      void Assets.unload(candidate).catch(() => {});
+    }
+  }
+
+  private async loadTextureSafe(url: string, trackLru = true): Promise<Texture | null> {
+    try {
+      const existing = Assets.get<Texture>(url);
+      if (existing) {
+        if (trackLru) this.touchTextureUrl(url);
+        return existing;
+      }
+      const tex = (await Assets.load(url)) as Texture;
+      if (tex && trackLru) {
+        this.touchTextureUrl(url);
+      }
+      return tex;
+    } catch {
+      return null;
+    }
+  }
+
+  private async loadVfxFrames(vfxId: VfxSheetId): Promise<Texture[] | null> {
+    const cached = this.vfxFrameCache.get(vfxId);
+    if (cached) return cached;
+
+    const baseTex = await this.loadTextureSafe(assetUrl(`vfx/vfx-${vfxId}.jpg`), false);
+    if (!baseTex) return null;
+
+    const cols = 4;
+    const rows = 2;
+    const fw = Math.floor(baseTex.width / cols);
+    const fh = Math.floor(baseTex.height / rows);
+    const inset = 3;
+    const frames: Texture[] = [];
+    for (let i = 0; i < cols * rows; i++) {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const frame = new Rectangle(
+        col * fw + inset,
+        row * fh + inset,
+        Math.max(1, fw - inset * 2),
+        Math.max(1, fh - inset * 2),
+      );
+      frames.push(new Texture({ source: baseTex.source, frame }));
+    }
+    this.vfxFrameCache.set(vfxId, frames);
+    return frames;
+  }
+
+  ensureVfxPreloaded(): void {
+    if (this.vfxPreloadStarted) return;
+    this.vfxPreloadStarted = true;
+    void Promise.all(ALL_VFX_SHEETS.map((id) => this.loadVfxFrames(id)));
+  }
+
+  private pumpTexturePrefetch(): void {
+    const maxConcurrency = 3;
+    while (this.texturePrefetchActive < maxConcurrency && this.texturePrefetchQueue.length > 0) {
+      const url = this.texturePrefetchQueue.shift();
+      if (!url) break;
+      this.texturePrefetchSet.delete(url);
+      if (Assets.get<Texture>(url)) {
+        this.touchTextureUrl(url);
+        continue;
+      }
+      this.texturePrefetchActive += 1;
+      void this.loadTextureSafe(url).finally(() => {
+        this.texturePrefetchActive = Math.max(0, this.texturePrefetchActive - 1);
+        if (this.mounted && this.texturePrefetchQueue.length > 0) {
+          window.setTimeout(() => this.pumpTexturePrefetch(), 0);
+        }
+      });
+    }
+  }
+
+  private enqueuePixiTextures(urls: readonly string[], highPriority = false): void {
+    let added = false;
+    for (const url of urls) {
+      if (!url) continue;
+      if (Assets.get<Texture>(url)) {
+        this.touchTextureUrl(url);
+        continue;
+      }
+      if (this.texturePrefetchSet.has(url)) continue;
+      this.texturePrefetchSet.add(url);
+      if (highPriority) {
+        this.texturePrefetchQueue.unshift(url);
+      } else {
+        this.texturePrefetchQueue.push(url);
+      }
+      added = true;
+    }
+    if (added) {
+      this.pumpTexturePrefetch();
+    }
+  }
+
+  pinSquadTextures(chibiIds: readonly string[]): void {
+    this.pinnedTextureUrls.clear();
+    for (const bg of LOBBY_TAB_BACKDROPS) {
+      this.pinnedTextureUrls.add(assetUrl(`worlds/${bg}.webp`));
+    }
+    for (const id of chibiIds) {
+      if (!id) continue;
+      this.pinnedTextureUrls.add(chibiIdleUrl(id));
+      this.pinnedTextureUrls.add(chibiAttackUrl(id));
+    }
+  }
+
+  prewarmLobbyBackdrops(): void {
+    const urls = LOBBY_TAB_BACKDROPS.map((bg) => assetUrl(`worlds/${bg}.webp`));
+    this.enqueuePixiTextures(urls, false);
+  }
+
+  warmDomImages(urls: readonly string[], highPriority = false): void {
+    assetPrewarmer.enqueue(urls, highPriority);
+  }
+
+  /**
+   * Silently pre-warms squad heroes, upcoming floor room enemies, entire sector pool,
+   * backdrops, and combat VFX in the background — making tab and floor switches instant.
+   */
+  prefetchRunAssets(
+    squadIds: readonly string[],
+    upcomingEnemyIds: readonly string[],
+    backdropIds: readonly string[] = [],
+  ): void {
+    this.pinSquadTextures(squadIds);
+    this.ensureVfxPreloaded();
+
+    const highUrls = new Set<string>();
+    for (const id of squadIds) {
+      if (!id) continue;
+      highUrls.add(chibiIdleUrl(id));
+      highUrls.add(chibiAttackUrl(id));
+    }
+    for (const bg of backdropIds) {
+      if (!bg) continue;
+      highUrls.add(assetUrl(`worlds/${bg}.webp`));
+    }
+
+    const enemyUrls = new Set<string>();
+    for (const id of upcomingEnemyIds) {
+      if (!id) continue;
+      enemyUrls.add(chibiIdleUrl(id));
+      enemyUrls.add(chibiAttackUrl(id));
+    }
+
+    const highList = Array.from(highUrls);
+    const enemyList = Array.from(enemyUrls);
+    this.enqueuePixiTextures(highList, true);
+    this.enqueuePixiTextures(enemyList, false);
+    this.warmDomImages(highList, true);
+    this.warmDomImages(enemyList, false);
+  }
+
+  private spawnSpriteVfx(vfxId: VfxSheetId, x: number, y: number, scale = 1.15, fps = VFX_FPS): void {
+    const spawnWithFrames = (frames: Texture[]) => {
+      if (!this.vfxLayer || frames.length === 0) return;
+      const sprite = this.spriteVfxPool.pop() ?? new Sprite(frames[0]);
+      sprite.texture = frames[0];
+      sprite.visible = true;
+      sprite.alpha = 1;
+      sprite.anchor.set(0.5);
+      sprite.x = x;
+      sprite.y = y;
+      const drawSize = VFX_BASE_SIZE * scale;
+      sprite.width = drawSize;
+      sprite.height = drawSize;
+      sprite.blendMode = 'add';
+      if (sprite.parent !== this.vfxLayer) {
+        this.vfxLayer.addChild(sprite);
+      }
+      this.spriteVfxs.push({ sprite, frames, frame: 0, fps });
+    };
+
+    const cached = this.vfxFrameCache.get(vfxId);
+    if (cached) {
+      spawnWithFrames(cached);
+      return;
+    }
+    void this.loadVfxFrames(vfxId).then((frames) => {
+      if (frames) spawnWithFrames(frames);
+    });
+  }
+
+  private async setBackdrop(backdropId: string): Promise<void> {
+    if (!this.backdropLayer || this.currentBackdropId === backdropId) return;
+    const reqId = ++this.backdropRequestSeq;
+    const nextUrl = assetUrl(`worlds/${backdropId}.webp`);
+    const tex = await this.loadTextureSafe(nextUrl);
+    if (reqId !== this.backdropRequestSeq || !tex || !this.backdropLayer) return;
+
+    this.currentBackdropId = backdropId;
+    const prevUrl = this.loadedBackdropUrl;
+    this.clearContainer(this.backdropLayer);
+    const spr = new Sprite(tex);
+    this.backdropLayer.addChild(spr);
+    this.fitBackdropSprite();
+    this.loadedBackdropUrl = nextUrl;
+
+    if (prevUrl && prevUrl !== nextUrl) {
+      this.triggerZoomPunch(0.04);
+    }
+  }
+
+  async showLobbyPreview(
+    teamIds: readonly string[],
+    backdropId: string,
+    formation: 'lobby' | 'sortie' = 'lobby',
+  ): Promise<void> {
+    if (!this.entityLayer) return;
+    const previewKey = `${backdropId}|${formation}|${teamIds.join(',')}`;
+    if (this.lobbyPreviewKey === previewKey && (teamIds.length === 0 || this.lobbySprites.length > 0)) {
+      return;
+    }
+    const reqId = ++this.stageRequestSeq;
+    this.lobbyPreviewKey = previewKey;
+
+    // Draw back flank Subs first (0, 2), then front-center Lead (1) last for crisp 2.5D depth layering
+    const drawOrder = teamIds.length >= 3 ? [0, 2, 1] : teamIds.map((_, idx) => idx);
+    const targetUrls = drawOrder.filter((i) => i < teamIds.length).map((i) => ({ i, url: chibiIdleUrl(teamIds[i]) }));
+
+    // Load backdrop + all team sprites in parallel before clearing old sprites (zero blank flash)
+    const [, loadedEntries] = await Promise.all([
+      this.setBackdrop(backdropId),
+      Promise.all(
+        targetUrls.map(async (entry) => ({
+          ...entry,
+          tex: await this.loadTextureSafe(entry.url),
+        })),
+      ),
+    ]);
+    if (reqId !== this.stageRequestSeq || !this.entityLayer) return;
+
+    const desiredMode = teamIds.length > 0 ? formation : 'lobbyBg';
+    if (this.currentMode !== desiredMode) {
+      this.drawArenaPads(desiredMode);
+    }
+
+    this.clearContainer(this.entityLayer);
+    this.lobbySprites = [];
+    this.playerSprite = null;
+    this.enemySprite = null;
+    this.activePlayerId = '';
+    this.activeEnemyId = '';
+    this.enemyDeathTimer = 0;
+    this.playerDeathTimer = 0;
+    this.enemyDead = false;
+    this.playerDead = false;
+    this.scheduledImpacts = [];
+    this.lastPlayedEventsRef = null;
+
+    const layout =
+      formation === 'sortie'
+        ? teamIds.length === 1
+          ? [{ x: 230, y: 284, targetH: 110, flipX: false }]
+          : [
+              { x: 144, y: 272, targetH: 86, flipX: false },
+              { x: 230, y: 284, targetH: 110, flipX: false },
+              { x: 316, y: 272, targetH: 86, flipX: true },
+            ]
+        : teamIds.length === 1
+          ? [{ x: 195, y: 462, targetH: 144, flipX: false }]
+          : [
+              { x: 86, y: 448, targetH: 110, flipX: false },
+              { x: 195, y: 462, targetH: 144, flipX: false },
+              { x: 304, y: 448, targetH: 110, flipX: true },
+            ];
+
+    const nextLobbyUrls: string[] = [];
+    for (const { i, url, tex } of loadedEntries) {
+      if (!tex) continue;
+      nextLobbyUrls.push(url);
+      const spr = new Sprite(tex);
+      spr.anchor.set(0.5, 0.96);
+      const flipX = layout[i].flipX;
+      const baseScale = this.applyUniformScale(spr, tex, layout[i].targetH, flipX);
+      spr.x = layout[i].x;
+      spr.y = layout[i].y;
+      this.entityLayer.addChild(spr);
+      this.lobbySprites.push({ sprite: spr, baseScale, flipX });
+    }
+
+    // Keep LRU cache warm instead of evicting squad textures on every tab / reward / shop screen
+    this.loadedLobbyUrls = nextLobbyUrls;
+  }
+
+  /**
+   * Seamless Jobmania Run Stage (Floor Picker, Shop, Rest, Event):
+   * Vivid full-color world backdrop + Active Player Chibi anchored lower-left beside the Hero Desk!
+   */
+  async showRunStage(activeChibiId: string, backdropId: string): Promise<void> {
+    if (!this.entityLayer) return;
+    const reqId = ++this.stageRequestSeq;
+    this.lobbyPreviewKey = '';
+
+    const needsPlayerTex =
+      activeChibiId !== this.activePlayerId ||
+      !this.playerSprite ||
+      this.lobbySprites.length > 0 ||
+      Boolean(this.enemySprite);
+    const idleUrl = chibiIdleUrl(activeChibiId);
+
+    const [, idleTex] = await Promise.all([
+      this.setBackdrop(backdropId),
+      needsPlayerTex ? this.loadTextureSafe(idleUrl) : Promise.resolve(null),
+    ]);
+    if (reqId !== this.stageRequestSeq || !this.entityLayer) return;
+
+    if (this.currentMode !== 'run') {
+      this.drawArenaPads('run');
+    }
+
+    if (this.lobbySprites.length > 0 || this.enemySprite) {
+      this.clearContainer(this.entityLayer);
+      this.lobbySprites = [];
+      this.enemySprite = null;
+      this.playerSprite = null;
+      this.activeEnemyId = '';
+      this.activePlayerId = '';
+    }
+    this.enemyDeathTimer = 0;
+    this.playerDeathTimer = 0;
+    this.enemyDead = false;
+    this.playerDead = false;
+    this.scheduledImpacts = [];
+    this.lastPlayedEventsRef = null;
+
+    if ((activeChibiId !== this.activePlayerId || !this.playerSprite) && idleTex) {
+      this.activePlayerId = activeChibiId;
+      this.playerTargetH = 122;
+      this.loadedPlayerUrls.add(idleUrl);
+      if (this.playerSprite) {
+        this.entityLayer.removeChild(this.playerSprite);
+        this.playerSprite.destroy();
+      }
+      const spr = new Sprite(idleTex);
+      spr.anchor.set(0.5, 0.92);
+      this.playerBaseScale = this.applyUniformScale(spr, idleTex, this.playerTargetH, false);
+      this.playerSquashX = 1;
+      this.playerSquashY = 1;
+      this.playerSquashVx = 0;
+      this.playerSquashVy = 0;
+      spr.x = RUN_PLAYER_X;
+      spr.y = RUN_PLAYER_Y;
+      this.entityLayer.addChild(spr);
+      this.playerSprite = spr;
+    }
+  }
+
+  async syncCombat(combat: CombatState, backdropId: string): Promise<void> {
+    if (!this.entityLayer) return;
+    const reqId = ++this.stageRequestSeq;
+    this.lobbyPreviewKey = '';
+    this.ensureVfxPreloaded();
+
+    const enemyId = combat.enemy.chibiId;
+    const playerId = combat.slots[combat.activeSlotIndex].chibiId;
+    const clearLobbyFirst = this.lobbySprites.length > 0;
+    const needEnemy = clearLobbyFirst || enemyId !== this.activeEnemyId || !this.enemySprite;
+    const needPlayer = clearLobbyFirst || playerId !== this.activePlayerId || !this.playerSprite;
+
+    const enemyIdleUrl = chibiIdleUrl(enemyId);
+    const enemyAttackUrl = chibiAttackUrl(enemyId);
+    const pIdleUrl = chibiIdleUrl(playerId);
+    const pAttackUrl = chibiAttackUrl(playerId);
+
+    // Load backdrop, enemy idle, and player idle in parallel (no serial waterfall!)
+    const [, enemyIdleTex, playerIdleTex] = await Promise.all([
+      this.setBackdrop(backdropId),
+      needEnemy ? this.loadTextureSafe(enemyIdleUrl) : Promise.resolve(null),
+      needPlayer ? this.loadTextureSafe(pIdleUrl) : Promise.resolve(null),
+    ]);
+    if (reqId !== this.stageRequestSeq || !this.entityLayer) return;
+
+    if (this.currentMode !== 'combat') {
+      this.drawArenaPads('combat');
+    }
+
+    if (clearLobbyFirst) {
+      this.clearContainer(this.entityLayer);
+      this.lobbySprites = [];
+      this.playerSprite = null;
+      this.enemySprite = null;
+      this.activePlayerId = '';
+      this.activeEnemyId = '';
+    }
+
+    if (combat.outcome === 'ongoing') {
+      if (this.enemyDead || this.enemyDeathTimer > 0) {
+        this.enemyDead = false;
+        this.enemyDeathTimer = 0;
+        if (this.enemySprite) {
+          this.enemySprite.alpha = 1;
+          this.enemySprite.tint = 0xffffff;
+        }
+      }
+      if (this.playerDead || this.playerDeathTimer > 0) {
+        this.playerDead = false;
+        this.playerDeathTimer = 0;
+        if (this.playerSprite) {
+          this.playerSprite.alpha = 1;
+          this.playerSprite.tint = 0xffffff;
+        }
+      }
+    }
+
+    if (needEnemy) {
+      this.enemyDead = false;
+      this.enemyDeathTimer = 0;
+      this.activeEnemyId = enemyId;
+      this.enemyTargetH = combat.enemy.isBoss ? 186 : combat.enemy.isElite ? 168 : 154;
+      void this.loadTextureSafe(enemyAttackUrl);
+      if (enemyIdleTex) {
+        if (this.enemySprite) {
+          this.entityLayer.removeChild(this.enemySprite);
+          this.enemySprite.destroy();
+        }
+        const spr = new Sprite(enemyIdleTex);
+        spr.anchor.set(0.5, 0.92);
+        this.enemyBaseScale = this.applyUniformScale(
+          spr,
+          enemyIdleTex,
+          this.enemyTargetH,
+          true,
+          combat.enemy.isBoss ? 210 : 185,
+        );
+        this.enemySquashX = 1;
+        this.enemySquashY = 1;
+        this.enemySquashVx = 0;
+        this.enemySquashVy = 0;
+        spr.x = COMBAT_ENEMY_X;
+        spr.y = COMBAT_ENEMY_Y;
+        this.entityLayer.addChildAt(spr, 0);
+        this.enemySprite = spr;
+        this.loadedEnemyUrls = [enemyIdleUrl, enemyAttackUrl];
+      }
+    }
+
+    if (needPlayer) {
+      this.activePlayerId = playerId;
+      this.playerTargetH = 148;
+      void this.loadTextureSafe(pAttackUrl);
+      this.loadedPlayerUrls.add(pIdleUrl);
+      this.loadedPlayerUrls.add(pAttackUrl);
+      if (playerIdleTex) {
+        if (this.playerSprite) {
+          this.entityLayer.removeChild(this.playerSprite);
+          this.playerSprite.destroy();
+        }
+        const spr = new Sprite(playerIdleTex);
+        spr.anchor.set(0.5, 0.92);
+        this.playerBaseScale = this.applyUniformScale(spr, playerIdleTex, this.playerTargetH, false);
+        this.playerSquashX = 1;
+        this.playerSquashY = 1;
+        this.playerSquashVx = 0;
+        this.playerSquashVy = 0;
+        spr.x = COMBAT_PLAYER_X;
+        spr.y = COMBAT_PLAYER_Y;
+        this.entityLayer.addChild(spr);
+        this.playerSprite = spr;
+      }
+    }
+
+    // Warm remaining squad members in background so FREE SWITCH is 0ms instant
+    for (const slot of combat.slots) {
+      if (slot.chibiId !== playerId) {
+        void this.loadTextureSafe(chibiIdleUrl(slot.chibiId));
+        void this.loadTextureSafe(chibiAttackUrl(slot.chibiId));
+      }
+    }
+
+    if (combat.lastEvents.length > 0 && combat.lastEvents !== this.lastPlayedEventsRef) {
+      this.lastPlayedEventsRef = combat.lastEvents;
+      this.playVisualEvents(combat.lastEvents);
+    }
+  }
+
+  playVisualEvents(events: readonly CombatVisualEvent[]): void {
+    const isBuffOnlySwitch =
+      events.some((e) => e.type === 'switchChibi') &&
+      !events.some((e) => e.type === 'playerAttack');
+    const schedule = computeCombatEventSchedule(events, this.reducedMotion);
+    const hitPoseDuration =
+      schedule.playerHitStepSec > 0
+        ? Math.min(ATTACK_DURATION, Math.max(0.16, schedule.playerHitStepSec * 1.15))
+        : ATTACK_DURATION;
+    let offset = 0;
+    let playerAttackCount = 0;
+    let enemyAttackCount = 0;
+    const scheduleOrRun = (delaySec: number, run: () => void): void => {
+      if (delaySec <= 0 || this.reducedMotion) {
+        run();
+      } else {
+        this.scheduledImpacts.push({ delay: delaySec, run });
+      }
+    };
+
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
+      const delaySec = schedule.delays[i] ?? 0;
+      const evOffset = offset;
+      if (ev.type === 'playerAttack') {
+        const hitIdx = playerAttackCount;
+        playerAttackCount += 1;
+        const spreadIdx = hitIdx;
+        scheduleOrRun(delaySec, () => {
+          const isOverkill = Boolean(ev.overkill);
+          const vfxColor = ev.crit
+            ? 0xd8ff00
+            : isOverkill
+              ? 0xff3358
+              : ev.stat
+                ? STAT_VFX_COLOR[ev.stat]
+                : 0xff3358;
+          const fallbackVfx: VfxSheetId =
+            ev.stat === 'AGI'
+              ? 'agi-flurry'
+              : ev.stat === 'INT'
+                ? 'int-plasma'
+                : ev.stat === 'MHP'
+                  ? 'mhp-bash'
+                  : 'str-slash';
+          this.triggerPlayerAttackPose(hitIdx === 0 ? ATTACK_DURATION : hitPoseDuration);
+          this.triggerSquash('player', hitIdx === 0 ? 1.18 : 1.12, hitIdx === 0 ? 0.86 : 0.9);
+          this.enemyShakeTimer = 0.24;
+          this.enemyFlashTimer = 0.12;
+          this.triggerSquash('enemy', hitIdx === 0 || isOverkill ? 1.24 : 1.18, hitIdx === 0 || isOverkill ? 0.78 : 0.84);
+          const fanX = ((spreadIdx % 3) - 1) * 14;
+          const fanY = ((spreadIdx % 2) - 0.5) * 14;
+          this.spawnSpriteVfx(
+            ev.vfxId ?? fallbackVfx,
+            COMBAT_ENEMY_X + fanX,
+            COMBAT_ENEMY_Y - 62 + fanY,
+            ev.crit ? 1.32 : isOverkill ? 1.22 : hitIdx > 0 ? 1.08 : 1.15,
+          );
+          this.spawnSparks(
+            COMBAT_ENEMY_X + fanX * 0.5,
+            COMBAT_ENEMY_Y - 58 + fanY * 0.5,
+            vfxColor,
+            ev.crit || isOverkill ? 10 : 6,
+          );
+          const traumaAmt =
+            hitIdx === 0 ? (ev.crit ? 0.56 : 0.3) : isOverkill ? 0.22 : ev.crit ? 0.2 : 0.14;
+          this.addTrauma(traumaAmt);
+          if ((ev.crit || isOverkill) && this.hitStopTimer <= 0) {
+            this.triggerHitStop(ev.crit ? 0.05 : 0.032);
+            this.triggerZoomPunch(ev.crit ? 0.026 : 0.018);
+          }
+          const label = isOverkill
+            ? ev.crit
+              ? `-${ev.damage} OVERKILL!`
+              : `-${ev.damage} OVERKILL`
+            : ev.crit
+              ? `-${ev.damage} CRIT!`
+              : ev.pierced
+                ? `-${ev.damage} PIERCE`
+                : `-${ev.damage}`;
+          this.spawnPopup(
+            label,
+            COMBAT_ENEMY_X + ((spreadIdx % 3) - 1) * 20,
+            COMBAT_ENEMY_Y - 106 - (spreadIdx % 5) * 14,
+            ev.crit ? 0xd8ff00 : isOverkill ? 0xff6b9d : 0xfecaca,
+            ev.crit ? 22 : isOverkill ? 20 : 18,
+            Boolean(ev.crit || isOverkill),
+          );
+        });
+      } else if (ev.type === 'comboMilestone') {
+        scheduleOrRun(delaySec, () => {
+          const c = STAT_VFX_COLOR[ev.stat];
+          this.spawnSpriteVfx('buff-surge', COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 54, 1.05);
+          this.spawnSparks(COMBAT_PLAYER_X + 10, COMBAT_PLAYER_Y - 55, c, 8);
+          this.triggerSquash('player', 0.88, 1.14);
+          this.addTrauma(0.34);
+          this.spawnPopup(ev.label, LOGICAL_WIDTH / 2, 316 - (evOffset % 4) * 10, 0xd8ff00, 20);
+        });
+      } else if (ev.type === 'crossCombo') {
+        scheduleOrRun(delaySec, () => {
+          if (!isBuffOnlySwitch) {
+            this.triggerPlayerAttackPose();
+            this.triggerSquash('player', 1.2, 0.84);
+          } else {
+            this.triggerSquash('player', 0.88, 1.16);
+          }
+          this.enemyShakeTimer = 0.3;
+          this.enemyFlashTimer = 0.2;
+          this.triggerSquash('enemy', 1.3, 0.74);
+          this.addTrauma(ev.guardBroken ? 0.85 : 0.65);
+          this.triggerHitStop(ev.guardBroken ? 0.095 : 0.075);
+          this.triggerZoomPunch(ev.guardBroken ? 0.05 : 0.036);
+          this.spawnSpriteVfx('cross-combo', COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 64, 1.48, 17);
+          this.spawnSparks(COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 60, 0x00f0ff, 14);
+          const heading = ev.guardBroken
+            ? `CROSS SYNC! GUARD BREAK -${ev.damage}`
+            : `CROSS SYNC! -${ev.damage}`;
+          this.spawnPopup(heading, LOGICAL_WIDTH / 2, 295, 0xd8ff00, 21, true);
+        });
+      } else if (ev.type === 'sigilShatter') {
+        scheduleOrRun(delaySec, () => {
+          const c = STAT_VFX_COLOR[ev.stat];
+          this.triggerPlayerAttackPose();
+          this.triggerSquash('player', 1.24, 0.82);
+          this.enemyShakeTimer = 0.28;
+          this.enemyFlashTimer = 0.18;
+          this.triggerSquash('enemy', 1.28, 0.76);
+          this.addTrauma(ev.maxOverbreak ? 0.78 : 0.48);
+          this.triggerHitStop(ev.maxOverbreak ? 0.085 : 0.055);
+          this.triggerZoomPunch(ev.maxOverbreak ? 0.045 : 0.028);
+          this.spawnSpriteVfx('cross-combo', COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 64, ev.maxOverbreak ? 1.45 : 1.2, 17);
+          this.spawnSparks(COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 60, c, ev.maxOverbreak ? 16 : 10);
+          const label = ev.maxOverbreak
+            ? `${ev.stat} SIGIL OVERBREAK ×${ev.stacks}!`
+            : `${ev.stat} SIGIL SHATTER ×${ev.stacks}!`;
+          this.spawnPopup(label, LOGICAL_WIDTH / 2, 282, c, 20, ev.maxOverbreak);
+        });
+      } else if (ev.type === 'switchChibi') {
+        scheduleOrRun(delaySec, () => {
+          if (isBuffOnlySwitch) {
+            this.playerAttackTimer = 0;
+          }
+          this.playerSwitchTimer = SWITCH_DURATION;
+          this.triggerSquash('player', 1.22, 0.8);
+          this.spawnSpriteVfx('buff-surge', COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 54, 1.0);
+          this.spawnSparks(COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 52, 0x00f0ff, 8);
+          this.spawnPopup('SWITCH!', COMBAT_PLAYER_X + 24, COMBAT_PLAYER_Y - 108, 0x00f0ff, 19);
+        });
+      } else if (ev.type === 'secondChance') {
+        scheduleOrRun(delaySec, () => {
+          this.playerDead = false;
+          this.playerDeathTimer = 0;
+          if (this.playerSprite) {
+            this.playerSprite.alpha = 1;
+            this.playerSprite.tint = 0xffffff;
+          }
+          this.triggerSquash('player', 0.84, 1.22);
+          this.addTrauma(0.55);
+          this.triggerHitStop(0.065);
+          this.triggerZoomPunch(0.035);
+          this.spawnSpriteVfx('heal-mend', COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 52, 1.35);
+          this.spawnSparks(COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 54, 0xd8ff00, 14);
+          this.spawnPopup(`SECOND CHANCE! +${ev.restoredHp} HP`, LOGICAL_WIDTH / 2, 305, 0xd8ff00, 20, true);
+        });
+      } else if (ev.type === 'enemyAttack') {
+        const hitIdx = enemyAttackCount;
+        enemyAttackCount += 1;
+        scheduleOrRun(delaySec, () => {
+          const fanX = ((hitIdx % 3) - 1) * 16;
+          const fanY = (hitIdx % 3) * 16;
+          this.triggerEnemyAttackPose(hitIdx === 0 ? ATTACK_DURATION : 0.26);
+          this.playerShakeTimer = 0.26;
+          this.triggerSquash('enemy', 1.15, 0.88);
+          if (ev.missed) {
+            this.spawnPopup('MISS!', COMBAT_PLAYER_X + 16 + fanX, COMBAT_PLAYER_Y - 105 - fanY, 0xe2e8f0, 18);
+          } else if (ev.damage === 0 && ev.blocked > 0) {
+            this.triggerSquash('player', 1.12, 0.9);
+            this.addTrauma(hitIdx === 0 ? 0.22 : 0.14);
+            this.spawnSpriteVfx('guard-aegis', COMBAT_PLAYER_X + fanX * 0.4, COMBAT_PLAYER_Y - 56 - fanY * 0.3, 1.05);
+            this.spawnPopup(
+              `GUARD ${ev.blocked}`,
+              COMBAT_PLAYER_X + 16 + fanX,
+              COMBAT_PLAYER_Y - 105 - fanY,
+              0x00f0ff,
+              18,
+            );
+          } else {
+            this.playerFlashTimer = 0.16;
+            this.triggerSquash('player', 1.24, 0.8);
+            this.addTrauma(hitIdx === 0 ? 0.45 : 0.24);
+            if (this.hitStopTimer <= 0) {
+              this.triggerHitStop(0.045);
+            }
+            this.spawnSpriteVfx('str-slash', COMBAT_PLAYER_X + fanX * 0.4, COMBAT_PLAYER_Y - 54 - fanY * 0.3, 1.0);
+            this.spawnSparks(COMBAT_PLAYER_X + fanX * 0.3, COMBAT_PLAYER_Y - 52 - fanY * 0.3, 0xff3358, 7);
+            this.spawnPopup(`-${ev.damage}`, COMBAT_PLAYER_X + 16 + fanX, COMBAT_PLAYER_Y - 105 - fanY, 0xff8fa3, 20);
+          }
+        });
+      } else if (ev.type === 'playerGuard') {
+        scheduleOrRun(delaySec, () => {
+          this.triggerSquash('player', 0.9, 1.12);
+          this.spawnSpriteVfx('guard-aegis', COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 56, 1.1);
+          this.spawnPopup(`+${ev.amount} GUARD`, COMBAT_PLAYER_X + 20, COMBAT_PLAYER_Y - 98 - (evOffset % 4) * 8, 0x00f0ff, 17);
+        });
+      } else if (ev.type === 'playerHeal' && ev.amount > 0) {
+        scheduleOrRun(delaySec, () => {
+          this.triggerSquash('player', 0.92, 1.1);
+          this.spawnSpriteVfx('heal-mend', COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 50, 1.1);
+          this.spawnPopup(`+${ev.amount} HP`, COMBAT_PLAYER_X + 20, COMBAT_PLAYER_Y - 98 - (evOffset % 4) * 8, 0x86efac, 18);
+        });
+      } else if (ev.type === 'offensiveHeal') {
+        scheduleOrRun(delaySec, () => {
+          this.enemyShakeTimer = 0.2;
+          this.enemyFlashTimer = 0.14;
+          this.triggerSquash('enemy', 1.18, 0.84);
+          this.addTrauma(0.32);
+          this.spawnSpriteVfx('heal-mend', COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 50, 1.0);
+          this.spawnSpriteVfx('int-plasma', COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 62, 1.2);
+          this.spawnSparks(COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 60, 0x86efac, 10);
+          this.spawnPopup(`OVERHEAL -${ev.damage}`, COMBAT_ENEMY_X - 10, COMBAT_ENEMY_Y - 114 - (evOffset % 4) * 8, 0x86efac, 19, true);
+        });
+      } else if (ev.type === 'timeTravel') {
+        scheduleOrRun(delaySec, () => {
+          this.triggerSquash('player', 0.88, 1.16);
+          this.addTrauma(0.42);
+          this.triggerHitStop(0.055);
+          this.triggerZoomPunch(0.032);
+          this.spawnSpriteVfx('buff-surge', COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 54, 1.3);
+          this.spawnSparks(COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 52, 0x00f0ff, 12);
+          this.spawnPopup(`TIME TRAVEL ×${ev.cycles}T!`, LOGICAL_WIDTH / 2, 282, 0x00f0ff, 21, true);
+        });
+      } else if (ev.type === 'buffBarrage') {
+        scheduleOrRun(delaySec, () => {
+          const c = STAT_VFX_COLOR[ev.stat];
+          this.enemyShakeTimer = 0.3;
+          this.enemyFlashTimer = 0.18;
+          this.addTrauma(0.62);
+          this.triggerHitStop(0.06);
+          this.triggerZoomPunch(0.042);
+          this.spawnSpriteVfx('cross-combo', COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 62, 1.38, 17);
+          this.spawnSparks(COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 60, c, 14);
+          const title = ev.isOvertime
+            ? `OVERTIME BARRAGE ×${ev.hits}! -${ev.totalDamage}`
+            : `BUFF BARRAGE ×${ev.hits}! -${ev.totalDamage}`;
+          this.spawnPopup(title, LOGICAL_WIDTH / 2, 296, 0xd8ff00, 20, true);
+        });
+      } else if (ev.type === 'skillVfx') {
+        scheduleOrRun(delaySec, () => {
+          const x = ev.target === 'enemy' ? COMBAT_ENEMY_X : COMBAT_PLAYER_X;
+          const y = ev.target === 'enemy' ? COMBAT_ENEMY_Y - 62 : COMBAT_PLAYER_Y - 52;
+          this.spawnSpriteVfx(ev.vfxId, x, y, 1.1);
+        });
+      } else if (ev.type === 'statusTick') {
+        scheduleOrRun(delaySec, () => {
+          const x = ev.target === 'enemy' ? COMBAT_ENEMY_X : COMBAT_PLAYER_X + 16;
+          const y = ev.target === 'enemy' ? COMBAT_ENEMY_Y - 105 : COMBAT_PLAYER_Y - 100;
+          this.spawnPopup(`-${ev.amount} ${ev.status.toUpperCase()}`, x, y, 0xe9d5ff, 16);
+        });
+      } else if (ev.type === 'bossPassive') {
+        scheduleOrRun(delaySec, () => {
+          this.triggerSquash('enemy', 1.12, 0.9);
+          this.spawnSpriteVfx('void-curse', COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 66, 1.15);
+          this.spawnSparks(COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 62, 0xff1e6e, 10);
+          this.spawnPopup(ev.name.toUpperCase(), COMBAT_ENEMY_X - 8, COMBAT_ENEMY_Y - 122, 0xff8fa3, 16, true);
+        });
+      } else if (ev.type === 'victory') {
+        scheduleOrRun(delaySec, () => {
+          this.enemyDead = true;
+          this.enemyDeathTimer = 1.05;
+          this.enemyFlashTimer = 0.24;
+          this.addTrauma(0.88);
+          this.triggerHitStop(0.09);
+          this.triggerZoomPunch(0.048);
+          this.spawnSparks(COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 58, 0xd8ff00, 14);
+          this.spawnSparks(COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 58, 0x00f0ff, 10);
+        });
+      } else if (ev.type === 'defeat') {
+        scheduleOrRun(delaySec, () => {
+          this.playerDead = true;
+          this.playerDeathTimer = 1.05;
+          this.playerFlashTimer = 0.24;
+          this.addTrauma(0.8);
+          this.triggerHitStop(0.08);
+          this.triggerZoomPunch(0.035);
+          this.spawnSparks(COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 52, 0xff3358, 12);
+        });
+      }
+      offset += 1;
+    }
+  }
+
+  private triggerPlayerAttackPose(duration = ATTACK_DURATION): void {
+    this.playerAttackDuration = Math.max(0.18, duration);
+    this.playerAttackTimer = this.playerAttackDuration;
+    if (!this.playerSprite || !this.activePlayerId) return;
+    const id = this.activePlayerId;
+    const url = chibiAttackUrl(id);
+    const cached = Assets.get<Texture>(url);
+    if (cached) {
+      this.playerSprite.texture = cached;
+      this.playerBaseScale = this.applyUniformScale(this.playerSprite, cached, this.playerTargetH, false);
+      return;
+    }
+    void this.loadTextureSafe(url).then((tex) => {
+      if (tex && this.playerSprite && this.activePlayerId === id && this.playerAttackTimer > 0) {
+        this.playerSprite.texture = tex;
+        this.playerBaseScale = this.applyUniformScale(this.playerSprite, tex, this.playerTargetH, false);
+      }
+    });
+  }
+
+  private triggerEnemyAttackPose(duration = ATTACK_DURATION): void {
+    this.enemyAttackDuration = Math.max(0.18, duration);
+    this.enemyAttackTimer = this.enemyAttackDuration;
+    if (!this.enemySprite || !this.activeEnemyId) return;
+    const id = this.activeEnemyId;
+    const url = chibiAttackUrl(id);
+    const cached = Assets.get<Texture>(url);
+    if (cached) {
+      this.enemySprite.texture = cached;
+      this.enemyBaseScale = this.applyUniformScale(this.enemySprite, cached, this.enemyTargetH, true);
+      return;
+    }
+    void this.loadTextureSafe(url).then((tex) => {
+      if (tex && this.enemySprite && this.activeEnemyId === id && this.enemyAttackTimer > 0) {
+        this.enemySprite.texture = tex;
+        this.enemyBaseScale = this.applyUniformScale(this.enemySprite, tex, this.enemyTargetH, true);
+      }
+    });
+  }
+
+  private addTrauma(amount: number): void {
+    if (this.reducedMotion) return;
+    this.trauma = Math.min(1, this.trauma + amount);
+  }
+
+  private triggerHitStop(duration: number): void {
+    if (this.reducedMotion) return;
+    this.hitStopTimer = Math.max(this.hitStopTimer, duration);
+  }
+
+  private triggerZoomPunch(amount: number): void {
+    if (this.reducedMotion) return;
+    this.zoomPunch = Math.min(0.06, Math.max(this.zoomPunch, amount));
+  }
+
+  private triggerSquash(target: 'player' | 'enemy', sx: number, sy: number): void {
+    if (target === 'player') {
+      this.playerSquashX = sx;
+      this.playerSquashY = sy;
+      this.playerSquashVx = 0;
+      this.playerSquashVy = 0;
+    } else {
+      this.enemySquashX = sx;
+      this.enemySquashY = sy;
+      this.enemySquashVx = 0;
+      this.enemySquashVy = 0;
+    }
+  }
+
+  private spawnPopup(label: string, x: number, y: number, color: number, fontSize = 19, isBig = false): void {
+    if (!this.vfxLayer) return;
+    const baseScale = fontSize / POPUP_FONT_BASE_SIZE;
+    const text =
+      this.popupPool.pop() ??
+      new BitmapText({
+        text: label,
+        style: {
+          fontFamily: POPUP_FONT_NAME,
+          fontSize: POPUP_FONT_BASE_SIZE,
+        },
+      });
+    text.text = label;
+    text.tint = color;
+    text.scale.set(this.reducedMotion ? baseScale : baseScale * 0.55);
+    text.anchor.set(0.5);
+    text.visible = true;
+    text.alpha = 1;
+    text.x = Math.max(68, Math.min(LOGICAL_WIDTH - 68, x));
+    text.y = Math.max(120, y);
+    if (text.parent !== this.vfxLayer) this.vfxLayer.addChild(text);
+    const fanVx = this.reducedMotion ? 0 : (Math.random() - 0.5) * 32;
+    this.popups.push({
+      text,
+      vx: fanVx,
+      vy: isBig ? -68 : -54,
+      baseScale,
+      isBig,
+      age: 0,
+      life: isBig ? 0.98 : 0.85,
+      maxLife: isBig ? 0.98 : 0.85,
+    });
+  }
+
+  private spawnSparks(x: number, y: number, color: number, count: number): void {
+    if (!this.vfxLayer) return;
+    const actualCount = this.reducedMotion ? Math.min(3, count) : count;
+    for (let i = 0; i < actualCount; i++) {
+      const angle = (Math.PI * 2 * i) / actualCount + (Math.random() - 0.5) * 0.4;
+      const speed = 75 + Math.random() * 110;
+      let gfx = this.sparkPool.pop();
+      if (!gfx) {
+        gfx = new Graphics();
+        gfx.circle(0, 0, 3.2).fill({ color: 0xffffff, alpha: 0.95 });
+      }
+      gfx.tint = color;
+      gfx.visible = true;
+      gfx.alpha = 1;
+      gfx.x = x;
+      gfx.y = y;
+      if (gfx.parent !== this.vfxLayer) this.vfxLayer.addChild(gfx);
+      this.sparks.push({
+        gfx,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 20,
+        life: 0.34,
+        maxLife: 0.34,
+      });
+    }
+  }
+
+  private update(realDt: number): void {
+    if (this.scheduledImpacts.length > 0) {
+      let writeIdx = 0;
+      const count = this.scheduledImpacts.length;
+      for (let i = 0; i < count; i++) {
+        const item = this.scheduledImpacts[i];
+        item.delay -= realDt;
+        if (item.delay <= 0) {
+          item.run();
+        } else {
+          this.scheduledImpacts[writeIdx++] = item;
+        }
+      }
+      this.scheduledImpacts.length = writeIdx;
+    }
+
+    // Hit-stop slows simulation animations while trauma shake still decays in real time
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer = Math.max(0, this.hitStopTimer - realDt);
+    }
+    const dt = this.hitStopTimer > 0 ? realDt * 0.06 : realDt;
+    this.elapsed += dt;
+
+    // Allocation-free damped spring-back for squash & stretch (overshoots slightly, snaps cleanly to 1.0)
+    const stiffness = 240;
+    const damping = 18;
+    if (this.playerSquashX !== 1 || this.playerSquashVx !== 0) {
+      const nv = this.playerSquashVx + ((1 - this.playerSquashX) * stiffness - this.playerSquashVx * damping) * dt;
+      const nx = this.playerSquashX + nv * dt;
+      if (Math.abs(1 - nx) < 0.002 && Math.abs(nv) < 0.02) {
+        this.playerSquashX = 1;
+        this.playerSquashVx = 0;
+      } else {
+        this.playerSquashX = nx;
+        this.playerSquashVx = nv;
+      }
+    }
+    if (this.playerSquashY !== 1 || this.playerSquashVy !== 0) {
+      const nv = this.playerSquashVy + ((1 - this.playerSquashY) * stiffness - this.playerSquashVy * damping) * dt;
+      const ny = this.playerSquashY + nv * dt;
+      if (Math.abs(1 - ny) < 0.002 && Math.abs(nv) < 0.02) {
+        this.playerSquashY = 1;
+        this.playerSquashVy = 0;
+      } else {
+        this.playerSquashY = ny;
+        this.playerSquashVy = nv;
+      }
+    }
+    if (this.enemySquashX !== 1 || this.enemySquashVx !== 0) {
+      const nv = this.enemySquashVx + ((1 - this.enemySquashX) * stiffness - this.enemySquashVx * damping) * dt;
+      const nx = this.enemySquashX + nv * dt;
+      if (Math.abs(1 - nx) < 0.002 && Math.abs(nv) < 0.02) {
+        this.enemySquashX = 1;
+        this.enemySquashVx = 0;
+      } else {
+        this.enemySquashX = nx;
+        this.enemySquashVx = nv;
+      }
+    }
+    if (this.enemySquashY !== 1 || this.enemySquashVy !== 0) {
+      const nv = this.enemySquashVy + ((1 - this.enemySquashY) * stiffness - this.enemySquashVy * damping) * dt;
+      const ny = this.enemySquashY + nv * dt;
+      if (Math.abs(1 - ny) < 0.002 && Math.abs(nv) < 0.02) {
+        this.enemySquashY = 1;
+        this.enemySquashVy = 0;
+      } else {
+        this.enemySquashY = ny;
+        this.enemySquashVy = nv;
+      }
+    }
+
+    // Lobby Chibis: grounded breathing + gentle weight sway (feet stay planted on ground shadow)
+    for (let i = 0; i < this.lobbySprites.length; i++) {
+      const item = this.lobbySprites[i];
+      const idle = computeGroundedIdle(this.elapsed, i * 1.45, 2.2, i === 1 ? 1.0 : 0.85, this.idlePoseBuf);
+      const sign = item.flipX ? -1 : 1;
+      item.sprite.scale.set(sign * item.baseScale * idle.scaleX, item.baseScale * idle.scaleY);
+      item.sprite.skew.set(idle.skewX, 0);
+    }
+
+    if (!this.reducedMotion) {
+      for (const m of this.ambientMotes) {
+        m.y -= m.speedY * dt;
+        if (m.y < 52) m.y = LOGICAL_HEIGHT - 120;
+        m.gfx.y = m.y;
+        m.gfx.x = m.baseX + Math.sin(this.elapsed * 1.1 + m.phase) * m.swayAmp;
+        m.gfx.alpha = 0.25 + 0.28 * (0.5 + 0.5 * Math.sin(this.elapsed * 2.1 + m.phase));
+      }
+    }
+
+    if (this.playerSprite) {
+      const idle = computeGroundedIdle(this.elapsed, 0, 2.55, 1.0, this.idlePoseBuf);
+      let px = this.currentMode === 'combat' ? COMBAT_PLAYER_X : RUN_PLAYER_X;
+      let py = this.currentMode === 'combat' ? COMBAT_PLAYER_Y : RUN_PLAYER_Y;
+      let sx = this.playerSquashX * idle.scaleX;
+      let sy = this.playerSquashY * idle.scaleY;
+      let skewX = idle.skewX;
+
+      if (this.playerSwitchTimer > 0) {
+        this.playerSwitchTimer = Math.max(0, this.playerSwitchTimer - dt);
+        const u = Math.max(0, Math.min(1, 1 - this.playerSwitchTimer / SWITCH_DURATION));
+        const easeOut = 1 - Math.pow(1 - u, 3);
+        px -= (1 - easeOut) * 34;
+        py -= Math.sin(u * Math.PI) * 14;
+        skewX -= (1 - easeOut) * 0.14;
+      }
+
+      if (this.playerAttackTimer > 0) {
+        this.playerAttackTimer -= dt;
+        const progress = 1 - Math.max(0, this.playerAttackTimer) / this.playerAttackDuration;
+        const atk = computeAttackMotion(progress, 1, this.attackMotionBuf);
+        px += atk.dx;
+        py += atk.dy;
+        sx = this.playerSquashX * atk.scaleX;
+        sy = this.playerSquashY * atk.scaleY;
+        skewX = atk.skewX;
+        if (this.playerAttackTimer <= 0 && this.activePlayerId) {
+          const id = this.activePlayerId;
+          const url = chibiIdleUrl(id);
+          const cached = Assets.get<Texture>(url);
+          if (cached) {
+            this.playerSprite.texture = cached;
+            this.playerBaseScale = this.applyUniformScale(this.playerSprite, cached, this.playerTargetH, false);
+          } else {
+            void this.loadTextureSafe(url).then((tex) => {
+              if (tex && this.playerSprite && this.activePlayerId === id && this.playerAttackTimer <= 0) {
+                this.playerSprite.texture = tex;
+                this.playerBaseScale = this.applyUniformScale(this.playerSprite, tex, this.playerTargetH, false);
+              }
+            });
+          }
+        }
+      }
+      if (this.playerShakeTimer > 0) {
+        this.playerShakeTimer -= dt;
+        if (!this.reducedMotion) {
+          const decay = Math.max(0, this.playerShakeTimer / 0.24);
+          px += Math.sin(this.elapsed * 65) * 6 * decay;
+          skewX += Math.sin(this.elapsed * 65) * 0.08 * decay;
+        }
+      }
+      if (this.playerFlashTimer > 0) {
+        this.playerFlashTimer -= dt;
+        this.playerSprite.tint = !this.reducedMotion && this.playerFlashTimer > 0 ? 0xffa8a8 : 0xffffff;
+      }
+      if (this.playerDead) {
+        if (this.playerDeathTimer > 0) {
+          this.playerDeathTimer = Math.max(0, this.playerDeathTimer - dt);
+          const progress = Math.min(1, (1.05 - this.playerDeathTimer) / 0.78);
+          this.playerSprite.alpha = Math.max(0, 1 - progress * 1.15);
+          this.playerSprite.tint = this.reducedMotion ? 0xff3358 : progress < 0.25 ? 0xffffff : 0xff3358;
+          if (!this.reducedMotion) {
+            px += Math.sin(this.elapsed * 90) * (1 - progress) * 8;
+          }
+          py -= progress * 18;
+        } else {
+          this.playerSprite.alpha = 0;
+        }
+      } else {
+        this.playerSprite.alpha = 1;
+      }
+      this.playerSprite.scale.set(this.playerBaseScale * sx, this.playerBaseScale * sy);
+      this.playerSprite.skew.set(skewX, 0);
+      this.playerSprite.x = px;
+      this.playerSprite.y = py;
+    }
+
+    if (this.enemySprite) {
+      const idle = computeGroundedIdle(this.elapsed, 1.35, 2.15, 1.05, this.idlePoseBuf);
+      let ex = COMBAT_ENEMY_X;
+      let ey = COMBAT_ENEMY_Y;
+      let sx = this.enemySquashX * idle.scaleX;
+      let sy = this.enemySquashY * idle.scaleY;
+      let skewX = -idle.skewX;
+
+      if (this.enemyAttackTimer > 0) {
+        this.enemyAttackTimer -= dt;
+        const progress = 1 - Math.max(0, this.enemyAttackTimer) / this.enemyAttackDuration;
+        const atk = computeAttackMotion(progress, -1, this.attackMotionBuf);
+        ex += atk.dx;
+        ey += atk.dy;
+        sx = this.enemySquashX * atk.scaleX;
+        sy = this.enemySquashY * atk.scaleY;
+        skewX = atk.skewX;
+        if (this.enemyAttackTimer <= 0 && this.activeEnemyId) {
+          const id = this.activeEnemyId;
+          const url = chibiIdleUrl(id);
+          const cached = Assets.get<Texture>(url);
+          if (cached) {
+            this.enemySprite.texture = cached;
+            this.enemyBaseScale = this.applyUniformScale(this.enemySprite, cached, this.enemyTargetH, true);
+          } else {
+            void this.loadTextureSafe(url).then((tex) => {
+              if (tex && this.enemySprite && this.activeEnemyId === id && this.enemyAttackTimer <= 0) {
+                this.enemySprite.texture = tex;
+                this.enemyBaseScale = this.applyUniformScale(this.enemySprite, tex, this.enemyTargetH, true);
+              }
+            });
+          }
+        }
+      }
+      if (this.enemyShakeTimer > 0) {
+        this.enemyShakeTimer -= dt;
+        if (!this.reducedMotion) {
+          const decay = Math.max(0, this.enemyShakeTimer / 0.24);
+          ex += Math.sin(this.elapsed * 65) * 7 * decay;
+          skewX += Math.sin(this.elapsed * 65) * 0.09 * decay;
+        }
+      }
+      if (this.enemyFlashTimer > 0) {
+        this.enemyFlashTimer -= dt;
+        this.enemySprite.tint = !this.reducedMotion && this.enemyFlashTimer > 0 ? 0xffd1d1 : 0xffffff;
+      }
+      if (this.enemyDead) {
+        if (this.enemyDeathTimer > 0) {
+          this.enemyDeathTimer = Math.max(0, this.enemyDeathTimer - dt);
+          const progress = Math.min(1, (1.05 - this.enemyDeathTimer) / 0.78);
+          this.enemySprite.alpha = Math.max(0, 1 - progress * 1.15);
+          this.enemySprite.tint = this.reducedMotion ? 0x00f0ff : progress < 0.22 ? 0xffffff : 0x00f0ff;
+          if (!this.reducedMotion) {
+            ex += Math.sin(this.elapsed * 95) * (1 - progress) * 10;
+          }
+          ey -= progress * 24;
+        } else {
+          this.enemySprite.alpha = 0;
+        }
+      } else {
+        this.enemySprite.alpha = 1;
+      }
+      this.enemySprite.scale.set(-this.enemyBaseScale * sx, this.enemyBaseScale * sy);
+      this.enemySprite.skew.set(skewX, 0);
+      this.enemySprite.x = ex;
+      this.enemySprite.y = ey;
+    }
+
+    if (this.worldLayer) {
+      if (this.zoomPunch > 0) {
+        this.zoomPunch = Math.max(0, this.zoomPunch - 0.22 * realDt);
+      }
+      const zoomScale = this.baseWorldScale * (1 + this.zoomPunch);
+      const zoomOffX = -LOGICAL_WIDTH * 0.5 * this.baseWorldScale * this.zoomPunch;
+      const zoomOffY = -LOGICAL_HEIGHT * 0.5 * this.baseWorldScale * this.zoomPunch;
+      this.worldLayer.scale.set(zoomScale);
+
+      if (this.trauma > 0) {
+        this.trauma = Math.max(0, this.trauma - 1.85 * realDt);
+        const shake = this.trauma * this.trauma;
+        this.shakeTime += realDt * 34;
+        this.worldLayer.x = this.baseWorldX + zoomOffX + 12 * shake * Math.sin(this.shakeTime * 1.7);
+        this.worldLayer.y = this.baseWorldY + zoomOffY + 9 * shake * Math.sin(this.shakeTime * 2.3);
+        this.worldLayer.rotation = 0.016 * shake * Math.sin(this.shakeTime * 1.1);
+      } else {
+        this.worldLayer.x = this.baseWorldX + zoomOffX;
+        this.worldLayer.y = this.baseWorldY + zoomOffY;
+        this.worldLayer.rotation = 0;
+      }
+    }
+
+    for (let i = this.popups.length - 1; i >= 0; i--) {
+      const p = this.popups[i];
+      p.age += dt;
+      p.life -= dt;
+      p.text.x = Math.max(64, Math.min(LOGICAL_WIDTH - 64, p.text.x + p.vx * dt));
+      p.text.y += p.vy * dt;
+      // Ease-out deceleration on vertical float
+      p.vy *= Math.pow(0.2, dt);
+      p.vx *= Math.pow(0.25, dt);
+      // Overshoot scale pop-in during the first 150ms (game-feel feedback recipe)
+      if (!this.reducedMotion) {
+        if (p.age < 0.08) {
+          const u = p.age / 0.08;
+          const peak = p.isBig ? 1.34 : 1.22;
+          p.text.scale.set(p.baseScale * (0.55 + (peak - 0.55) * u));
+        } else if (p.age < 0.16) {
+          const u = (p.age - 0.08) / 0.08;
+          const peak = p.isBig ? 1.34 : 1.22;
+          p.text.scale.set(p.baseScale * (peak - (peak - 1) * u));
+        } else {
+          p.text.scale.set(p.baseScale);
+        }
+      }
+      const fadeWindow = p.maxLife * 0.42;
+      p.text.alpha = p.life < fadeWindow ? Math.max(0, p.life / fadeWindow) : 1;
+      if (p.life <= 0) {
+        if (this.popupPool.length < 12) {
+          p.text.visible = false;
+          this.popupPool.push(p.text);
+        } else {
+          p.text.destroy();
+        }
+        this.popups.splice(i, 1);
+      }
+    }
+
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const sp = this.sparks[i];
+      sp.life -= dt;
+      sp.gfx.x += sp.vx * dt;
+      sp.gfx.y += sp.vy * dt;
+      sp.vy += 180 * dt;
+      sp.gfx.alpha = Math.max(0, sp.life / sp.maxLife);
+      if (sp.life <= 0) {
+        if (this.sparkPool.length < 24) {
+          sp.gfx.visible = false;
+          this.sparkPool.push(sp.gfx);
+        } else {
+          sp.gfx.destroy();
+        }
+        this.sparks.splice(i, 1);
+      }
+    }
+
+    for (let i = this.spriteVfxs.length - 1; i >= 0; i--) {
+      const v = this.spriteVfxs[i];
+      v.frame += dt * v.fps;
+      const idx = Math.floor(v.frame);
+      if (idx >= v.frames.length) {
+        if (this.spriteVfxPool.length < 8) {
+          v.sprite.visible = false;
+          this.spriteVfxPool.push(v.sprite);
+        } else {
+          v.sprite.destroy();
+        }
+        this.spriteVfxs.splice(i, 1);
+      } else if (v.sprite.texture !== v.frames[idx]) {
+        v.sprite.texture = v.frames[idx];
+      }
+    }
+  }
+
+  private fitBackdropSprite(): void {
+    if (!this.app || !this.backdropLayer || this.backdropLayer.children.length === 0) return;
+    const spr = this.backdropLayer.children[0] as Sprite;
+    const tex = spr.texture;
+    const effW = this.app.screen.width / Math.max(0.01, this.baseWorldScale);
+    const effH = this.app.screen.height / Math.max(0.01, this.baseWorldScale);
+    const scale = Math.max(effW / Math.max(1, tex.width), effH / Math.max(1, tex.height));
+    spr.scale.set(scale);
+    spr.anchor.set(0.5);
+    spr.x = LOGICAL_WIDTH / 2;
+    spr.y = LOGICAL_HEIGHT / 2;
+  }
+
+  private syncStageScale(): void {
+    if (!this.app || !this.worldLayer) return;
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    const scale = Math.min(w / LOGICAL_WIDTH, h / LOGICAL_HEIGHT);
+    this.baseWorldScale = scale;
+    this.worldLayer.scale.set(scale);
+    this.baseWorldX = (w - LOGICAL_WIDTH * scale) * 0.5;
+    this.baseWorldY = (h - LOGICAL_HEIGHT * scale) * 0.5;
+    this.worldLayer.x = this.baseWorldX;
+    this.worldLayer.y = this.baseWorldY;
+    this.fitBackdropSprite();
+  }
+
+  destroy(): void {
+    if (!this.app) return;
+    this.mounted = false;
+    this.backdropRequestSeq += 1;
+    this.stageRequestSeq += 1;
+    if (this.contextLostHandler) {
+      this.app.canvas.removeEventListener('webglcontextlost', this.contextLostHandler, false);
+      this.contextLostHandler = null;
+    }
+    if (this.contextRestoredHandler) {
+      this.app.canvas.removeEventListener('webglcontextrestored', this.contextRestoredHandler, false);
+      this.contextRestoredHandler = null;
+    }
+    for (const url of this.cachedTextureLru) {
+      void Assets.unload(url).catch(() => {});
+    }
+    this.cachedTextureLru.clear();
+    this.pinnedTextureUrls.clear();
+    this.texturePrefetchQueue = [];
+    this.texturePrefetchSet.clear();
+    this.texturePrefetchActive = 0;
+    this.vfxPreloadStarted = false;
+    for (const [vfxId, frames] of this.vfxFrameCache.entries()) {
+      for (const frameTex of frames) {
+        frameTex.destroy(false);
+      }
+      void Assets.unload(assetUrl(`vfx/vfx-${vfxId}.jpg`)).catch(() => {});
+    }
+    this.shadowTexture?.destroy(true);
+    this.shadowTexture = null;
+    this.app.destroy({ removeView: true, releaseGlobalResources: true }, { children: true });
+    if (TowerPixiStage.popupFontInstalled) {
+      try {
+        BitmapFont.uninstall(POPUP_FONT_NAME);
+      } catch {
+        // Ignore if already uninstalled
+      }
+      TowerPixiStage.popupFontInstalled = false;
+    }
+    this.app = null;
+    this.worldLayer = null;
+    this.backdropLayer = null;
+    this.arenaLayer = null;
+    this.entityLayer = null;
+    this.vfxLayer = null;
+    this.lobbySprites = [];
+    this.playerSprite = null;
+    this.enemySprite = null;
+    this.enemyDead = false;
+    this.playerDead = false;
+    this.enemyDeathTimer = 0;
+    this.playerDeathTimer = 0;
+    this.ambientMotes = [];
+    this.popups = [];
+    this.sparks = [];
+    this.spriteVfxs = [];
+    this.scheduledImpacts = [];
+    this.popupPool = [];
+    this.sparkPool = [];
+    this.spriteVfxPool = [];
+    this.loadedBackdropUrl = null;
+    this.loadedEnemyUrls = [];
+    this.loadedLobbyUrls = [];
+    this.loadedPlayerUrls.clear();
+    this.vfxFrameCache.clear();
+  }
+}

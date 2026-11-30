@@ -1,0 +1,4489 @@
+@import "tailwindcss";
+
+:root {
+  --ctr-font-ui: 'Exo 2', system-ui, -apple-system, sans-serif;
+  --ctr-font-display: 'Chakra Petch', system-ui, sans-serif;
+  --ctr-font-mono: 'Chakra Petch', 'Exo 2', sans-serif;
+
+  --nt-bg: #0a0d14;
+  --nt-panel: rgba(15, 20, 30, 0.92);
+  --nt-panel-strong: rgba(11, 15, 23, 0.97);
+  --nt-surface: rgba(22, 29, 43, 0.9);
+  --nt-border: rgba(255, 255, 255, 0.1);
+  --nt-border-bright: rgba(255, 255, 255, 0.22);
+
+  --nt-lime: #f4c542;
+  --nt-cyan: #38bdf8;
+  --nt-crimson: #f43f5e;
+  --nt-amber: #f59e0b;
+  --nt-violet: #a78bfa;
+}
+
+* {
+  box-sizing: border-box;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: var(--ctr-font-ui);
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+img,
+canvas {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.ctr-viewport {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 50% 18%, rgba(0, 240, 255, 0.08) 0%, transparent 48%),
+    radial-gradient(circle at 50% 85%, rgba(216, 255, 0, 0.05) 0%, transparent 45%),
+    linear-gradient(180deg, #0b0f17 0%, #06080c 100%);
+}
+
+/* Neo-Tactical 9:16 Carbon Industrial Outer Shell */
+.ctr-stage-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-width: min(100vw, 450px, calc(100dvh * 9 / 16));
+  max-height: min(100dvh, 936px);
+  overflow: clip;
+  background: var(--nt-bg);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 24px 72px rgba(0, 0, 0, 0.92);
+}
+
+.ctr-stage-shell.ctr-stage-shell-scaled {
+  flex: none;
+  max-width: none;
+  max-height: none;
+  transform-origin: center center;
+}
+
+.ctr-pixi-root {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.ctr-pixi-root canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.ctr-hud-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: clip;
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+.ctr-hud-root img {
+  image-rendering: -webkit-optimize-contrast;
+}
+
+/* Crisp edge anti-aliasing for slanted (skewX) Neo-Shibuya UI elements without GPU layer text blur */
+.ctr-hud-root [class*='-skew-x-'],
+.ns-cp-pill,
+.ns-skew-pill,
+.ns-run-hp-track,
+.ns-battle-hp-track,
+.ns-battle-status-chip,
+.ns-battle-skew-badge,
+.ns-battle-callout,
+.ns-run-notif-pill,
+.ns-battle-combo-plate,
+.ns-battle-ap-pod,
+.ns-battle-arch-pip,
+.ns-parts-plate,
+.ns-parts-stat-seg,
+.ns-vec-tab-yellow,
+.ns-vec-tab-dark,
+.ns-vec-tab-cyan,
+.ns-vec-ribbon,
+.ns-vec-btn-dark,
+.ns-vec-btn-pink,
+.ns-vec-btn-yellow,
+.ns-vec-btn-blue,
+.ns-vec-btn-cyan,
+.ns-vec-btn-disabled,
+.ns-vec-row,
+.ns-vec-mat,
+.ns-vec-donor-chip,
+.ns-vec-slot-dashed,
+.ns-vec-card,
+.ns-vec-pill-yellow,
+.ns-vec-pill-dark,
+.ns-vec-pill-cyan,
+.ns-equip-stat-tile,
+.ns-equip-cost-bar,
+.ns-equip-btn-unequip,
+.ns-equip-btn-equip,
+.ns-equip-btn-enhance,
+.ns-skill-cost-bar,
+.ns-skill-btn-lvup,
+.ns-unit-btn-awaken,
+.ns-inherit-cost-bar,
+.ns-inherit-donor-card,
+.ns-inherit-bind-btn,
+.ns-reveal-card {
+  outline: 1px solid transparent;
+}
+
+.ctr-hud-root button,
+.ctr-hud-root .pointer-events-auto {
+  pointer-events: auto;
+}
+
+.ctr-font-display {
+  font-family: var(--ctr-font-display);
+  letter-spacing: 0.045em;
+}
+
+.ctr-font-mono {
+  font-family: var(--ctr-font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+
+/* Crisp Neo-Shibuya Label System: replaces plain flat web-style text labels */
+.ns-label-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 7px;
+  background: rgba(8, 11, 18, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-left: 3px solid #f3e600;
+  font-family: var(--ctr-font-mono);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1;
+  color: #f8fafc;
+  box-shadow: 2px 2px 0 #000;
+}
+
+.ns-label-tag-cyan {
+  border-left-color: #00e5ff;
+}
+
+.ns-label-tag-pink {
+  border-left-color: #ff1e6e;
+}
+
+.ns-stage-caption {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: rgba(7, 9, 15, 0.88);
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  border-left: 3.5px solid #00e5ff;
+  font-family: var(--ctr-font-mono);
+  font-weight: 800;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+  line-height: 1;
+  color: #f8fafc;
+  box-shadow: 2.5px 2.5px 0 #000;
+}
+
+.ns-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 7px;
+  background: rgba(7, 9, 15, 0.92);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  font-family: var(--ctr-font-mono);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  line-height: 1;
+  box-shadow: 1.5px 1.5px 0 #000;
+}
+
+/* Precision optical cap-to-baseline vertical centering across all badges, plates, pills, chips & single-line labels */
+.ns-slanted-inner,
+.ns-slanted-inner span,
+.ns-label-tag,
+.ns-label-tag span,
+.ns-stage-caption,
+.ns-stage-caption span,
+.ns-stat-chip,
+.ns-stat-chip span,
+.ns-parts-plate,
+.ns-parts-plate span,
+.ns-parts-plate h1,
+.ns-parts-stat-seg,
+.ns-parts-stat-seg span,
+.ns-battle-skew-badge,
+.ns-battle-skew-badge span,
+.ns-vec-ribbon,
+.ns-vec-ribbon span,
+.ns-vec-pill-yellow,
+.ns-vec-pill-yellow span,
+.ns-vec-pill-dark,
+.ns-vec-pill-dark span,
+.ns-vec-pill-cyan,
+.ns-vec-pill-cyan span,
+.ns-vec-tab-yellow span,
+.ns-vec-tab-dark span,
+.ns-vec-tab-cyan span,
+.ns-vec-btn-dark span,
+.ns-vec-btn-pink span,
+.ns-vec-btn-yellow span,
+.ns-vec-btn-blue span,
+.ns-vec-btn-cyan span,
+.ns-vec-btn-disabled span,
+.ns-equip-btn-unequip span,
+.ns-equip-btn-equip span,
+.ns-equip-btn-enhance span,
+.ns-skill-btn-lvup span,
+.ns-unit-btn-awaken span,
+.ns-inherit-bind-btn span,
+.jm-center,
+.ctr-hud-root .leading-none {
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+}
+
+/* Never trim/clip overflow-hidden text (truncate / line-clamp) — Kanit 900 italic
+   has a ~1.48em Thai+Latin glyph box and right italic overhang that overflow:hidden slices off */
+.ctr-hud-root .truncate,
+.ctr-hud-root .line-clamp-1,
+.ctr-hud-root .line-clamp-2 {
+  text-box-trim: none;
+}
+
+.ns-font-comic.truncate,
+.ns-font-comic.line-clamp-1,
+.ns-font-comic.line-clamp-2 {
+  line-height: 1.45;
+  padding-right: 0.14em;
+}
+
+/* Lift washed-out secondary slate text inside the dark game HUD for stronger arcade contrast */
+.ctr-hud-root .text-slate-400 {
+  color: #b8c4d6;
+}
+.ctr-hud-root .text-slate-300 {
+  color: #dce4f0;
+}
+
+/* Precision geometric vertical + horizontal centering for badges, pills & chips */
+.jm-center {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  text-align: center;
+}
+
+.jm-btn-scroll,
+.jm-btn-wood,
+.jm-btn-cast,
+.jm-btn-burn,
+.jm-btn-endturn {
+  line-height: 1;
+}
+
+/* Subtle dark contact shadow under Paperdoll Chibi (no blur/glow) */
+.jm-ground-shadow {
+  background: radial-gradient(ellipse 68% 58% at 50% 56%, rgba(4, 6, 12, 0.84) 0%, rgba(4, 6, 12, 0.36) 58%, transparent 80%);
+}
+
+/* Clean rounded industrial surfaces (no jagged chamfer polygon cutouts) */
+.nt-chamfer {
+  border-radius: 8px;
+}
+
+.nt-chamfer-sm {
+  border-radius: 6px;
+}
+
+.nt-dot-grid {
+  background-image: none;
+}
+
+.nt-hazard {
+  background-image: none;
+}
+
+/* Floating Compact Notification Pill */
+.jm-scroll {
+  background: rgba(14, 20, 32, 0.94);
+  border: 1px solid rgba(244, 197, 66, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 6px 18px rgba(0, 0, 0, 0.55);
+  color: #fde68a;
+}
+
+/* Primary Modal / Character Sheet Clean Obsidian Panel */
+.jm-parchment {
+  position: relative;
+  background: linear-gradient(180deg, #131926 0%, #0b0f18 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 20px 44px rgba(0, 0, 0, 0.85);
+  color: #f1f5f9;
+}
+
+/* Obsidian Top HUD Strip */
+.jm-wood {
+  background: linear-gradient(180deg, rgba(16, 22, 34, 0.96) 0%, rgba(10, 14, 22, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 4px 16px rgba(0, 0, 0, 0.5);
+  color: #f1f5f9;
+}
+
+/* Tactical Chip & Pill Primitives */
+.nt-chip {
+  background: rgba(10, 14, 21, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  font-family: var(--ctr-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.nt-pill-lime {
+  background: rgba(244, 197, 66, 0.14);
+  border: 1px solid rgba(244, 197, 66, 0.5);
+  color: #fde68a;
+  font-family: var(--ctr-font-mono);
+}
+
+.nt-pill-cyan {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  color: #bae6fd;
+  font-family: var(--ctr-font-mono);
+}
+
+.nt-pill-crimson {
+  background: rgba(244, 63, 94, 0.16);
+  border: 1px solid rgba(244, 63, 94, 0.5);
+  color: #fda4af;
+  font-family: var(--ctr-font-mono);
+}
+
+/* Enemy Intent Threat Telemetry Chip */
+.jm-enemy-note {
+  background: linear-gradient(180deg, rgba(28, 12, 18, 0.95) 0%, rgba(14, 10, 16, 0.97) 100%);
+  border: 1px solid rgba(244, 63, 94, 0.44);
+  border-left: 3px solid var(--nt-crimson);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 4px 12px rgba(0, 0, 0, 0.52);
+  color: #fff1f2;
+}
+
+/* Unified Battle Tactical Console */
+.ctr-battle-console {
+  background: linear-gradient(180deg, rgba(11, 15, 24, 0.88) 0%, rgba(7, 10, 16, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 10px 28px rgba(0, 0, 0, 0.72);
+  color: #f1f5f9;
+}
+
+/* Compact 4-Column Skill Tiles (Soul Strike / AFK Journey inspired) */
+.ctr-skill-tile {
+  position: relative;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 3px 10px rgba(0, 0, 0, 0.5);
+  transition: transform 0.1s cubic-bezier(0.2, 0.9, 0.2, 1), border-color 0.15s ease;
+}
+
+.ctr-skill-tile:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.ctr-tile-STR {
+  background: linear-gradient(180deg, rgba(244, 63, 94, 0.18) 0%, #121520 48%, #0a0d15 100%);
+  border-color: rgba(244, 63, 94, 0.36);
+  border-top: 2px solid #f43f5e;
+}
+
+.ctr-tile-AGI {
+  background: linear-gradient(180deg, rgba(244, 197, 66, 0.17) 0%, #14161e 48%, #0a0d15 100%);
+  border-color: rgba(244, 197, 66, 0.36);
+  border-top: 2px solid #f4c542;
+}
+
+.ctr-tile-INT {
+  background: linear-gradient(180deg, rgba(167, 139, 250, 0.18) 0%, #121524 48%, #0a0d15 100%);
+  border-color: rgba(167, 139, 250, 0.36);
+  border-top: 2px solid #a78bfa;
+}
+
+.ctr-tile-MHP {
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.18) 0%, #101724 48%, #0a0d15 100%);
+  border-color: rgba(56, 189, 248, 0.36);
+  border-top: 2px solid #38bdf8;
+}
+
+.ctr-tile-SKILL {
+  background: linear-gradient(180deg, rgba(192, 132, 252, 0.2) 0%, #151424 48%, #0a0d15 100%);
+  border-color: rgba(192, 132, 252, 0.36);
+  border-top: 2px solid #c084fc;
+}
+
+/* Command Deck Vitals Header (clean Obsidian top edge) */
+.jm-desk-header {
+  background: linear-gradient(180deg, rgba(20, 26, 39, 0.96) 0%, rgba(13, 18, 28, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 4px 16px rgba(0, 0, 0, 0.55);
+  color: #f8fafc;
+}
+
+/* Command Deck Card Bay / Lower Dock */
+.jm-open-book {
+  position: relative;
+  background: linear-gradient(180deg, rgba(12, 16, 25, 0.96) 0%, rgba(8, 11, 18, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-top: none;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.72);
+  color: #f1f5f9;
+}
+
+/* Clean Encounter Cards & Nameplates */
+.jm-plate-combat {
+  background: linear-gradient(180deg, rgba(16, 28, 42, 0.95) 0%, rgba(10, 16, 25, 0.97) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+  color: #f0f9ff;
+}
+
+.jm-plate-elite {
+  background: linear-gradient(180deg, rgba(36, 26, 13, 0.95) 0%, rgba(16, 13, 11, 0.97) 100%);
+  border: 1px solid rgba(244, 197, 66, 0.45);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+  color: #fef3c7;
+}
+
+.jm-plate-boss {
+  background: linear-gradient(180deg, rgba(44, 14, 24, 0.96) 0%, rgba(17, 10, 16, 0.98) 100%);
+  border: 1px solid rgba(244, 63, 94, 0.55);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.62);
+  color: #fff1f2;
+}
+
+.jm-plate-other {
+  background: linear-gradient(180deg, rgba(20, 26, 40, 0.95) 0%, rgba(11, 15, 24, 0.97) 100%);
+  border: 1px solid rgba(167, 139, 250, 0.38);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+  color: #f8fafc;
+}
+
+/* Precision Segmented RPG HP & Guard Bars */
+.jm-hp-track {
+  position: relative;
+  background: #06090f;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.jm-hp-track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(25% - 1px),
+    rgba(6, 9, 15, 0.52) calc(25% - 1px) 25%
+  );
+}
+
+.jm-hp-fill {
+  background: linear-gradient(180deg, #fb7185 0%, #e11d48 54%, #9f1239 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.jm-hp-fill-player {
+  background: linear-gradient(180deg, #34d399 0%, #10b981 55%, #047857 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.jm-shield-track {
+  background: #070c14;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.jm-shield-fill {
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 10px, rgba(6, 11, 18, 0.3) 10px 12px),
+    linear-gradient(90deg, #0284c7 0%, #38bdf8 100%);
+}
+
+/* Primary RPG Champagne-Gold CTA Button */
+.jm-btn-scroll {
+  background: linear-gradient(180deg, #f8d465 0%, #dca324 100%);
+  border: 1px solid #fde68a;
+  color: #161105;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 4px 12px rgba(0, 0, 0, 0.45);
+  transition: transform 0.1s cubic-bezier(0.2, 0.9, 0.2, 1), filter 0.12s ease;
+}
+
+.jm-btn-scroll:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Secondary Obsidian Industrial Button */
+.jm-btn-wood {
+  background: linear-gradient(180deg, #212a3d 0%, #131926 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #e2e8f0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 4px 10px rgba(0, 0, 0, 0.4);
+  transition: transform 0.1s cubic-bezier(0.2, 0.9, 0.2, 1), border-color 0.12s ease;
+}
+
+.jm-btn-wood:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Primary Cast Action (Warm Gold Tactical Execute) */
+.jm-btn-cast {
+  background: linear-gradient(180deg, #f7d35c 0%, #d4961a 100%);
+  border: 1px solid #fde68a;
+  color: #161004;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    inset 0 -2px 0 rgba(120, 76, 8, 0.35),
+    0 4px 10px rgba(0, 0, 0, 0.48);
+  transition: transform 0.1s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.jm-btn-cast:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Burn-for-AP Action (Astral Sky Overclock) */
+.jm-btn-burn {
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.22) 0%, rgba(12, 54, 82, 0.92) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 4px 10px rgba(0, 0, 0, 0.45);
+  transition: transform 0.1s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.jm-btn-burn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+/* End Turn Action (Crimson Steel Lock) */
+.jm-btn-endturn {
+  background: linear-gradient(180deg, #2a1019 0%, #16080e 100%);
+  border: 1px solid rgba(244, 63, 94, 0.52);
+  color: #fecdd3;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 4px 10px rgba(0, 0, 0, 0.48);
+  transition: transform 0.1s cubic-bezier(0.2, 0.9, 0.2, 1), border-color 0.15s ease;
+}
+
+.jm-btn-endturn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Crafted Tactical Ability Modules (Sharp Carbon Frame + Left Stat Edge) */
+.jm-ability-bar {
+  position: relative;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 3px 10px rgba(0, 0, 0, 0.45);
+  transition: transform 0.1s cubic-bezier(0.2, 0.9, 0.2, 1), border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.jm-ability-bar:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.jm-card-STR {
+  background: linear-gradient(90deg, rgba(244, 63, 94, 0.14) 0%, #111622 36%, #0c1018 100%);
+  border-color: rgba(244, 63, 94, 0.3);
+  border-left: 3px solid #f43f5e;
+  color: #f8fafc;
+}
+
+.jm-card-AGI {
+  background: linear-gradient(90deg, rgba(244, 197, 66, 0.14) 0%, #121620 36%, #0c1018 100%);
+  border-color: rgba(244, 197, 66, 0.3);
+  border-left: 3px solid #f4c542;
+  color: #f8fafc;
+}
+
+.jm-card-INT {
+  background: linear-gradient(90deg, rgba(167, 139, 250, 0.15) 0%, #111524 36%, #0c1018 100%);
+  border-color: rgba(167, 139, 250, 0.32);
+  border-left: 3px solid #a78bfa;
+  color: #f8fafc;
+}
+
+.jm-card-MHP {
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.14) 0%, #101724 36%, #0c1018 100%);
+  border-color: rgba(56, 189, 248, 0.32);
+  border-left: 3px solid #38bdf8;
+  color: #f8fafc;
+}
+
+.jm-card-SKILL {
+  background: linear-gradient(90deg, rgba(192, 132, 252, 0.16) 0%, #131524 36%, #0c1018 100%);
+  border-color: rgba(192, 132, 252, 0.32);
+  border-left: 3px solid #c084fc;
+  color: #f8fafc;
+}
+
+/* === TELEMETRY COMBO ANIMATIONS & GLOWS === */
+@keyframes jmPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes jmComboPulse {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes ntCalloutSlide {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+  16% {
+    opacity: 1;
+    transform: translateY(0) scale(1.02);
+  }
+  26% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+}
+
+@keyframes ntCalloutSheen {
+  0% {
+    transform: translateX(-130%) skewX(-24deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-24deg);
+  }
+}
+
+.nt-callout {
+  position: relative;
+  overflow: hidden;
+  animation: ntCalloutSlide 0.95s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
+}
+
+.nt-callout-epic {
+  animation: ntCalloutSlide 1.3s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
+}
+
+.nt-callout::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 42%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  animation: ntCalloutSheen 0.55s cubic-bezier(0.2, 0.9, 0.2, 1) 0.08s both;
+  pointer-events: none;
+}
+
+@keyframes ntModalIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.nt-modal-in {
+  animation: ntModalIn 0.28s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+
+.jm-pop-in {
+  animation: jmPopIn 0.14s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+
+.jm-combo-ready {
+  border-color: rgba(252, 211, 77, 0.85) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 0 12px rgba(252, 211, 77, 0.16);
+}
+
+.jm-cross-ready {
+  position: relative;
+  border-color: rgba(56, 189, 248, 0.9) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 0 12px rgba(56, 189, 248, 0.2);
+}
+
+.jm-cross-ready::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.65);
+  animation: jmComboPulse 1.15s ease-in-out infinite;
+  will-change: opacity;
+}
+
+@keyframes ntThreatPulse {
+  0%, 100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.nt-nuke-glow {
+  position: relative;
+  box-shadow: inset 0 0 0 1px rgba(244, 63, 94, 0.75);
+}
+
+.nt-nuke-glow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 2px #f43f5e;
+  animation: ntThreatPulse 0.95s ease-in-out infinite;
+  will-change: opacity;
+}
+
+@keyframes ntHeartbeatVignette {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scale(1);
+  }
+  12% {
+    opacity: 0.92;
+    transform: scale(1.018);
+  }
+  24% {
+    opacity: 0.38;
+    transform: scale(1.004);
+  }
+  38% {
+    opacity: 0.78;
+    transform: scale(1.012);
+  }
+  58% {
+    opacity: 0.22;
+    transform: scale(1);
+  }
+}
+
+@keyframes ntHeartbeatIcon {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  12% {
+    transform: scale(1.34);
+    opacity: 1;
+  }
+  24% {
+    transform: scale(1.04);
+    opacity: 0.9;
+  }
+  38% {
+    transform: scale(1.22);
+    opacity: 1;
+  }
+  56% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+}
+
+@keyframes ntHeartbeatBar {
+  0%,
+  100% {
+    opacity: 0.86;
+  }
+  12% {
+    opacity: 1;
+  }
+  24% {
+    opacity: 0.88;
+  }
+  38% {
+    opacity: 0.98;
+  }
+  58% {
+    opacity: 0.86;
+  }
+}
+
+.ns-low-hp-vignette {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(
+    ellipse at 50% 48%,
+    rgba(225, 29, 72, 0) 50%,
+    rgba(225, 29, 72, 0.18) 78%,
+    rgba(190, 18, 60, 0.56) 100%
+  );
+  animation: ntHeartbeatVignette 1.18s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: opacity, transform;
+}
+
+.ns-low-hp-heart {
+  display: inline-flex;
+  animation: ntHeartbeatIcon 1.18s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.jm-combo-crest {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 6px 18px rgba(0, 0, 0, 0.58);
+}
+
+.jm-combo-STR {
+  background: linear-gradient(135deg, rgba(44, 14, 22, 0.92) 0%, rgba(14, 12, 18, 0.96) 100%);
+  border-color: rgba(244, 63, 94, 0.65);
+  border-left: 3px solid #f43f5e;
+}
+
+.jm-combo-AGI {
+  background: linear-gradient(135deg, rgba(36, 28, 12, 0.92) 0%, rgba(12, 16, 18, 0.96) 100%);
+  border-color: rgba(244, 197, 66, 0.65);
+  border-left: 3px solid #f4c542;
+}
+
+.jm-combo-INT {
+  background: linear-gradient(135deg, rgba(20, 18, 44, 0.92) 0%, rgba(10, 14, 22, 0.96) 100%);
+  border-color: rgba(167, 139, 250, 0.65);
+  border-left: 3px solid #a78bfa;
+}
+
+.jm-combo-MHP {
+  background: linear-gradient(135deg, rgba(12, 30, 46, 0.92) 0%, rgba(10, 14, 22, 0.96) 100%);
+  border-color: rgba(56, 189, 248, 0.65);
+  border-left: 3px solid #38bdf8;
+}
+
+/* Compositor-only Gacha Reveal Card Animations (transform + opacity only, 60fps safe) */
+@keyframes ntGachaCardIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale(0.76);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ntGachaSheen {
+  0% {
+    transform: translate3d(-150%, 0, 0) skewX(-22deg);
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-22deg);
+  }
+}
+
+.nt-gacha-card {
+  position: relative;
+  overflow: hidden;
+  animation: ntGachaCardIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.nt-gacha-holo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+  animation: ntGachaSheen 0.85s cubic-bezier(0.2, 0.9, 0.2, 1) 0.2s both;
+  pointer-events: none;
+}
+
+/* Soul Strike–Inspired Violet-Slate Inventory Panel (no backdrop blur) */
+.ss-panel {
+  background:
+    radial-gradient(circle at 50% 18%, rgba(99, 102, 241, 0.14) 0%, transparent 55%),
+    linear-gradient(180deg, rgba(44, 34, 76, 0.97) 0%, rgba(25, 20, 46, 0.99) 52%, rgba(16, 13, 30, 0.99) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(167, 139, 250, 0.2),
+    0 20px 44px rgba(0, 0, 0, 0.85);
+}
+
+.ss-slot-tile {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 4px 12px rgba(0, 0, 0, 0.55);
+}
+
+/* Keyboard / Gamepad focus ring (game-ui-ux skill) */
+.ctr-hud-root button:focus-visible,
+.ctr-hud-root input:focus-visible {
+  outline: 2px solid var(--nt-cyan);
+  outline-offset: 2px;
+}
+
+/* Extended invisible touch hit target (WCAG 2.5.5 / game-ui-ux-wob 44x44px gate) */
+.ctr-touch-expand {
+  position: relative;
+}
+
+.ctr-touch-expand::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+/* Scroll containment for modal grids & lists */
+.ctr-scroll-region {
+  overscroll-behavior: contain;
+}
+
+/* New Run Loadout Modal responsive shell (Portrait + Scaled Desktop Iframe safe) */
+.ctr-loadout-dialog {
+  height: min(94%, 760px);
+  max-height: 94%;
+  overscroll-behavior: contain;
+}
+
+@media (max-height: 540px) {
+  .ctr-loadout-dialog {
+    height: 94%;
+    max-height: 94%;
+  }
+
+  .ctr-loadout-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .ctr-loadout-grid {
+    min-height: 156px;
+  }
+}
+
+/* Subtle CTA sheen on hover/focus (compositor-only, suppressed in reduced motion) */
+.ctr-btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.ctr-btn-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.34), transparent);
+  transform: translate3d(-160%, 0, 0) skewX(-22deg);
+  pointer-events: none;
+  transition: transform 0.55s cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.ctr-btn-sheen:hover::after,
+.ctr-btn-sheen:focus-visible::after {
+  transform: translate3d(290%, 0, 0) skewX(-22deg);
+}
+
+/* Accessibility: Reduced Motion & Flash suppression (game-feel + WCAG 2.3.1) */
+@media (prefers-reduced-motion: reduce) {
+  .jm-parchment,
+  .ss-panel {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .nt-callout,
+  .nt-callout-epic,
+  .nt-modal-in,
+  .jm-pop-in,
+  .nt-gacha-card,
+  .nt-gacha-holo::after,
+  .ctr-btn-sheen::after,
+  .jm-cross-ready::after,
+  .nt-nuke-glow::after,
+  .ns-low-hp-vignette,
+  .ns-low-hp-heart,
+  .ns-battle-hp-fill-low,
+  .ns-reveal-card {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.ctr-reduced-motion .jm-parchment,
+.ctr-reduced-motion .ss-panel {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.ctr-reduced-motion .nt-callout,
+.ctr-reduced-motion .nt-callout-epic,
+.ctr-reduced-motion .nt-modal-in,
+.ctr-reduced-motion .jm-pop-in,
+.ctr-reduced-motion .nt-summon-stage,
+.ctr-reduced-motion .nt-summon-orb,
+.ctr-reduced-motion .nt-summon-seal-cw,
+.ctr-reduced-motion .nt-summon-seal-ccw,
+.ctr-reduced-motion .nt-summon-slash,
+.ctr-reduced-motion .nt-summon-wave-1,
+.ctr-reduced-motion .nt-summon-wave-2,
+.ctr-reduced-motion .nt-summon-spark,
+.ctr-reduced-motion .nt-gacha-card,
+.ctr-reduced-motion .nt-gacha-holo::after,
+.ctr-reduced-motion .ctr-btn-sheen::after,
+.ctr-reduced-motion .jm-cross-ready::after,
+.ctr-reduced-motion .nt-nuke-glow::after,
+.ctr-reduced-motion .ns-low-hp-vignette,
+.ctr-reduced-motion .ns-low-hp-heart,
+.ctr-reduced-motion .ns-battle-hp-fill-low,
+.ctr-reduced-motion .ns-reveal-card {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* ================================================================
+   NEO-SHIBUYA COMIC-POP LOBBY UI KIT (Sliced Assets + Crisp Type)
+   ================================================================ */
+.ns-font-comic {
+  font-family: 'Kanit', var(--ctr-font-display), system-ui, sans-serif;
+  font-style: italic;
+  font-weight: 900;
+}
+
+.ns-text-stroke {
+  -webkit-text-stroke: 1.5px #070709;
+  paint-order: stroke fill;
+  text-shadow: 0 2px 0 #070709, 2px 3px 0 rgba(0, 0, 0, 0.85);
+}
+
+.ns-text-stroke-sm {
+  -webkit-text-stroke: 1px #070709;
+  paint-order: stroke fill;
+  text-shadow: 0 1.5px 0 #070709;
+}
+
+.ns-preset-slash {
+  background:
+    radial-gradient(circle, rgba(0, 0, 0, 0.34) 1.2px, transparent 1.3px) 0 0 / 5px 5px,
+    linear-gradient(102deg, #ff1e5a 0%, #e11653 68%, #ff2d6b 100%);
+  border-top: 2px solid #070709;
+  border-bottom: 2px solid #070709;
+  transform: skewY(3deg);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+}
+
+.ns-top-bar-bg {
+  background: linear-gradient(180deg, rgba(6, 7, 11, 0.96) 0%, rgba(10, 11, 16, 0.86) 72%, rgba(10, 11, 16, 0) 100%);
+}
+
+@keyframes nsLogoFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -2.5px, 0);
+  }
+}
+
+@keyframes nsSparkPulse {
+  0%, 100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.08) rotate(3deg);
+    opacity: 1;
+  }
+}
+
+@keyframes nsNotifBounce {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.22);
+  }
+}
+
+.ns-logo-float {
+  animation: nsLogoFloat 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ns-spark-pulse {
+  animation: nsSparkPulse 2.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ns-notif-bounce {
+  animation: nsNotifBounce 1.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ns-deploy-btn {
+  transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.2, 1), filter 0.16s ease;
+}
+
+.ns-deploy-btn:hover {
+  transform: translate3d(0, -2px, 0) scale(1.025);
+  filter: brightness(1.06);
+}
+
+.ns-deploy-btn:active {
+  transform: translate3d(0, 1px, 0) scale(0.96);
+  filter: brightness(0.96);
+}
+
+.ns-card-tilt {
+  cursor: pointer;
+  transform: translate3d(0, var(--card-y, 0px), 0);
+  transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.2, 1), filter 0.14s ease;
+}
+
+.ns-card-tilt:hover {
+  transform: translate3d(0, calc(var(--card-y, 0px) - 5px), 0) scale(1.06);
+  filter: brightness(1.08);
+}
+
+.ns-card-tilt:active {
+  transform: translate3d(0, calc(var(--card-y, 0px) + 1px), 0) scale(0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-logo-float,
+  .ns-spark-pulse,
+  .ns-notif-bounce {
+    animation: none !important;
+  }
+}
+
+.ctr-reduced-motion .ns-logo-float,
+.ctr-reduced-motion .ns-spark-pulse,
+.ctr-reduced-motion .ns-notif-bounce {
+  animation: none !important;
+}
+
+/* ================================================================
+   NEO-SHIBUYA NEW RUN LOADOUT MODAL
+   ================================================================ */
+.ns-loadout-shell {
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.03) 1px, transparent 1.2px) 0 0 / 8px 8px,
+    linear-gradient(180deg, #0b0e15 0%, #07090e 100%) !important;
+  border: 2px solid #ffffff !important;
+  border-radius: 4px !important;
+  box-shadow:
+    0 0 0 2px #050608,
+    0 24px 60px rgba(0, 0, 0, 0.95) !important;
+}
+
+.ns-cp-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px 0 18px;
+  background: #ffd426;
+  border: 2px solid #070709;
+  transform: skewX(-7deg);
+  box-shadow: 2px 2px 0 #070709;
+  overflow: hidden;
+}
+
+.ns-cp-pill::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  background: repeating-linear-gradient(
+    -52deg,
+    #090a0f 0 3px,
+    #ffd426 3px 6px
+  );
+  border-right: 2px solid #070709;
+}
+
+.ns-cp-pill > * {
+  transform: skewX(7deg);
+}
+
+.ns-loadout-gridbox {
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.03) 1px, transparent 1.2px) 0 0 / 6px 6px,
+    #06080c;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.85);
+}
+
+.ns-skew-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transform: skewX(-7deg);
+  border: 2px solid rgba(255, 255, 255, 0.86);
+  background: linear-gradient(180deg, #161b26 0%, #0b0e15 100%);
+  color: #ffffff;
+  box-shadow: 2px 2px 0 #050608;
+  transition: transform 0.1s ease, filter 0.1s ease, border-color 0.1s ease;
+}
+
+.ns-skew-pill:hover {
+  border-color: #ffffff;
+  filter: brightness(1.12);
+}
+
+.ns-skew-pill:active {
+  transform: skewX(-7deg) scale(0.95);
+}
+
+.ns-skew-pill-active {
+  border-color: #070709;
+  background: linear-gradient(180deg, #ffe047 0%, #f5c816 100%);
+  color: #070709;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    2px 2px 0 #050608;
+}
+
+.ns-skew-pill-active:hover {
+  border-color: #070709;
+}
+
+.ns-skew-pill > * {
+  transform: skewX(7deg);
+}
+
+@media (max-height: 540px) {
+  .ns-loadout-shell .ctr-loadout-body {
+    overflow-y: auto;
+  }
+}
+
+/* ================================================================
+   NEO-SHIBUYA RUN SCREEN HUD (Comic-Punk Top Bar, Path & Dock)
+   ================================================================ */
+.ns-run-hp-track {
+  position: relative;
+  height: 11px;
+  transform: skewX(-8deg);
+  background: #07080c;
+  border: 2px solid #f5f5f5;
+  box-shadow: 2px 2px 0 #050608;
+  overflow: hidden;
+}
+
+.ns-run-hp-fill {
+  height: 100%;
+  transition: width 280ms cubic-bezier(0.2, 0.9, 0.2, 1);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.42);
+}
+
+.ns-run-hp-fill-healthy {
+  background: linear-gradient(180deg, #4ade80 0%, #22c55e 58%, #15803d 100%);
+}
+
+.ns-run-hp-fill-low {
+  background: linear-gradient(180deg, #fb7185 0%, #f43f5e 60%, #be123c 100%);
+}
+
+.ns-run-node-btn {
+  transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.2, 1), filter 0.16s ease;
+}
+
+.ns-run-node-btn:hover {
+  filter: brightness(1.06);
+}
+
+.ns-run-node-btn:active {
+  filter: brightness(0.95);
+}
+
+/* ================================================================
+   NEO-SHIBUYA BATTLE HUD (Comic-Pop Skewed Telemetry & Dock)
+   ================================================================ */
+.ns-battle-hp-track {
+  position: relative;
+  transform: skewX(-8deg);
+  background: #090b10;
+  overflow: hidden;
+}
+
+.ns-battle-hp-trail {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  background: linear-gradient(180deg, #fffbeb 0%, #f3e600 65%, #d97706 100%);
+  transition: width 440ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.ns-battle-hp-fill-enemy {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  background: linear-gradient(180deg, #ff3d7f 0%, #ff1e6e 58%, #be123c 100%);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.35);
+  transition: width 115ms cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.ns-battle-hp-fill-player {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  background: linear-gradient(180deg, #4ade80 0%, #22c55e 58%, #15803d 100%);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.38);
+  transition: width 115ms cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.ns-battle-hp-fill-low {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  background: linear-gradient(180deg, #ff4d79 0%, #f43f5e 55%, #be123c 100%);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.36);
+  transition: width 115ms cubic-bezier(0.2, 0.9, 0.2, 1);
+  animation: ntHeartbeatBar 1.18s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.ns-battle-guard-fill {
+  height: 100%;
+  background: linear-gradient(180deg, #67e8f9 0%, #00e5ff 60%, #0284c7 100%);
+  transition: width 240ms cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.ns-battle-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 20px;
+  padding: 2px 7px 2px 6px;
+  white-space: nowrap;
+  background: #0b0e16;
+  border: 2px solid rgba(255, 255, 255, 0.84);
+  transform: skewX(-7deg);
+  box-shadow: 2px 2px 0 #050608;
+}
+
+.ns-battle-status-chip > * {
+  transform: skewX(7deg);
+}
+
+.ns-battle-skew-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: skewX(-7deg);
+  border: 2px solid #ffffff;
+  background: #090b10;
+  box-shadow: 2px 2px 0 #050608;
+}
+
+.ns-battle-skew-badge > * {
+  transform: skewX(7deg);
+}
+
+.ns-battle-callout {
+  transform: skewX(-7deg);
+  border: 2px solid #ffffff;
+  background: #090b10;
+  box-shadow: 3px 3px 0 #ff1e6e;
+}
+
+.ns-battle-callout > * {
+  transform: skewX(7deg);
+}
+
+.ns-run-notif-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 92%;
+  padding: 5px 12px 5px 10px;
+  background: rgba(9, 11, 16, 0.94);
+  border: 2px solid #ffffff;
+  border-left: 5px solid #f3e600;
+  transform: skewX(-7deg);
+  box-shadow: 2.5px 2.5px 0 #ff1e6e;
+}
+
+.ns-run-notif-pill > * {
+  transform: skewX(7deg);
+}
+
+.ns-battle-combo-plate {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 48px;
+  background: linear-gradient(135deg, #0d1018 0%, #07090e 100%);
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  transform: skewX(-8deg);
+  box-shadow: 2.5px 2.5px 0 #050608;
+}
+
+.ns-battle-combo-plate > * {
+  transform: skewX(8deg);
+}
+
+.ns-battle-ap-pod {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 48px;
+  background: linear-gradient(135deg, #0e121c 0%, #07090e 100%);
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  transform: skewX(-8deg);
+  box-shadow: 2.5px 2.5px 0 #050608;
+}
+
+.ns-battle-ap-pod > * {
+  transform: skewX(8deg);
+}
+
+.ns-battle-arch-pip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #090b10;
+  transform: skewX(-7deg);
+  box-shadow: 1.5px 1.5px 0 #050608;
+}
+
+.ns-battle-arch-pip > * {
+  transform: skewX(7deg);
+}
+
+.ns-battle-skill-btn {
+  transition: transform 0.12s cubic-bezier(0.2, 0.9, 0.2, 1), filter 0.12s ease;
+}
+
+.ns-battle-skill-btn:hover:not(:disabled) {
+  transform: translate3d(0, -2px, 0);
+  filter: brightness(1.06);
+}
+
+.ns-battle-skill-btn:active:not(:disabled) {
+  transform: translate3d(0, 1px, 0) scale(0.95);
+}
+
+@media (max-height: 540px) {
+  .ns-battle-console-inner {
+    padding-top: 18px;
+    padding-bottom: 12px;
+    gap: 4px;
+  }
+
+  .ns-battle-skill-card {
+    height: 70px !important;
+  }
+
+  .ns-battle-action-btn {
+    height: 36px !important;
+  }
+}
+
+/* Soul Parts razor-sharp geometric Neo-Shibuya slanted plates */
+.ns-parts-plate {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b0e14;
+  border: 2px solid #ffffff;
+  box-shadow: 3px 3px 0 #000000;
+  transform: skewX(-8deg);
+}
+
+.ns-parts-plate > * {
+  transform: skewX(8deg);
+}
+
+.ns-parts-title-plate::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  bottom: -5px;
+  width: 46%;
+  height: 5px;
+  background: #ff1e5a;
+  clip-path: polygon(14% 0%, 100% 0%, 86% 100%, 0% 100%);
+  pointer-events: none;
+}
+
+.ns-parts-stat-seg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #141824;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  transform: skewX(-7deg);
+}
+
+.ns-parts-stat-seg > * {
+  transform: skewX(7deg);
+}
+
+/* Shared Vector Neo-Shibuya Modal Frame (100% razor-sharp at any DPI/aspect ratio) */
+.ns-modal-9slice,
+.ns-equip-modal-shell,
+.ns-skill-modal-shell,
+.ns-inherit-modal-shell {
+  position: relative;
+  isolation: isolate;
+  border-radius: 0;
+  background-color: #0b0e14;
+  border: 2px solid #ffffff;
+  box-shadow: 6px 6px 0 #000000;
+}
+
+.ns-modal-9slice::before,
+.ns-equip-modal-shell::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  width: 48%;
+  height: 42%;
+  background: #ff1e5a;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  z-index: -1;
+  pointer-events: none;
+}
+
+.ns-skill-modal-shell::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  width: 48%;
+  height: 42%;
+  background: #00e5ff;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  z-index: -1;
+  pointer-events: none;
+}
+
+.ns-inherit-modal-shell::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  width: 48%;
+  height: 42%;
+  background: linear-gradient(135deg, #8b5cf6 0%, #ff1e5a 100%);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  z-index: -1;
+  pointer-events: none;
+}
+
+.ns-modal-9slice::after,
+.ns-equip-modal-shell::after,
+.ns-skill-modal-shell::after,
+.ns-inherit-modal-shell::after {
+  content: '';
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 48%;
+  height: 42%;
+  background: #f3e600;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* ================================================================
+   RAZOR-SHARP VECTOR NEO-SHIBUYA UI KIT (ZERO RASTER STRETCH BLUR)
+   ================================================================ */
+.ns-vec-tab-yellow {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f3e600;
+  border: 2px solid #ffffff;
+  transform: skewX(-8deg);
+  box-shadow: 0 0 0 2px #000000, 3px 3px 0 #000000;
+}
+
+.ns-vec-tab-yellow::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 10px;
+  background: repeating-linear-gradient(-45deg, #000 0 3px, #f3e600 3px 6px);
+  pointer-events: none;
+}
+
+.ns-vec-tab-yellow::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 10px;
+  background: repeating-linear-gradient(-45deg, #000 0 3px, #f3e600 3px 6px);
+  pointer-events: none;
+}
+
+.ns-vec-tab-yellow > * {
+  transform: skewX(8deg);
+}
+
+.ns-vec-tab-dark {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b0e14;
+  border: 2px solid #ffffff;
+  transform: skewX(-8deg);
+  box-shadow: 3px 3px 0 #000000;
+}
+
+.ns-vec-tab-dark > * {
+  transform: skewX(8deg);
+}
+
+.ns-vec-tab-cyan {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #00e5ff 0%, #38bdf8 100%);
+  border: 2px solid #ffffff;
+  transform: skewX(-8deg);
+  box-shadow: 3px 3px 0 #000000, 0 0 10px rgba(0, 229, 255, 0.35);
+}
+
+.ns-vec-tab-cyan > * {
+  transform: skewX(8deg);
+}
+
+.ns-vec-ribbon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  border: 2px solid #000000;
+  transform: skewX(-8deg);
+  box-shadow: 2.5px 2.5px 0 #000000;
+}
+
+.ns-vec-ribbon > * {
+  transform: skewX(8deg);
+}
+
+.ns-vec-ribbon-cyan {
+  background: linear-gradient(90deg, #00e5ff 0%, #22d3ee 85%, #0891b2 100%);
+}
+
+.ns-vec-ribbon-yellow {
+  background: linear-gradient(90deg, #f3e600 0%, #fde047 85%, #ca8a04 100%);
+}
+
+.ns-vec-ribbon-violet {
+  background: linear-gradient(90deg, #8b5cf6 0%, #a78bfa 85%, #6d28d9 100%);
+}
+
+.ns-vec-btn-dark {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b0e14;
+  border: 2px solid #ffffff;
+  border-bottom-color: #00e5ff;
+  border-right-color: #00e5ff;
+  transform: skewX(-8deg);
+  box-shadow: 3px 3px 0 #000000;
+}
+
+.ns-vec-btn-dark > * {
+  transform: skewX(8deg);
+}
+
+.ns-vec-btn-pink {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ff1e5a;
+  border: 2.5px solid #f3e600;
+  transform: skewX(-8deg);
+  box-shadow: 0 0 0 2px #000000, 4px 4px 0 #000000;
+}
+
+.ns-vec-btn-pink::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 42%;
+  height: 7px;
+  background: repeating-linear-gradient(-55deg, #000 0 4px, #ff1e5a 4px 8px);
+  pointer-events: none;
+}
+
+.ns-vec-btn-pink::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 42%;
+  height: 7px;
+  background: repeating-linear-gradient(-55deg, #000 0 4px, #ff1e5a 4px 8px);
+  pointer-events: none;
+}
+
+.ns-vec-btn-pink > * {
+  transform: skewX(8deg);
+}
+
+.ns-vec-btn-yellow {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f3e600;
+  border: 2px solid #ffffff;
+  transform: skewX(-8deg);
+  box-shadow: 0 0 0 2px #000000, 3px 3px 0 #000000;
+}
+
+.ns-vec-btn-yellow::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 42%;
+  height: 6px;
+  background: repeating-linear-gradient(-55deg, #000 0 3.5px, #f3e600 3.5px 7px);
+  pointer-events: none;
+}
+
+.ns-vec-btn-yellow > * {
+  transform: skewX(8deg);
+}
+
+.ns-vec-btn-blue {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%);
+  border: 2px solid #ffffff;
+  transform: skewX(-8deg);
+  box-shadow: 3px 3px 0 #000000;
+}
+
+.ns-vec-btn-blue > * {
+  transform: skewX(8deg);
+}
+
+.ns-vec-btn-cyan {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #00e5ff 0%, #38bdf8 100%);
+  border: 2px solid #000000;
+  transform: skewX(-8deg);
+  box-shadow: 2.5px 2.5px 0 #000000;
+}
+
+.ns-vec-btn-cyan > * {
+  transform: skewX(8deg);
+}
+
+.ns-vec-btn-disabled {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1f2430;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  transform: skewX(-8deg);
+}
+
+.ns-vec-btn-disabled > * {
+  transform: skewX(8deg);
+}
+
+.ns-vec-row {
+  position: relative;
+  overflow: hidden;
+  background: #0f121a;
+  border: 2px solid #ffffff;
+  transform: skewX(-5deg);
+  box-shadow: 3px 3px 0 #000000;
+}
+
+.ns-vec-row::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1px, transparent 1px);
+  background-size: 5px 5px;
+  mask-image: radial-gradient(circle at 100% 100%, #000 0%, transparent 40%);
+  -webkit-mask-image: radial-gradient(circle at 100% 100%, #000 0%, transparent 40%);
+  opacity: 0.25;
+  pointer-events: none;
+}
+
+.ns-vec-row > * {
+  transform: skewX(5deg);
+}
+
+.ns-vec-mat {
+  position: relative;
+  overflow: hidden;
+  background: #0f121a;
+  border: 2px solid #ffffff;
+  transform: skewX(-7deg);
+  box-shadow: 2px 2px 0 #000000;
+}
+
+.ns-vec-mat > * {
+  transform: skewX(7deg);
+}
+
+.ns-vec-donor-chip {
+  position: relative;
+  overflow: hidden;
+  background: #0b0e14;
+  border: 2px solid #ffffff;
+  transform: skewX(-7deg);
+  box-shadow: 2px 2px 0 #000000;
+}
+
+.ns-vec-donor-chip::after {
+  content: '';
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 8px;
+  height: 8px;
+  background: #f3e600;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  pointer-events: none;
+}
+
+.ns-vec-donor-chip > * {
+  transform: skewX(7deg);
+}
+
+.ns-vec-slot-dashed {
+  position: relative;
+  overflow: hidden;
+  background: #0b0e14;
+  border: 2px dashed rgba(255, 255, 255, 0.65);
+  transform: skewX(-7deg);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.ns-vec-slot-dashed::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  background: repeating-linear-gradient(-45deg, #f3e600 0 2.5px, #0b0e14 2.5px 5px);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  pointer-events: none;
+}
+
+.ns-vec-slot-dashed::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  background: repeating-linear-gradient(-45deg, #f3e600 0 2.5px, #0b0e14 2.5px 5px);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  pointer-events: none;
+}
+
+.ns-vec-slot-dashed > * {
+  transform: skewX(7deg);
+}
+
+.ns-vec-card {
+  position: relative;
+  overflow: hidden;
+  transform: skewX(-4deg);
+  box-shadow: 3px 3px 0 #000000;
+}
+
+.ns-vec-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.24) 1px, transparent 1px);
+  background-size: 5px 5px;
+  mask-image:
+    radial-gradient(circle at 0% 0%, #000 0%, transparent 40%),
+    radial-gradient(circle at 100% 100%, #000 0%, transparent 40%);
+  -webkit-mask-image:
+    radial-gradient(circle at 0% 0%, #000 0%, transparent 40%),
+    radial-gradient(circle at 100% 100%, #000 0%, transparent 40%);
+  mask-composite: add;
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+.ns-vec-card-unskew {
+  transform: skewX(4deg);
+}
+
+.ns-vec-pill-yellow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #f3e600;
+  border: 2px solid #000000;
+  transform: skewX(-7deg);
+  box-shadow: 2px 2px 0 #000000;
+}
+
+.ns-vec-pill-yellow > * {
+  transform: skewX(7deg);
+}
+
+.ns-vec-pill-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b0e14;
+  border: 2px solid #ffffff;
+  transform: skewX(-7deg);
+  box-shadow: 2px 2px 0 #000000;
+}
+
+.ns-vec-pill-dark > * {
+  transform: skewX(7deg);
+}
+
+.ns-vec-pill-cyan {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b0e14;
+  border: 2px solid #00e5ff;
+  transform: skewX(-7deg);
+  box-shadow: 2px 2px 0 #000000;
+}
+
+.ns-vec-pill-cyan > * {
+  transform: skewX(7deg);
+}
+
+.ns-equip-title-underline {
+  position: relative;
+  display: inline-block;
+  padding-bottom: 4px;
+}
+
+.ns-equip-title-underline::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 3.5px;
+  background: #ff1e5a;
+  transform: skewX(-12deg);
+}
+
+.ns-equip-stat-tile {
+  background: #0f121a;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  transform: skewX(-7deg);
+}
+
+.ns-equip-stat-tile > * {
+  transform: skewX(7deg);
+}
+
+.ns-equip-cost-bar {
+  background: #0f121a;
+  border: 2px solid rgba(255, 255, 255, 0.24);
+  transform: skewX(-7deg);
+}
+
+.ns-equip-cost-bar > * {
+  transform: skewX(7deg);
+}
+
+.ns-equip-btn-unequip {
+  height: 46px;
+  background: #0b0e14;
+  border: 2px solid #ffffff;
+  transform: skewX(-8deg);
+  box-shadow: 3px 3px 0 #000000;
+}
+
+.ns-equip-btn-unequip > * {
+  transform: skewX(8deg);
+}
+
+.ns-equip-btn-equip {
+  height: 46px;
+  background: #00e5ff;
+  border: 2px solid #000000;
+  transform: skewX(-8deg);
+  box-shadow: 3px 3px 0 #000000;
+}
+
+.ns-equip-btn-equip > * {
+  transform: skewX(8deg);
+}
+
+.ns-equip-btn-enhance {
+  position: relative;
+  overflow: hidden;
+  height: 46px;
+  background: #f3e600;
+  border: 2px solid #000000;
+  transform: skewX(-8deg);
+  box-shadow: 3px 3px 0 #000000;
+}
+
+.ns-equip-btn-enhance::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 44%;
+  height: 7px;
+  background: repeating-linear-gradient(
+    -55deg,
+    #000000,
+    #000000 4px,
+    #f3e600 4px,
+    #f3e600 8px
+  );
+  pointer-events: none;
+}
+
+.ns-equip-btn-enhance > * {
+  transform: skewX(8deg);
+}
+
+/* Skill Intel Modal title & cost styles */
+
+.ns-skill-title-underline {
+  position: relative;
+  display: inline-block;
+  padding-bottom: 5px;
+}
+
+.ns-skill-title-underline::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 4px;
+  background: #00e5ff;
+  transform: skewX(-12deg);
+}
+
+.ns-skill-cost-bar {
+  background: #0b0e14;
+  border: 2px solid #ffffff;
+  transform: skewX(-7deg);
+}
+
+.ns-skill-cost-bar > * {
+  transform: skewX(7deg);
+}
+
+.ns-skill-btn-lvup {
+  position: relative;
+  height: 46px;
+  background: #0b0e14;
+  border: 2px solid #ffffff;
+  transform: skewX(-8deg);
+  box-shadow: 3px 3px 0 #ff1e5a;
+}
+
+.ns-skill-btn-lvup::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  width: 14px;
+  height: 8px;
+  background: #ff1e5a;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  pointer-events: none;
+}
+
+.ns-skill-btn-lvup > * {
+  transform: skewX(8deg);
+}
+
+.ns-unit-btn-awaken {
+  position: relative;
+  height: 46px;
+  background: #141824;
+  border: 2px solid rgba(255, 255, 255, 0.52);
+  transform: skewX(-8deg);
+  box-shadow: 3px 3px 0 #ff1e5a;
+}
+
+.ns-unit-btn-awaken::after {
+  content: '';
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  width: 14px;
+  height: 8px;
+  background: #ff1e5a;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  pointer-events: none;
+}
+
+.ns-unit-btn-awaken > * {
+  transform: skewX(8deg);
+}
+
+/* Soul Inherit Modal donor card & cost styles */
+
+.ns-inherit-cost-bar {
+  background: #0b0e14;
+  border: 2px solid #ffffff;
+  border-left: 5px solid #00e5ff;
+  transform: skewX(-7deg);
+}
+
+.ns-inherit-cost-bar > * {
+  transform: skewX(7deg);
+}
+
+.ns-inherit-donor-card {
+  position: relative;
+  overflow: hidden;
+  background: #12151f;
+  border: 2px solid #ffffff;
+  transform: skewX(-6deg);
+  box-shadow: 3px 3px 0 #000000;
+}
+
+.ns-inherit-donor-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.25) 1px, transparent 1px);
+  background-size: 5px 5px;
+  mask-image: radial-gradient(circle at 100% 100%, #000 0%, transparent 40%);
+  -webkit-mask-image: radial-gradient(circle at 100% 100%, #000 0%, transparent 40%);
+  opacity: 0.25;
+  pointer-events: none;
+}
+
+.ns-inherit-donor-card > * {
+  transform: skewX(6deg);
+}
+
+.ns-inherit-bind-btn {
+  height: 32px;
+  background: #f3e600;
+  border: 2px solid #ffffff;
+  transform: skewX(-8deg);
+  box-shadow: 3px 3px 0 #000000;
+}
+
+.ns-inherit-bind-btn > * {
+  transform: skewX(8deg);
+}
+
+/* Compact Lead Passive dropdown popover */
+.ns-lead-popover {
+  border-radius: 0;
+  background: #0b0e14;
+  border: 2px solid #ffffff;
+  border-left: 4px solid #ff1e5a;
+  box-shadow: 4px 4px 0 #000000;
+}
+
+/* Gacha Hero Cosmic Banner Display Title */
+.ns-gacha-hero-title {
+  color: #ffffff;
+  font-style: italic;
+  -webkit-text-stroke: 2px #000000;
+  paint-order: stroke fill;
+  text-shadow: 4px 4px 0 #000000;
+}
+
+.ns-gacha-cta-shadow {
+  text-shadow: 2px 2px 0 #000000;
+}
+
+/* Summon Reveal slanted comic-pop result card */
+@keyframes nsRevealCardIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.8) skewX(-6deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.03) skewX(-6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) skewX(-6deg);
+  }
+}
+
+.ns-reveal-card {
+  position: relative;
+  overflow: hidden;
+  transform: skewX(-6deg);
+  box-shadow: 3px 3px 0 #000000;
+  animation: nsRevealCardIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ns-reveal-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.25) 1px, transparent 1px);
+  background-size: 5px 5px;
+  mask-image:
+    radial-gradient(circle at 0% 0%, #000 0%, transparent 40%),
+    radial-gradient(circle at 100% 100%, #000 0%, transparent 40%);
+  -webkit-mask-image:
+    radial-gradient(circle at 0% 0%, #000 0%, transparent 40%),
+    radial-gradient(circle at 100% 100%, #000 0%, transparent 40%);
+  mask-composite: add;
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+.ns-reveal-card-inner {
+  transform: skewX(6deg);
+}
+
+.ns-inherit-title-underline {
+  position: relative;
+  display: inline-block;
+  padding-bottom: 4px;
+}
+
+.ns-inherit-title-underline::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 3.5px;
+  background: #8b5cf6;
+  transform: skewX(-18deg);
+}
+
+/* ================================================================
+   LIVING OPEN-STAGE RUN PHASES & DIMENSIONAL MIRROR GLASS PORTALS
+   ================================================================ */
+@keyframes nsMirrorFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+@keyframes nsMirrorSheen {
+  0% {
+    transform: translate3d(-150%, 0, 0) skewX(-24deg);
+  }
+  52%, 100% {
+    transform: translate3d(240%, 0, 0) skewX(-24deg);
+  }
+}
+
+.ns-mirror-float {
+  animation: nsMirrorFloat 3.1s ease-in-out infinite;
+}
+
+.ns-mirror-portal {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.ns-mirror-sheen {
+  position: absolute;
+  inset: 0;
+  width: 46%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.36), transparent);
+  animation: nsMirrorSheen 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.ns-stage-bottom-deck {
+  background: linear-gradient(180deg, rgba(10, 12, 20, 0.9) 0%, rgba(7, 8, 13, 0.97) 100%);
+  border-top: 2.5px solid #ffffff;
+  box-shadow: 0 -8px 26px rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(5px);
+}
+
+/* Signature GPU-only Foil Sweeps for ★6 OVERLORD & ★7 APEX cards */
+@keyframes nsFoilSweep {
+  0% {
+    transform: translate3d(-165%, 0, 0) skewX(-24deg);
+  }
+  42%, 100% {
+    transform: translate3d(260%, 0, 0) skewX(-24deg);
+  }
+}
+
+.ns-foil-apex,
+.ns-foil-overlord {
+  position: relative;
+  overflow: hidden;
+}
+
+.ns-foil-apex::after {
+  content: '';
+  position: absolute;
+  inset: -12% 0;
+  width: 56%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(243, 230, 0, 0.26) 28%,
+    rgba(0, 229, 255, 0.34) 52%,
+    rgba(192, 132, 252, 0.28) 76%,
+    transparent 100%
+  );
+  animation: nsFoilSweep 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.ns-foil-overlord::after {
+  content: '';
+  position: absolute;
+  inset: -12% 0;
+  width: 50%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 30, 110, 0.28) 40%,
+    rgba(255, 212, 38, 0.3) 65%,
+    transparent 100%
+  );
+  animation: nsFoilSweep 4.4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.ctr-reduced-motion .ns-mirror-float,
+.ctr-reduced-motion .ns-mirror-sheen,
+.ctr-reduced-motion .ns-foil-apex::after,
+.ctr-reduced-motion .ns-foil-overlord::after {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-mirror-float,
+  .ns-mirror-sheen,
+  .ns-foil-apex::after,
+  .ns-foil-overlord::after {
+    animation: none !important;
+  }
+}
+
+/* ================================================================
+   PERSONA 5 CALLING-CARD SLASH — SKILLS SCREEN POP-ART ARCHITECTURE
+   ================================================================ */
+.p5-skills-backdrop {
+  position: relative;
+  /* Translucent scrim lets Neo-Shibuya crimson alley bg-skills.webp shine live! */
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(
+      180deg,
+      rgba(7, 7, 10, 0.42) 0%,
+      rgba(7, 7, 10, 0.34) 26%,
+      rgba(7, 7, 10, 0.62) 58%,
+      rgba(7, 7, 10, 0.86) 100%
+    );
+  background-size: 7px 7px, 100% 100%;
+}
+
+.p5-upper-stage {
+  position: relative;
+  overflow: hidden;
+  background:
+    linear-gradient(
+      112deg,
+      rgba(11, 13, 20, 0.66) 0%,
+      rgba(11, 13, 20, 0.62) 55.5%,
+      rgba(230, 0, 57, 0.72) 55.7%,
+      rgba(184, 0, 46, 0.68) 92%,
+      rgba(7, 7, 9, 0.78) 92.2%
+    );
+  border-top: 2px solid #ffffff;
+  border-bottom: 2.5px solid #ffffff;
+  box-shadow: 0 4px 0 #000000;
+}
+
+.p5-upper-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(7, 7, 9, 0.34) 1.25px, transparent 1.25px);
+  background-size: 6px 6px;
+  clip-path: polygon(54% 0, 100% 0, 100% 100%, 40% 100%);
+}
+
+.p5-upper-stage::after {
+  content: '';
+  position: absolute;
+  top: -8px;
+  bottom: -8px;
+  left: 53.5%;
+  width: 6px;
+  background: #ffffff;
+  transform: rotate(22deg);
+  box-shadow: 3px 0 0 #070709;
+  pointer-events: none;
+}
+
+.p5-chibi-burst {
+  position: absolute;
+  width: 112px;
+  height: 112px;
+  background: #070709;
+  border: 2.5px solid #ffffff;
+  transform: rotate(12deg) skewX(-8deg);
+  box-shadow: 4px 4px 0 #f3e600;
+  pointer-events: none;
+}
+
+.p5-slot-strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: #0a0c12;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  color: #ffffff;
+  transform: skewX(-7deg);
+  box-shadow: 3px 3px 0 #000000;
+  transition: transform 0.12s ease, background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.p5-slot-strip > * {
+  transform: skewX(7deg);
+}
+
+.p5-slot-strip-active {
+  background: #f3e600;
+  border-color: #070709;
+  color: #070709;
+  box-shadow: 3.5px 3.5px 0 #e60039;
+}
+
+.p5-calling-card {
+  position: relative;
+  background: #0d1018;
+  border: 2px solid #ffffff;
+  border-left: 6px solid #e60039;
+  box-shadow: 4px 4px 0 #000000;
+}
+
+.p5-calling-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 26px;
+  height: 26px;
+  background: #e60039;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  pointer-events: none;
+}
+
+.p5-skill-strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: #0b0e16;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+  box-shadow: 3px 3px 0 #000000;
+  transition: transform 0.12s ease, background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.p5-skill-strip-selected {
+  background: #f8fafc;
+  border: 2.5px solid #070709;
+  color: #070709;
+  box-shadow: 4px 4px 0 #e60039;
+}
+
+.p5-ap-stamp {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-4deg);
+  border: 2px solid #070709;
+  box-shadow: 2px 2px 0 #000000;
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+}
+
+.p5-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: skewX(-8deg);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: #0b0e16;
+  color: #dce4f0;
+  box-shadow: 2px 2px 0 #000000;
+  transition: transform 0.1s ease, background-color 0.1s ease, border-color 0.1s ease;
+}
+
+.p5-filter-pill > * {
+  transform: skewX(8deg);
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
+}
+
+.p5-filter-pill-active {
+  background: #e60039;
+  border-color: #ffffff;
+  color: #ffffff;
+  box-shadow: 2.5px 2.5px 0 #f3e600;
+}
+
+/* ================================================================
+   ZZZ URBAN LINEUP STAGE — UNITS / SQUAD POP-ART ARCHITECTURE
+   ================================================================ */
+.zzz-units-backdrop {
+  position: relative;
+  /* Translucent scrim lets Neo-Shibuya neon underpass bg-units.webp shine live! */
+  background-image:
+    radial-gradient(rgba(243, 230, 0, 0.045) 1px, transparent 1px),
+    linear-gradient(
+      180deg,
+      rgba(7, 8, 13, 0.44) 0%,
+      rgba(7, 8, 13, 0.24) 24%,
+      rgba(7, 8, 13, 0.56) 58%,
+      rgba(7, 8, 13, 0.84) 100%
+    );
+  background-size: 8px 8px, 100% 100%;
+}
+
+.zzz-lineup-stage {
+  position: relative;
+  background:
+    radial-gradient(ellipse 68% 60% at 50% 62%, rgba(243, 230, 0, 0.14) 0%, rgba(9, 12, 20, 0.42) 72%),
+    linear-gradient(180deg, rgba(8, 10, 18, 0.34) 0%, rgba(8, 10, 18, 0.52) 100%);
+  border-top: 2px solid #f3e600;
+  border-bottom: 2px solid #ffffff;
+  box-shadow: 0 5px 0 #000000;
+}
+
+.zzz-lineup-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 6px 6px;
+}
+
+.zzz-hazard-trim {
+  height: 5px;
+  width: 100%;
+  background: repeating-linear-gradient(
+    -55deg,
+    #f3e600 0px,
+    #f3e600 7px,
+    #070709 7px,
+    #070709 14px
+  );
+  border-top: 1px solid #070709;
+  border-bottom: 1px solid #070709;
+}
+
+.zzz-podium-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.zzz-poster-backdrop {
+  position: absolute;
+  inset-inline: 2px;
+  bottom: 0;
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 3px 3px 0 #000000;
+  overflow: hidden;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.zzz-poster-backdrop-lead {
+  border: 2.5px solid #f3e600;
+  box-shadow: 4px 4px 0 #000000, 0 0 14px rgba(243, 230, 0, 0.28);
+}
+
+.zzz-poster-backdrop-target {
+  border-color: #00e5ff;
+  box-shadow: 4px 4px 0 #000000, 0 0 14px rgba(0, 229, 255, 0.42);
+}
+
+.zzz-poster-card {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 3px 3px 0 #000000;
+  transition: transform 0.12s ease, filter 0.12s ease, border-color 0.12s ease;
+}
+
+.zzz-poster-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  background: #070709;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.zzz-ticket-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #090c14;
+  border: 2px solid #ffffff;
+  border-left: 5px solid #f3e600;
+  box-shadow: 3px 3px 0 #000000;
+}
+
+.zzz-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: skewX(-8deg);
+  border: 2px solid rgba(255, 255, 255, 0.34);
+  background: #0b0e16;
+  color: #e2e8f0;
+  box-shadow: 2px 2px 0 #000000;
+  transition: transform 0.1s ease, background-color 0.1s ease, border-color 0.1s ease;
+}
+
+.zzz-filter-chip > * {
+  transform: skewX(8deg);
+}
+
+.zzz-filter-chip-active {
+  background: #f3e600;
+  border-color: #070709;
+  color: #070709;
+  box-shadow: 2.5px 2.5px 0 #00e5ff;
+}
+
+/* ================================================================
+   LIVING ARMORY STAGE — SOUL PARTS REAL-GAME ARCHITECTURE
+   (Lets PixiJS roster-hall.webp shine live behind the Hero Chibi!)
+   ================================================================ */
+@keyframes armoryRingSpin {
+  from {
+    transform: rotateX(72deg) rotateZ(0deg);
+  }
+  to {
+    transform: rotateX(72deg) rotateZ(360deg);
+  }
+}
+
+.armory-root {
+  position: relative;
+  /* Transparent center so PixiJS illustrated Neo-Shibuya bg-parts.webp shows live! */
+  background:
+    linear-gradient(
+      180deg,
+      rgba(6, 8, 14, 0.62) 0%,
+      rgba(6, 8, 14, 0.08) 18%,
+      rgba(6, 8, 14, 0.04) 56%,
+      rgba(6, 8, 14, 0.72) 76%,
+      rgba(6, 8, 14, 0.94) 100%
+    );
+}
+
+.ns-gacha-backdrop {
+  position: relative;
+  /* Translucent scrim lets Neo-Shibuya Shibuya-vortex bg-gacha.webp shine live! */
+  background:
+    linear-gradient(
+      180deg,
+      rgba(7, 7, 12, 0.56) 0%,
+      rgba(7, 7, 12, 0.14) 22%,
+      rgba(7, 7, 12, 0.18) 64%,
+      rgba(7, 7, 12, 0.78) 84%,
+      rgba(7, 7, 12, 0.92) 100%
+    );
+}
+
+.ns-forge-backdrop {
+  position: relative;
+  /* Translucent scrim lets Neo-Shibuya cyber-forge bg-forge.webp furnace fire shine live! */
+  background-image:
+    radial-gradient(rgba(255, 184, 0, 0.035) 1px, transparent 1px),
+    linear-gradient(
+      180deg,
+      rgba(7, 8, 13, 0.56) 0%,
+      rgba(7, 8, 13, 0.12) 22%,
+      rgba(7, 8, 13, 0.18) 56%,
+      rgba(7, 8, 13, 0.84) 80%,
+      rgba(7, 8, 13, 0.96) 100%
+    );
+  background-size: 8px 8px, 100% 100%;
+}
+
+.armory-floor-ring {
+  position: absolute;
+  bottom: -62px;
+  left: 50%;
+  width: 176px;
+  height: 176px;
+  margin-left: -88px;
+  border-radius: 9999px;
+  border: 2.5px solid rgba(0, 229, 255, 0.55);
+  box-shadow:
+    0 0 22px rgba(0, 229, 255, 0.4),
+    inset 0 0 22px rgba(168, 85, 247, 0.45);
+  background: radial-gradient(circle, rgba(168, 85, 247, 0.28) 0%, rgba(0, 229, 255, 0.12) 48%, transparent 72%);
+  transform: rotateX(72deg);
+  animation: armoryRingSpin 18s linear infinite;
+  pointer-events: none;
+}
+
+.armory-floor-ring::after {
+  content: '';
+  position: absolute;
+  inset: 14px;
+  border-radius: 9999px;
+  border: 2px dashed rgba(243, 230, 0, 0.52);
+}
+
+.ctr-reduced-motion .armory-floor-ring {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .armory-floor-ring {
+    animation: none !important;
+  }
+}
+
+/* Sculpted Metallic Beveled Game Equipment Socket (NOT a flat 2px web box) */
+.armory-socket {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    linear-gradient(155deg, rgba(28, 35, 54, 0.94) 0%, rgba(10, 13, 22, 0.96) 62%, rgba(20, 25, 40, 0.94) 100%);
+  box-shadow:
+    0 6px 14px rgba(0, 0, 0, 0.85),
+    3px 3px 0 #05060a,
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.72);
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.armory-socket-frame {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.85));
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.armory-socket-frame:active {
+  transform: scale(0.93);
+}
+
+.armory-socket-outer {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+  pointer-events: none;
+}
+
+/* Bottom Neo-Shibuya Comic Pop-Art Armory Drawer */
+.armory-drawer {
+  position: relative;
+  background-color: rgba(10, 13, 22, 0.96);
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(16, 22, 38, 0.94) 0%, rgba(7, 8, 14, 0.98) 100%);
+  background-size: 6px 6px, 100% 100%;
+  border-top: 2px solid #ffffff;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.88);
+}
+
+.armory-stat-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: #0a0d16;
+  border: 2px solid #ffffff;
+  transform: skewX(-9deg);
+  box-shadow: 3px 3px 0 #050608;
+}
+
+.armory-stat-chip > * {
+  transform: skewX(9deg);
+}
+
+.armory-tab-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #0c101b;
+  border: 2px solid rgba(255, 255, 255, 0.52);
+  transform: skewX(-8deg);
+  box-shadow: 2.5px 2.5px 0 #050608;
+  transition: transform 0.1s ease, background-color 0.1s ease, border-color 0.1s ease, filter 0.1s ease;
+}
+
+.armory-tab-btn > * {
+  transform: skewX(8deg);
+}
+
+.armory-tab-btn:active {
+  transform: skewX(-8deg) scale(0.94);
+}
+
+.armory-comic-tile {
+  position: relative;
+  overflow: hidden;
+  transform: skewX(-5deg);
+  box-shadow:
+    3px 3px 0 #050608,
+    inset 0 0 0 1.5px #070709;
+  transition: transform 0.1s ease, filter 0.1s ease;
+}
+
+.armory-comic-tile:active {
+  transform: skewX(-5deg) scale(0.94);
+}
+
+.armory-comic-tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1px);
+  background-size: 5px 5px;
+  mask-image: radial-gradient(circle at 100% 100%, #000 0%, transparent 56%);
+  -webkit-mask-image: radial-gradient(circle at 100% 100%, #000 0%, transparent 56%);
+}
+
+.armory-comic-tile-inner {
+  transform: skewX(5deg);
+}
+
+/* ================================================================
+   ZZZ CYBER-ANVIL WORKBENCH & SHIBUYA BLACK-MARKET — FORGE POP-ART
+   ================================================================ */
+.forge-ticker-strip {
+  position: relative;
+  background: rgba(9, 12, 20, 0.92);
+  border: 2px solid rgba(255, 255, 255, 0.88);
+  border-left: 5px solid #f3e600;
+  box-shadow: 3px 3px 0 #050608;
+}
+
+.forge-bp-tile {
+  position: relative;
+  overflow: hidden;
+  transform: skewX(-5deg);
+  border: 2px solid rgba(255, 255, 255, 0.42);
+  background: #0c101b;
+  box-shadow:
+    2.5px 2.5px 0 #050608,
+    inset 0 0 0 1px #070709;
+  transition: transform 0.1s ease, border-color 0.1s ease, filter 0.1s ease;
+}
+
+.forge-bp-tile:active {
+  transform: skewX(-5deg) scale(0.94);
+}
+
+.forge-bp-tile-selected {
+  border-color: #f3e600;
+  box-shadow:
+    3px 3px 0 #ff1e5a,
+    0 0 10px rgba(243, 230, 0, 0.42),
+    inset 0 0 0 1.5px #070709;
+}
+
+.forge-bp-tile-ready {
+  border-color: #22c55e;
+  box-shadow:
+    3px 3px 0 #050608,
+    0 0 8px rgba(34, 197, 94, 0.45);
+}
+
+/* Shibuya Black-Market 3-Col Showcase Display Card */
+.forge-shop-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  background-color: rgba(10, 13, 22, 0.9);
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.085) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(20, 26, 44, 0.88) 0%, rgba(8, 10, 16, 0.96) 100%);
+  background-size: 6px 6px, 100% 100%;
+  border: 2px solid #ffffff;
+  box-shadow: 4px 4px 0 #050608;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.forge-shop-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  background: #070709;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.forge-price-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: skewX(-7deg);
+  border: 2px solid #070709;
+  box-shadow: 2.5px 2.5px 0 #050608;
+  transition: transform 0.1s ease, filter 0.1s ease;
+}
+
+.forge-price-btn > * {
+  transform: skewX(7deg);
+}
+
+.forge-price-btn:active:not(:disabled) {
+  transform: skewX(-7deg) scale(0.94);
+}
+
+.forge-vault-tile {
+  position: relative;
+  overflow: hidden;
+  transform: skewX(-5deg);
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  background: #0b0f19;
+  box-shadow: 2.5px 2.5px 0 #050608;
+  transition: transform 0.1s ease, border-color 0.1s ease, filter 0.1s ease;
+}
+
+.forge-vault-tile:active {
+  transform: skewX(-5deg) scale(0.94);
+}
+
+.forge-vault-tile-active {
+  border-color: #f3e600;
+  box-shadow: 3px 3px 0 #00e5ff;
+}
+
+/* ================================================================
+   PERSONA 5 × NEO-SHIBUYA DIAGONAL SLASH TAB TRANSITIONS (60FPS GPU)
+   Compositor-only (transform + opacity) — potato-device safe
+   ================================================================ */
+@keyframes nsSlashRibbonNext {
+  0% {
+    transform: translate3d(118%, 0, 0) skewX(-16deg);
+    opacity: 0.96;
+  }
+  38% {
+    transform: translate3d(-6%, 0, 0) skewX(-16deg);
+    opacity: 0.96;
+  }
+  100% {
+    transform: translate3d(-138%, 0, 0) skewX(-16deg);
+    opacity: 0.85;
+  }
+}
+
+@keyframes nsSlashRibbonPrev {
+  0% {
+    transform: translate3d(-138%, 0, 0) skewX(-16deg);
+    opacity: 0.96;
+  }
+  38% {
+    transform: translate3d(6%, 0, 0) skewX(-16deg);
+    opacity: 0.96;
+  }
+  100% {
+    transform: translate3d(118%, 0, 0) skewX(-16deg);
+    opacity: 0.85;
+  }
+}
+
+@keyframes nsSlashBladeNext {
+  0% {
+    transform: translate3d(135%, 0, 0) skewX(-16deg);
+    opacity: 0.95;
+  }
+  42% {
+    transform: translate3d(-18%, 0, 0) skewX(-16deg);
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(-155%, 0, 0) skewX(-16deg);
+    opacity: 0;
+  }
+}
+
+@keyframes nsSlashBladePrev {
+  0% {
+    transform: translate3d(-155%, 0, 0) skewX(-16deg);
+    opacity: 0.95;
+  }
+  42% {
+    transform: translate3d(18%, 0, 0) skewX(-16deg);
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(135%, 0, 0) skewX(-16deg);
+    opacity: 0;
+  }
+}
+
+@keyframes nsSlashWordNext {
+  0% {
+    transform: translate3d(44px, 0, 0) skewX(-11deg) scale(1.14);
+    opacity: 0;
+  }
+  26% {
+    transform: translate3d(0, 0, 0) skewX(-11deg) scale(1);
+    opacity: 1;
+  }
+  68% {
+    transform: translate3d(-8px, 0, 0) skewX(-11deg) scale(0.99);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(-64px, 0, 0) skewX(-11deg) scale(0.92);
+    opacity: 0;
+  }
+}
+
+@keyframes nsSlashWordPrev {
+  0% {
+    transform: translate3d(-44px, 0, 0) skewX(-11deg) scale(1.14);
+    opacity: 0;
+  }
+  26% {
+    transform: translate3d(0, 0, 0) skewX(-11deg) scale(1);
+    opacity: 1;
+  }
+  68% {
+    transform: translate3d(8px, 0, 0) skewX(-11deg) scale(0.99);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(64px, 0, 0) skewX(-11deg) scale(0.92);
+    opacity: 0;
+  }
+}
+
+@keyframes nsTabSlamNext {
+  0% {
+    transform: translate3d(26px, 0, 0) scale(0.982);
+    opacity: 0.15;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes nsTabSlamPrev {
+  0% {
+    transform: translate3d(-26px, 0, 0) scale(0.982);
+    opacity: 0.15;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes nsNavPlatePop {
+  0% {
+    transform: translate3d(0, 9px, 0) skewX(-7deg) scale(0.86);
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) skewX(-7deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes nsNavIconPop {
+  0% {
+    transform: translate3d(0, 2px, 0) scale(0.85);
+  }
+  60% {
+    transform: translate3d(0, -8px, 0) scale(1.22);
+  }
+  100% {
+    transform: translate3d(0, -6px, 0) scale(1.15);
+  }
+}
+
+@keyframes nsSubtabSnap {
+  0% {
+    transform: translate3d(16px, 0, 0);
+    opacity: 0.2;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+.ns-slash-blade {
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  left: 0;
+  width: 32%;
+  border-left: 5px solid #ffffff;
+  border-right: 6px solid #070709;
+  will-change: transform, opacity;
+}
+
+.ns-slash-blade-next {
+  animation: nsSlashBladeNext 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ns-slash-blade-prev {
+  animation: nsSlashBladePrev 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ns-slash-ribbon {
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  left: 0;
+  width: 58%;
+  border-left: 6px solid #070709;
+  border-right: 5px solid #ffffff;
+  background-image: radial-gradient(rgba(7, 7, 9, 0.28) 1.5px, transparent 1.5px);
+  background-size: 7px 7px;
+  will-change: transform, opacity;
+}
+
+.ns-slash-hazard-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 14px;
+  background: repeating-linear-gradient(
+    -45deg,
+    #f3e600 0px,
+    #f3e600 8px,
+    #070709 8px,
+    #070709 16px
+  );
+  border-right: 2px solid #070709;
+}
+
+.ns-slash-ribbon-next {
+  animation: nsSlashRibbonNext 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ns-slash-ribbon-prev {
+  animation: nsSlashRibbonPrev 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ns-slash-wordmark {
+  border: 3px solid #070709;
+  will-change: transform, opacity;
+}
+
+.ns-slash-word-next {
+  animation: nsSlashWordNext 265ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.ns-slash-word-prev {
+  animation: nsSlashWordPrev 265ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Kinetic Stage Slam: animates screen children EXCEPT BottomNav so nav stays locked rock-steady! */
+.ns-tab-enter-next > header,
+.ns-tab-enter-next > div > :not(nav) {
+  animation: nsTabSlamNext 230ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ns-tab-enter-prev > header,
+.ns-tab-enter-prev > div > :not(nav) {
+  animation: nsTabSlamPrev 230ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ns-tab-enter-next > div > :not(nav):nth-child(2),
+.ns-tab-enter-prev > div > :not(nav):nth-child(2) {
+  animation-delay: 28ms;
+}
+
+.ns-tab-enter-next > div > :not(nav):nth-child(3),
+.ns-tab-enter-prev > div > :not(nav):nth-child(3) {
+  animation-delay: 52ms;
+}
+
+.ns-nav-plate-pop {
+  animation: nsNavPlatePop 240ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.ns-nav-icon-pop {
+  animation: nsNavIconPop 260ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.ns-subtab-enter {
+  animation: nsSubtabSnap 175ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ================================================================
+   ARKNIGHTS × ZZZ TACTICAL COMMAND HUB — TOWER LOBBY POP-ART
+   ================================================================ */
+.tower-top-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(7, 8, 14, 0.88) 0%,
+    rgba(7, 8, 14, 0.42) 72%,
+    transparent 100%
+  );
+}
+
+.tower-bottom-scrim {
+  background: linear-gradient(
+    0deg,
+    rgba(7, 8, 14, 0.96) 0%,
+    rgba(7, 8, 14, 0.78) 62%,
+    transparent 100%
+  );
+}
+
+.tower-cmd-plate {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  background: rgba(9, 12, 20, 0.92);
+  border: 2px solid #ffffff;
+  border-left: 5px solid #f3e600;
+  transform: skewX(-8deg);
+  box-shadow: 3px 3px 0 #050608;
+}
+
+.tower-cmd-plate > * {
+  transform: skewX(8deg);
+}
+
+.tower-beacon-card {
+  position: relative;
+  background: rgba(8, 11, 19, 0.84);
+  border: 2px solid rgba(255, 255, 255, 0.82);
+  border-left: 5px solid #00e5ff;
+  box-shadow: 3px 3px 0 #050608;
+}
+
+.tower-rail-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background: rgba(9, 12, 20, 0.92);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  transform: skewX(-8deg);
+  box-shadow: 3px 3px 0 #050608;
+  transition: transform 0.1s ease, border-color 0.1s ease, filter 0.1s ease;
+}
+
+.tower-rail-btn > * {
+  transform: skewX(8deg);
+}
+
+.tower-rail-btn:active {
+  transform: skewX(-8deg) scale(0.94);
+}
+
+.tower-squad-dock {
+  position: relative;
+  background-color: rgba(9, 12, 20, 0.88);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 6px 6px;
+  border: 2px solid rgba(255, 255, 255, 0.86);
+  border-left: 4px solid #f3e600;
+  box-shadow: 4px 4px 0 #050608;
+}
+
+.tower-unit-chip {
+  position: relative;
+  overflow: hidden;
+  transform: skewX(-5deg);
+  border: 2px solid rgba(255, 255, 255, 0.72);
+  background: #0c101b;
+  box-shadow: 2.5px 2.5px 0 #050608;
+  transition: transform 0.1s ease, filter 0.1s ease, border-color 0.1s ease;
+}
+
+.tower-unit-chip:active {
+  transform: skewX(-5deg) scale(0.94);
+}
+
+.tower-unit-chip-lead {
+  border-color: #f3e600;
+  box-shadow: 2.5px 2.5px 0 #ff1e5a;
+}
+
+/* Neo-Shibuya Chunky Comic Top HUD Plates for Tower Lobby */
+.tower-hud-cp {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  background-color: #090b12;
+  background-image: radial-gradient(rgba(243, 230, 0, 0.14) 1px, transparent 1px);
+  background-size: 5px 5px;
+  border: 2.5px solid #070709;
+  outline: 2px solid #ffffff;
+  outline-offset: -4px;
+  transform: skewX(-10deg);
+  box-shadow: 3.5px 3.5px 0 #ff1e5a;
+}
+
+.tower-hud-cp > * {
+  transform: skewX(10deg);
+}
+
+.tower-hud-currency {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  background-color: #090c14;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 5px 5px;
+  border: 2.5px solid #070709;
+  outline: 1.5px solid rgba(255, 255, 255, 0.88);
+  outline-offset: -3.5px;
+  transform: skewX(-10deg);
+  box-shadow: 3px 3px 0 #050608;
+}
+
+.tower-hud-currency > * {
+  transform: skewX(10deg);
+}
+
+.tower-hud-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #0a0d16;
+  border: 2px solid #ffffff;
+  transform: skewX(-10deg);
+  box-shadow: 2.5px 2.5px 0 #050608;
+  transition: transform 0.1s ease, border-color 0.1s ease, filter 0.1s ease;
+}
+
+.tower-hud-icon-btn > * {
+  transform: skewX(10deg);
+}
+
+.tower-hud-icon-btn:active {
+  transform: skewX(-10deg) scale(0.92);
+}
+
+/* ================================================================
+   LIVE-STAGE SORTIE OVERLAY (NIKKE × ZZZ × ARKNIGHTS)
+   ================================================================ */
+.sortie-stage-top-scrim {
+  background: linear-gradient(180deg, rgba(6, 8, 14, 0.88) 0%, rgba(6, 8, 14, 0.48) 65%, rgba(6, 8, 14, 0) 100%);
+}
+
+.sortie-deck-9slice {
+  border-style: solid;
+  border-width: 30px 104px 26px 104px;
+  border-image-slice: 108 365 96 365 fill;
+  border-image-repeat: stretch;
+  filter: drop-shadow(0 -6px 18px rgba(0, 0, 0, 0.85));
+}
+
+.sortie-chip-active-wild {
+  filter: drop-shadow(0 0 7px rgba(243, 230, 0, 0.72)) brightness(1.14);
+}
+
+.sortie-chip-active-red {
+  filter: drop-shadow(0 0 8px rgba(255, 30, 90, 0.82)) brightness(1.14);
+}
+
+.sortie-chip-active-cyan {
+  filter: drop-shadow(0 0 7px rgba(0, 229, 255, 0.72)) brightness(1.14);
+}
+
+@keyframes sortieFloatBob {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0);
+  }
+}
+
+.sortie-holo-float {
+  animation: sortieFloatBob 2.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes sortieTargetBounce {
+  0%,
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  50% {
+    transform: translate3d(-50%, -4px, 0);
+  }
+}
+
+.sortie-target-arrow {
+  animation: sortieTargetBounce 1.05s ease-in-out infinite;
+  will-change: transform;
+}
+
+.sortie-hazard-aura {
+  background:
+    radial-gradient(circle at 55% 44%, rgba(255, 30, 90, 0.34) 0%, rgba(255, 140, 0, 0.14) 42%, rgba(8, 10, 16, 0.65) 100%);
+}
+
+.sortie-relic-aura {
+  background:
+    radial-gradient(circle at 55% 44%, rgba(0, 229, 255, 0.28) 0%, rgba(243, 230, 0, 0.1) 42%, rgba(8, 10, 16, 0.62) 100%);
+}
+
+/* ================================================================
+   PURE POP-SHIBUYA NEO-COMIC CARDS & CHOICE STICKERS (IN-TOWER)
+   ================================================================ */
+.pop-comic-choice {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #ffffff;
+  background-color: #0b0e16;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 6px 6px;
+  box-shadow: 3px 3px 0 #070709;
+  transition: transform 0.1s ease, border-color 0.12s ease, filter 0.12s ease;
+}
+
+.pop-comic-choice:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: #f3e600;
+}
+
+.pop-comic-choice:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.pop-comic-choice::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 11px;
+  height: 11px;
+  background: #070709;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  pointer-events: none;
+}
+
+.pop-comic-speech {
+  position: relative;
+  border: 2.5px solid #ffffff;
+  background-color: rgba(9, 11, 17, 0.94);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 6px 6px;
+}
+
+/* Pure Pop-Shibuya Neo-Comic Tall Modal Shell (twins with pop-panel-frame.webp, zero vertical stretch distortion) */
+.pop-comic-modal {
+  position: relative;
+  isolation: isolate;
+  background-color: #090b10;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 7px 7px;
+  border: 3px solid #ffffff;
+  outline: 3px solid #070709;
+  box-shadow:
+    -4px -4px 0 #00e5ff,
+    5px 5px 0 #ff1e5a,
+    8px 8px 0 #070709;
+}
+
+.pop-comic-modal::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 7px;
+  background: repeating-linear-gradient(
+    -55deg,
+    #f3e600 0px,
+    #f3e600 10px,
+    #070709 10px,
+    #070709 18px
+  );
+  border-bottom: 2px solid #070709;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.ctr-reduced-motion .ns-tab-enter-next > div > :not(nav),
+.ctr-reduced-motion .ns-tab-enter-prev > div > :not(nav),
+.ctr-reduced-motion .ns-nav-plate-pop,
+.ctr-reduced-motion .ns-nav-icon-pop,
+.ctr-reduced-motion .ns-subtab-enter,
+.ctr-reduced-motion .shb-float,
+.ctr-reduced-motion .shb-pulse-ring {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-tab-enter-next > div > :not(nav),
+  .ns-tab-enter-prev > div > :not(nav),
+  .ns-nav-plate-pop,
+  .ns-nav-icon-pop,
+  .ns-subtab-enter,
+  .shb-float,
+  .shb-pulse-ring {
+    animation: none !important;
+  }
+}
+
+/* ================================================================
+   SHIBUYA NEO-POP COMIC CUSTOM UI KIT (.shb-*) — IN-RUN & BATTLE
+   Pure-Code Vector Surfaces · Zero Stretched PNG Frames
+   ================================================================ */
+:root {
+  --shb-ink: #06070b;
+  --shb-surface: #0a0d15;
+  --shb-surface-hi: #121726;
+  --shb-yellow: #f3e600;
+  --shb-pink: #ff1e5a;
+  --shb-cyan: #00e5ff;
+  --shb-mint: #34d399;
+  --shb-violet: #a855f7;
+  --shb-amber: #fbbf24;
+}
+
+/* Top Atmospheric Scrim so Header & Vitals stay razor-legible over bright worlds */
+.shb-top-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(6, 8, 14, 0.92) 0%,
+    rgba(6, 8, 14, 0.68) 62%,
+    rgba(6, 8, 14, 0) 100%
+  );
+}
+
+/* Bottom Atmospheric Scrim framing the Thumb Action Zone */
+.shb-bottom-scrim {
+  background: linear-gradient(
+    0deg,
+    rgba(6, 8, 14, 0.94) 0%,
+    rgba(6, 8, 14, 0.72) 66%,
+    rgba(6, 8, 14, 0) 100%
+  );
+}
+
+/* Unified Top Tactical Vitals Strip (Non-combat Run Phases) */
+.shb-vitals-bar {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  background:
+    radial-gradient(rgba(0, 229, 255, 0.08) 1px, transparent 1px) 0 0 / 6px 6px,
+    linear-gradient(180deg, rgba(14, 18, 30, 0.96) 0%, rgba(8, 10, 17, 0.98) 100%);
+  box-shadow:
+    3px 3px 0 #06070b,
+    -2px 0 0 rgba(0, 229, 255, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.shb-vitals-bar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  background: linear-gradient(225deg, #f3e600 0%, #f3e600 50%, transparent 50%);
+  pointer-events: none;
+}
+
+/* Primary Bottom Tactical Deck (replaces stretched pop-panel-frame.webp) */
+.shb-deck {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 2.5px solid #ffffff;
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px) 0 0 / 6px 6px,
+    linear-gradient(180deg, rgba(13, 17, 28, 0.97) 0%, rgba(7, 9, 15, 0.99) 100%);
+  box-shadow:
+    -3px -2px 0 #00e5ff,
+    3px 3px 0 #ff1e5a,
+    0 10px 26px rgba(0, 0, 0, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.shb-deck-stripe {
+  height: 5px;
+  width: 100%;
+  background: repeating-linear-gradient(
+    -55deg,
+    var(--shb-stripe-accent, #f3e600) 0px,
+    var(--shb-stripe-accent, #f3e600) 9px,
+    #06070b 9px,
+    #06070b 16px
+  );
+  border-bottom: 1.5px solid #06070b;
+}
+
+/* Ben-Day Comic Halftone Corner Wash */
+.shb-halftone-corner {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0.16;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.65) 1px, transparent 1px);
+  background-size: 5px 5px;
+  mask-image:
+    radial-gradient(circle at 0% 100%, #000 0%, transparent 26%),
+    radial-gradient(circle at 100% 0%, #000 0%, transparent 24%);
+  -webkit-mask-image:
+    radial-gradient(circle at 0% 100%, #000 0%, transparent 26%),
+    radial-gradient(circle at 100% 0%, #000 0%, transparent 24%);
+}
+
+/* Comic Pop Section Ribbon (replaces run-banner-header / run-header-gold) */
+.shb-ribbon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: skewX(-9deg);
+  border: 2.5px solid #06070b;
+  box-shadow:
+    3px 3px 0 var(--shb-ribbon-shadow, #ff1e5a),
+    6px 6px 0 #06070b;
+  outline: 1px solid transparent;
+}
+
+.shb-ribbon::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0.18;
+  background-image: radial-gradient(currentColor 1px, transparent 1px);
+  background-size: 4px 4px;
+  mask-image: linear-gradient(90deg, #000 0%, transparent 32%, transparent 72%, #000 100%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, transparent 32%, transparent 72%, #000 100%);
+  pointer-events: none;
+}
+
+/* Tactile Shibuya CTA Button (replaces battleBtnStrikeV2 & battleBtnEndturn) */
+.shb-cta {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transform: skewX(-7deg);
+  border: 2px solid #06070b;
+  box-shadow:
+    3px 3px 0 #06070b,
+    inset 0 2px 0 rgba(255, 255, 255, 0.38);
+  transition: transform 0.1s cubic-bezier(0.2, 0.9, 0.2, 1), filter 0.12s ease, box-shadow 0.1s ease;
+  outline: 1px solid transparent;
+}
+
+.shb-cta::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  background: rgba(6, 7, 11, 0.45);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  pointer-events: none;
+}
+
+.shb-cta:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: skewX(-7deg) translateY(-1px);
+}
+
+.shb-cta:active:not(:disabled) {
+  transform: skewX(-7deg) translate(1.5px, 1.5px);
+  box-shadow: 1px 1px 0 #06070b;
+}
+
+.shb-cta-yellow {
+  background: linear-gradient(180deg, #fff133 0%, #f3e600 58%, #e0b800 100%);
+  color: #06070b;
+  border-color: #06070b;
+  box-shadow:
+    3px 3px 0 #ff1e5a,
+    5px 5px 0 #06070b,
+    inset 0 2px 0 rgba(255, 255, 255, 0.65);
+}
+
+.shb-cta-pink {
+  background: linear-gradient(180deg, #ff336d 0%, #e1134d 62%, #a80b37 100%);
+  color: #ffffff;
+  border-color: #ffffff;
+  box-shadow:
+    3px 3px 0 #06070b,
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.32);
+}
+
+.shb-cta-cyan {
+  background: linear-gradient(180deg, #4df3ff 0%, #00e5ff 60%, #00acc1 100%);
+  color: #06070b;
+  border-color: #06070b;
+  box-shadow:
+    3px 3px 0 #06070b,
+    inset 0 2px 0 rgba(255, 255, 255, 0.55);
+}
+
+.shb-cta-dark {
+  background: linear-gradient(180deg, #1b2236 0%, #0d111c 100%);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.82);
+  box-shadow:
+    3px 3px 0 #06070b,
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+/* Tall Vertical Shibuya Encounter Card (Path Picker Bottom Thumb Zone) */
+.shb-encounter-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 2.5px solid #ffffff;
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 5px 5px,
+    linear-gradient(180deg, #141928 0%, #090b13 62%, #07080e 100%);
+  box-shadow:
+    3.5px 3.5px 0 #06070b,
+    0 8px 18px rgba(0, 0, 0, 0.82);
+  transition: transform 0.14s cubic-bezier(0.2, 0.9, 0.2, 1), border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.shb-encounter-card:hover:not(:disabled) {
+  transform: translateY(-4px);
+  border-color: #f3e600;
+  box-shadow:
+    4px 6px 0 #06070b,
+    0 12px 24px rgba(0, 0, 0, 0.9);
+}
+
+.shb-encounter-card:active:not(:disabled) {
+  transform: translateY(1px) scale(0.97);
+  box-shadow: 1.5px 1.5px 0 #06070b;
+}
+
+/* Crisp 2x2 Comic Shop Merch Card (replaces popSkillCard in Shop) */
+.shb-merch-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 6px 6px,
+    linear-gradient(180deg, #131827 0%, #090b13 100%);
+  box-shadow:
+    3.5px 3.5px 0 #06070b,
+    0 6px 16px rgba(0, 0, 0, 0.85);
+  transition: transform 0.12s ease, border-color 0.12s ease, filter 0.12s ease;
+}
+
+.shb-merch-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #f3e600;
+}
+
+.shb-merch-card:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Vector Battle Enemy Telemetry Bar (replaces popEnemyBar) */
+.shb-enemy-bar {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #ffffff;
+  border-left: 5px solid var(--shb-enemy-accent, #ff1e5a);
+  background:
+    radial-gradient(rgba(255, 30, 90, 0.1) 1px, transparent 1px) 0 0 / 6px 6px,
+    linear-gradient(180deg, rgba(22, 11, 20, 0.96) 0%, rgba(9, 10, 16, 0.98) 100%);
+  box-shadow:
+    3.5px 3.5px 0 #06070b,
+    0 6px 18px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.shb-enemy-bar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  background: linear-gradient(225deg, var(--shb-enemy-accent, #ff1e5a) 0%, var(--shb-enemy-accent, #ff1e5a) 50%, transparent 50%);
+  pointer-events: none;
+}
+
+/* Vector Battle Squad Relay Slot (replaces battlePartyFrame*) */
+.shb-squad-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  border: 2px solid rgba(255, 255, 255, 0.78);
+  background: linear-gradient(180deg, #141a2b 0%, #090b12 100%);
+  box-shadow: 2.5px 2.5px 0 #06070b;
+  transition: transform 0.12s ease, border-color 0.12s ease, filter 0.12s ease;
+}
+
+.shb-squad-slot-active {
+  border-color: #f3e600;
+  box-shadow:
+    2.5px 2.5px 0 #06070b,
+    0 0 10px rgba(243, 230, 0, 0.42);
+}
+
+/* Vector Battle Skill Card (replaces popSkillCard in Battle) */
+.shb-skill-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.88);
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px) 0 0 / 5px 5px,
+    linear-gradient(180deg, #161c2e 0%, #0b0e17 65%, #070910 100%);
+  box-shadow:
+    2.5px 2.5px 0 #06070b,
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: transform 0.11s cubic-bezier(0.2, 0.9, 0.2, 1), border-color 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+}
+
+.shb-skill-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #f3e600;
+}
+
+.shb-skill-card:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+/* Vector Battle Combo Plate (replaces mini popPanelFrame) */
+.shb-combo-plate {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background:
+    radial-gradient(rgba(0, 229, 255, 0.08) 1px, transparent 1px) 0 0 / 5px 5px,
+    linear-gradient(180deg, rgba(14, 19, 32, 0.96) 0%, rgba(8, 10, 17, 0.98) 100%);
+  box-shadow: 2.5px 2.5px 0 #06070b;
+}
+
+/* Slim Docked Event Toast inside Top Header */
+.shb-toast {
+  position: relative;
+  border: 1.5px solid #f3e600;
+  border-left: 4px solid #f3e600;
+  background: rgba(12, 15, 24, 0.94);
+  box-shadow: 2.5px 2.5px 0 #06070b;
+}
+
+/* ============================================================================
+ * PERSONA 5 ROYAL × SHIBUYA BATTLE ZINE (COMBO BOOK SYSTEM)
+ * ============================================================================ */
+.p5-zine-shell {
+  position: relative;
+  border: 2.5px solid #ffffff;
+  background:
+    radial-gradient(rgba(255, 30, 90, 0.14) 1px, transparent 1px) 0 0 / 7px 7px,
+    linear-gradient(155deg, #13070d 0%, #09090f 38%, #07080d 100%);
+  box-shadow:
+    6px 6px 0 #e6002e,
+    10px 10px 0 #050508,
+    0 24px 60px rgba(0, 0, 0, 0.92);
+}
+
+.p5-zine-header {
+  position: relative;
+  overflow: hidden;
+  border-bottom: 3px solid #ffffff;
+  background:
+    repeating-linear-gradient(
+      -26deg,
+      rgba(255, 255, 255, 0.05) 0 6px,
+      transparent 6px 14px
+    ),
+    linear-gradient(108deg, #e6002e 0%, #c80028 54%, #0b0b10 54.4%, #0b0b10 100%);
+}
+
+.p5-ransom-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 4px;
+  line-height: 0.95;
+  border: 1.5px solid #06070b;
+  box-shadow: 2px 2px 0 #06070b;
+}
+
+/* Staggered Persona Bookmark Tab */
+.p5-zine-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 2px solid rgba(255, 255, 255, 0.78);
+  background: #0d0f17;
+  transform: skewX(-9deg);
+  box-shadow: 2.5px 2.5px 0 #050508;
+  transition: transform 0.11s cubic-bezier(0.2, 0.9, 0.2, 1), background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.p5-zine-tab:hover {
+  border-color: #f3e600;
+  transform: skewX(-9deg) translateY(-1px);
+}
+
+.p5-zine-tab:active {
+  transform: skewX(-9deg) scale(0.95);
+}
+
+.p5-zine-tab-active {
+  border-color: #06070b;
+  transform: skewX(-9deg) translateY(-2px) rotate(-1deg);
+  box-shadow:
+    3px 3px 0 #06070b,
+    5px 5px 0 var(--p5-tab-shadow, #e6002e);
+  z-index: 2;
+}
+
+/* Persona 5 Cut-In Hero Banner */
+.p5-cutin-banner {
+  position: relative;
+  overflow: hidden;
+  border: 2.5px solid #ffffff;
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.1) 1.1px, transparent 1.1px) 0 0 / 5px 5px,
+    linear-gradient(
+      112deg,
+      #090a10 0%,
+      #0c0f18 58%,
+      color-mix(in srgb, var(--p5-accent, #e6002e) 38%, #090a10) 58.6%,
+      color-mix(in srgb, var(--p5-accent, #e6002e) 72%, #090a10) 100%
+    );
+  box-shadow:
+    4px 4px 0 #06070b,
+    6px 6px 0 var(--p5-accent, #e6002e);
+}
+
+/* Zine Panel (stark black/white/crimson comic panel — isolated from legacy .p5-calling-card) */
+.p5-zine-panel {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #ffffff;
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px) 0 0 / 6px 6px,
+    linear-gradient(165deg, #131622 0%, #090b12 100%);
+  box-shadow: 3.5px 3.5px 0 #050508;
+}
+
+.p5-zine-panel::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  background: #e6002e;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  pointer-events: none;
+}
+
+.p5-calling-card-crimson {
+  position: relative;
+  overflow: hidden;
+  border: 2.5px solid #ffffff;
+  background:
+    repeating-linear-gradient(
+      -24deg,
+      rgba(255, 255, 255, 0.05) 0 8px,
+      transparent 8px 18px
+    ),
+    linear-gradient(135deg, #c90028 0%, #7d0622 48%, #12060c 100%);
+  box-shadow:
+    4px 4px 0 #06070b,
+    6px 6px 0 #f3e600;
+}
+
+/* Slanted Section Sticker Tag */
+.p5-sticker-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border: 1.5px solid #06070b;
+  transform: skewX(-10deg) rotate(-1deg);
+  box-shadow: 2.5px 2.5px 0 #06070b;
+}
+
+/* Persona Speech/Memo Clipping */
+.p5-memo-strip {
+  position: relative;
+  border: 2px solid #f3e600;
+  background: linear-gradient(135deg, #1c1807 0%, #0d0c07 100%);
+  box-shadow: 3px 3px 0 #06070b;
+}
+
+/* Danger Hazard Tape Warning Strip */
+.p5-hazard-strip {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #ff1e5a;
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 30, 90, 0.14) 0 8px,
+      rgba(6, 7, 11, 0.92) 8px 16px
+    ),
+    #19060d;
+  box-shadow: 3.5px 3.5px 0 #050508;
+}
+
+/* Rubber Threat Stamp (tilted P5 calling-card stamp) */
+.p5-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3.5px 8px;
+  border: 2px solid currentColor;
+  transform: rotate(-3.5deg);
+  box-shadow: 2px 2px 0 #050508;
+}
+
+/* Docked Bottom Intel Drawer (replaces inline web accordion) */
+.p5-intel-drawer {
+  position: relative;
+  border-top: 3px solid #f3e600;
+  background:
+    radial-gradient(rgba(243, 230, 0, 0.08) 1px, transparent 1px) 0 0 / 5px 5px,
+    linear-gradient(180deg, #16140c 0%, #090a10 100%);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.85);
+}
+
+/* ZZZ / Persona 5 Settings Audio EQ Visualizer & Danger Stripe */
+@keyframes p5EqPulse {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.p5-eq-bar {
+  transform-origin: bottom center;
+  animation: p5EqPulse 0.78s ease-in-out infinite;
+}
+
+.p5-hazard-stripe {
+  background: repeating-linear-gradient(
+    -45deg,
+    #f3e600 0 6px,
+    #06070b 6px 12px
+  );
+}
+
+/* ================================================================
+   APEX ★7 ASCENSION SANCTUM — SACRED RITUAL CIRCLE & HOLO CTA
+   ================================================================ */
+@keyframes apexRingCw {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes apexRingCcw {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes apexPulseGlow {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes apexHoloSweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+.apex-ring-cw {
+  transform-origin: center;
+  animation: apexRingCw 26s linear infinite;
+}
+
+.apex-ring-ccw {
+  transform-origin: center;
+  animation: apexRingCcw 18s linear infinite;
+}
+
+.apex-ring-overdrive {
+  animation-duration: 9s !important;
+}
+
+.apex-pulse-glow {
+  animation: apexPulseGlow 2.1s ease-in-out infinite;
+}
+
+.apex-socket-empty {
+  position: relative;
+  border: 2px dashed rgba(0, 229, 255, 0.78);
+  background:
+    radial-gradient(circle at 50% 45%, rgba(0, 229, 255, 0.16) 0%, rgba(6, 9, 17, 0.95) 72%);
+  box-shadow:
+    inset 0 0 14px rgba(0, 229, 255, 0.16),
+    2.5px 2.5px 0 #050608;
+  transition: border-color 0.12s ease, transform 0.1s ease, filter 0.12s ease;
+}
+
+.apex-socket-empty:hover {
+  border-color: #f3e600;
+  filter: brightness(1.15);
+}
+
+.apex-socket-filled {
+  position: relative;
+  border: 2px solid #f3e600;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(243, 230, 0, 0.22) 0%, rgba(18, 14, 7, 0.94) 76%);
+  box-shadow:
+    0 0 14px rgba(243, 230, 0, 0.38),
+    3px 3px 0 #e6002e;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+
+.apex-fuse-cta {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: skewX(-7deg);
+  border: 2.5px solid #06070b;
+  background: linear-gradient(
+    100deg,
+    #fff25c 0%,
+    #f3e600 32%,
+    #5ef4ff 68%,
+    #f3e600 100%
+  );
+  box-shadow:
+    3.5px 3.5px 0 #e6002e,
+    6px 6px 0 #050608,
+    0 0 18px rgba(0, 229, 255, 0.45),
+    inset 0 2px 0 rgba(255, 255, 255, 0.72);
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+
+.apex-fuse-cta::after {
+  content: '';
+  position: absolute;
+  inset: -15% 0;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.68) 50%,
+    transparent 100%
+  );
+  pointer-events: none;
+  animation: apexHoloSweep 2.4s ease-in-out infinite;
+}
+
+.apex-fuse-cta:hover {
+  filter: brightness(1.08);
+  transform: skewX(-7deg) translateY(-1px);
+}
+
+.apex-fuse-cta:active {
+  transform: skewX(-7deg) scale(0.97);
+}
+
+.apex-fuse-cta-idle {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: skewX(-7deg);
+  border: 2px solid rgba(0, 229, 255, 0.8);
+  background: linear-gradient(180deg, #162033 0%, #0b101b 100%);
+  box-shadow:
+    3px 3px 0 #050608,
+    inset 0 1px 0 rgba(0, 229, 255, 0.25);
+  transition: transform 0.1s ease, border-color 0.12s ease, filter 0.12s ease;
+}
+
+.apex-fuse-cta-idle:hover {
+  border-color: #f3e600;
+  filter: brightness(1.12);
+}
+
+.apex-fuse-cta-idle:active {
+  transform: skewX(-7deg) scale(0.97);
+}
+
+.apex-pantheon-tile {
+  position: relative;
+  overflow: hidden;
+  transform: skewX(-4deg);
+  border: 2px solid rgba(255, 255, 255, 0.42);
+  background: #0b0e18;
+  box-shadow:
+    2.5px 2.5px 0 #050608,
+    inset 0 0 0 1px #06070b;
+  transition: transform 0.1s ease, border-color 0.1s ease, filter 0.1s ease;
+}
+
+.apex-pantheon-tile:active {
+  transform: skewX(-4deg) scale(0.94);
+}
+
+.apex-pantheon-tile-selected {
+  border-color: #f3e600;
+  box-shadow:
+    3px 3px 0 #e6002e,
+    0 0 12px rgba(0, 229, 255, 0.45),
+    inset 0 0 0 1.5px #06070b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .p5-zine-tab,
+  .p5-zine-tab-active {
+    transition: none;
+  }
+  .p5-eq-bar {
+    animation: none;
+    transform: scaleY(0.65);
+  }
+  .apex-ring-cw,
+  .apex-ring-ccw,
+  .apex-pulse-glow,
+  .apex-fuse-cta::after {
+    animation: none !important;
+  }
+}
+
+.ctr-reduced-motion .p5-zine-tab,
+.ctr-reduced-motion .p5-zine-tab-active {
+  transition: none;
+}
+
+.ctr-reduced-motion .p5-eq-bar {
+  animation: none;
+  transform: scaleY(0.65);
+}
+
+.ctr-reduced-motion .apex-ring-cw,
+.ctr-reduced-motion .apex-ring-ccw,
+.ctr-reduced-motion .apex-pulse-glow,
+.ctr-reduced-motion .apex-fuse-cta::after {
+  animation: none !important;
+}

@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "gold": 840,
+  "gems": 95,
+  "essence": 42,
+  "bestFloor": 12,
+  "totalRuns": 4,
+  "premiumPity": 3,
+  "owned": {
+    "ember-knight": {
+      "chibiId": "ember-knight",
+      "stars": 3,
+      "shards": 2,
+      "inheritedPassiveId": null
+    },
+    "glacier-paladin": {
+      "chibiId": "glacier-paladin",
+      "stars": 2,
+      "shards": 1,
+      "inheritedPassiveId": null
+    },
+    "chrono-ranger": {
+      "chibiId": "chrono-ranger",
+      "stars": 1,
+      "shards": 0,
+      "inheritedPassiveId": null
+    }
+  },
+  "teamIds": [
+    "ember-knight",
+    "glacier-paladin",
+    "chrono-ranger"
+  ]
+}

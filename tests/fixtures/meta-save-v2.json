@@ -1,0 +1,112 @@
+{
+  "version": 2,
+  "gold": 1520,
+  "gems": 210,
+  "essence": 75,
+  "artifactShards": 4,
+  "unlockedArtifactIds": [
+    "relic-iron-buckle"
+  ],
+  "equippedArtifactId": "relic-iron-buckle",
+  "bestFloor": 24,
+  "totalRuns": 9,
+  "premiumPity": 5,
+  "equipPity": 2,
+  "skillPity": 4,
+  "owned": {
+    "ember-knight": {
+      "chibiId": "ember-knight",
+      "stars": 3,
+      "shards": 1,
+      "inheritedPassiveId": null
+    },
+    "glacier-paladin": {
+      "chibiId": "glacier-paladin",
+      "stars": 2,
+      "shards": 0,
+      "inheritedPassiveId": null
+    },
+    "chrono-ranger": {
+      "chibiId": "chrono-ranger",
+      "stars": 2,
+      "shards": 2,
+      "inheritedPassiveId": null
+    }
+  },
+  "teamIds": [
+    "ember-knight",
+    "glacier-paladin",
+    "chrono-ranger"
+  ],
+  "equipmentInventory": [
+    {
+      "uid": "fixture-wpn-1",
+      "defId": "eq-wpn-iron-blade",
+      "level": 10,
+      "enhance": 5
+    },
+    {
+      "uid": "fixture-hlm-1",
+      "defId": "eq-hlm-scout-cap",
+      "level": 8,
+      "enhance": 3
+    }
+  ],
+  "ownedSkills": {
+    "slash-strike": {
+      "skillId": "slash-strike",
+      "level": 4,
+      "copies": 2
+    },
+    "iron-guard": {
+      "skillId": "iron-guard",
+      "level": 3,
+      "copies": 1
+    },
+    "arcane-bolt": {
+      "skillId": "arcane-bolt",
+      "level": 3,
+      "copies": 0
+    },
+    "swift-cut": {
+      "skillId": "swift-cut",
+      "level": 2,
+      "copies": 0
+    }
+  },
+  "activePresetIndex": 0,
+  "presets": [
+    {
+      "gear": {
+        "weapon": "fixture-wpn-1",
+        "helm": "fixture-hlm-1"
+      },
+      "skills": [
+        "slash-strike",
+        "iron-guard",
+        "arcane-bolt",
+        "swift-cut"
+      ]
+    },
+    {
+      "gear": {},
+      "skills": [
+        "slash-strike",
+        "iron-guard",
+        "arcane-bolt",
+        "swift-cut"
+      ]
+    },
+    {
+      "gear": {},
+      "skills": [
+        "slash-strike",
+        "iron-guard",
+        "arcane-bolt",
+        "swift-cut"
+      ]
+    }
+  ],
+  "specialGachaPool": [],
+  "specialGachaPullsLeft": 0
+}
