@@ -462,6 +462,7 @@ export class TowerPixiStage {
 
       const attachStage = (tex: Texture) => {
         if (!this.mounted || this.currentMode !== expectedMode || stageContainer.destroyed) return;
+        if (!this.isUsableTexture(tex)) return;
         const spr = new Sprite(tex);
         spr.anchor.set(0.5, 0.5);
         const s = targetW / Math.max(1, tex.width);
@@ -471,12 +472,13 @@ export class TowerPixiStage {
         stageContainer.addChild(spr);
       };
 
-      if (this.lobbyStageTexture) {
+      if (this.isUsableTexture(this.lobbyStageTexture)) {
         attachStage(this.lobbyStageTexture);
       } else {
+        this.lobbyStageTexture = null;
         const stageUrl = assetUrl(ART_MANIFEST.uiKit.towerSquadStage);
-        void this.loadTextureSafe(stageUrl).then((tex) => {
-          if (!tex) return;
+        void this.loadTextureSafe(stageUrl, false).then((tex) => {
+          if (!this.isUsableTexture(tex)) return;
           this.lobbyStageTexture = tex;
           attachStage(tex);
         });
@@ -523,7 +525,13 @@ export class TowerPixiStage {
     }
   }
 
+  private isUsableTexture(tex: Texture | null | undefined): tex is Texture {
+    return Boolean(tex && !tex.destroyed && tex.source && !tex.source.destroyed);
+  }
+
   private touchTextureUrl(url: string): void {
+    const stageUrl = assetUrl(ART_MANIFEST.uiKit.towerSquadStage);
+    if (url === stageUrl) return;
     this.cachedTextureLru.delete(url);
     this.cachedTextureLru.add(url);
     const maxLru = 56;
@@ -531,6 +539,7 @@ export class TowerPixiStage {
     for (const candidate of this.cachedTextureLru) {
       if (this.cachedTextureLru.size <= maxLru) break;
       if (
+        candidate === stageUrl ||
         this.pinnedTextureUrls.has(candidate) ||
         candidate === this.loadedBackdropUrl ||
         this.loadedLobbyUrls.includes(candidate) ||
@@ -547,12 +556,15 @@ export class TowerPixiStage {
   private async loadTextureSafe(url: string, trackLru = true): Promise<Texture | null> {
     try {
       const existing = Assets.get<Texture>(url);
-      if (existing) {
+      if (this.isUsableTexture(existing)) {
         if (trackLru) this.touchTextureUrl(url);
         return existing;
       }
       const tex = (await Assets.load(url)) as Texture;
-      if (tex && trackLru) {
+      if (!this.isUsableTexture(tex)) {
+        return null;
+      }
+      if (trackLru) {
         this.touchTextureUrl(url);
       }
       return tex;
@@ -639,6 +651,7 @@ export class TowerPixiStage {
 
   pinSquadTextures(chibiIds: readonly string[]): void {
     this.pinnedTextureUrls.clear();
+    this.pinnedTextureUrls.add(assetUrl(ART_MANIFEST.uiKit.towerSquadStage));
     for (const bg of LOBBY_TAB_BACKDROPS) {
       this.pinnedTextureUrls.add(assetUrl(`worlds/${bg}.webp`));
     }
@@ -731,7 +744,7 @@ export class TowerPixiStage {
     const reqId = ++this.backdropRequestSeq;
     const nextUrl = assetUrl(`worlds/${backdropId}.webp`);
     const tex = await this.loadTextureSafe(nextUrl);
-    if (reqId !== this.backdropRequestSeq || !tex || !this.backdropLayer) return;
+    if (reqId !== this.backdropRequestSeq || !this.isUsableTexture(tex) || !this.backdropLayer) return;
 
     this.currentBackdropId = backdropId;
     const prevUrl = this.loadedBackdropUrl;
@@ -812,7 +825,7 @@ export class TowerPixiStage {
 
     const nextLobbyUrls: string[] = [];
     for (const { i, url, tex } of loadedEntries) {
-      if (!tex) continue;
+      if (!this.isUsableTexture(tex)) continue;
       nextLobbyUrls.push(url);
       const spr = new Sprite(tex);
       spr.anchor.set(0.5, 0.96);
@@ -869,7 +882,7 @@ export class TowerPixiStage {
     this.scheduledImpacts = [];
     this.lastPlayedEventsRef = null;
 
-    if ((activeChibiId !== this.activePlayerId || !this.playerSprite) && idleTex) {
+    if ((activeChibiId !== this.activePlayerId || !this.playerSprite) && this.isUsableTexture(idleTex)) {
       this.activePlayerId = activeChibiId;
       this.playerTargetH = 122;
       this.loadedPlayerUrls.add(idleUrl);
@@ -954,7 +967,7 @@ export class TowerPixiStage {
       this.activeEnemyId = enemyId;
       this.enemyTargetH = combat.enemy.isBoss ? 186 : combat.enemy.isElite ? 168 : 154;
       void this.loadTextureSafe(enemyAttackUrl);
-      if (enemyIdleTex) {
+      if (this.isUsableTexture(enemyIdleTex)) {
         if (this.enemySprite) {
           this.entityLayer.removeChild(this.enemySprite);
           this.enemySprite.destroy();
@@ -986,7 +999,7 @@ export class TowerPixiStage {
       void this.loadTextureSafe(pAttackUrl);
       this.loadedPlayerUrls.add(pIdleUrl);
       this.loadedPlayerUrls.add(pAttackUrl);
-      if (playerIdleTex) {
+      if (this.isUsableTexture(playerIdleTex)) {
         if (this.playerSprite) {
           this.entityLayer.removeChild(this.playerSprite);
           this.playerSprite.destroy();
@@ -1317,13 +1330,13 @@ export class TowerPixiStage {
     const id = this.activePlayerId;
     const url = chibiAttackUrl(id);
     const cached = Assets.get<Texture>(url);
-    if (cached) {
+    if (this.isUsableTexture(cached)) {
       this.playerSprite.texture = cached;
       this.playerBaseScale = this.applyUniformScale(this.playerSprite, cached, this.playerTargetH, false);
       return;
     }
     void this.loadTextureSafe(url).then((tex) => {
-      if (tex && this.playerSprite && this.activePlayerId === id && this.playerAttackTimer > 0) {
+      if (this.isUsableTexture(tex) && this.playerSprite && this.activePlayerId === id && this.playerAttackTimer > 0) {
         this.playerSprite.texture = tex;
         this.playerBaseScale = this.applyUniformScale(this.playerSprite, tex, this.playerTargetH, false);
       }
@@ -1337,13 +1350,13 @@ export class TowerPixiStage {
     const id = this.activeEnemyId;
     const url = chibiAttackUrl(id);
     const cached = Assets.get<Texture>(url);
-    if (cached) {
+    if (this.isUsableTexture(cached)) {
       this.enemySprite.texture = cached;
       this.enemyBaseScale = this.applyUniformScale(this.enemySprite, cached, this.enemyTargetH, true);
       return;
     }
     void this.loadTextureSafe(url).then((tex) => {
-      if (tex && this.enemySprite && this.activeEnemyId === id && this.enemyAttackTimer > 0) {
+      if (this.isUsableTexture(tex) && this.enemySprite && this.activeEnemyId === id && this.enemyAttackTimer > 0) {
         this.enemySprite.texture = tex;
         this.enemyBaseScale = this.applyUniformScale(this.enemySprite, tex, this.enemyTargetH, true);
       }
@@ -1560,12 +1573,12 @@ export class TowerPixiStage {
           const id = this.activePlayerId;
           const url = chibiIdleUrl(id);
           const cached = Assets.get<Texture>(url);
-          if (cached) {
+          if (this.isUsableTexture(cached)) {
             this.playerSprite.texture = cached;
             this.playerBaseScale = this.applyUniformScale(this.playerSprite, cached, this.playerTargetH, false);
           } else {
             void this.loadTextureSafe(url).then((tex) => {
-              if (tex && this.playerSprite && this.activePlayerId === id && this.playerAttackTimer <= 0) {
+              if (this.isUsableTexture(tex) && this.playerSprite && this.activePlayerId === id && this.playerAttackTimer <= 0) {
                 this.playerSprite.texture = tex;
                 this.playerBaseScale = this.applyUniformScale(this.playerSprite, tex, this.playerTargetH, false);
               }
@@ -1628,12 +1641,12 @@ export class TowerPixiStage {
           const id = this.activeEnemyId;
           const url = chibiIdleUrl(id);
           const cached = Assets.get<Texture>(url);
-          if (cached) {
+          if (this.isUsableTexture(cached)) {
             this.enemySprite.texture = cached;
             this.enemyBaseScale = this.applyUniformScale(this.enemySprite, cached, this.enemyTargetH, true);
           } else {
             void this.loadTextureSafe(url).then((tex) => {
-              if (tex && this.enemySprite && this.activeEnemyId === id && this.enemyAttackTimer <= 0) {
+              if (this.isUsableTexture(tex) && this.enemySprite && this.activeEnemyId === id && this.enemyAttackTimer <= 0) {
                 this.enemySprite.texture = tex;
                 this.enemyBaseScale = this.applyUniformScale(this.enemySprite, tex, this.enemyTargetH, true);
               }
@@ -1815,6 +1828,8 @@ export class TowerPixiStage {
     }
     this.cachedTextureLru.clear();
     this.pinnedTextureUrls.clear();
+    this.lobbyStageTexture = null;
+    void Assets.unload(assetUrl(ART_MANIFEST.uiKit.towerSquadStage)).catch(() => {});
     this.texturePrefetchQueue = [];
     this.texturePrefetchSet.clear();
     this.texturePrefetchActive = 0;
