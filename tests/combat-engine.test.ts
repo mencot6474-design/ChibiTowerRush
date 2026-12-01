@@ -13,6 +13,7 @@ import {
   expandPassiveEffects,
   getActiveBuffStacks,
   getActivePassives,
+  getBasicAttackPreview,
   getCombatSigils,
   getComboMilestoneThresholds,
   getComboPowerMultiplier,
@@ -1560,5 +1561,28 @@ describe('CombatEngine (Skill Bar + Equipment Modifiers)', () => {
     expect(barrageSchedule.delays[victoryIdx]).toBeGreaterThan(barrageSchedule.delays[barrageIdx]);
     expect(barrageSchedule.outcomeDelaySec).toBe(barrageSchedule.delays[victoryIdx]);
     expect(barrageSchedule.lockDurationSec).toBeGreaterThan(barrageSchedule.delays[barrageIdx]);
+  });
+
+  it('computes live basic attack preview matching active unit archetype and combo relation', () => {
+    const state = createCombatState({
+      floor: 1,
+      slots: makeSlots(),
+      skills: makeSkills(['slash-strike', 'iron-guard', 'arcane-bolt', 'swift-cut']),
+      runLevel: 1,
+      currentHp: 300,
+      relicIds: [],
+      enemyChibiId: 'bramble-cat',
+      isBoss: false,
+      isElite: false,
+      rng: () => 0.4,
+    });
+    const preview = getBasicAttackPreview(state);
+    expect(preview.stat).toBe(getChibiById(state.slots[0].chibiId).archetype);
+    expect(preview.damage).toBeGreaterThan(0);
+    expect(preview.comboRelation).toBe('start');
+
+    const withCombo = { ...state, combo: { ...state.combo, activeStat: preview.stat, count: 2 } };
+    expect(getBasicAttackPreview(withCombo).comboRelation).toBe('continue');
+    expect(getBasicAttackPreview(withCombo).damage).toBeGreaterThanOrEqual(preview.damage);
   });
 });

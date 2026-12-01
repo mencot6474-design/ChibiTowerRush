@@ -8,6 +8,7 @@ import {
   META_SAVE_VERSION,
   SEVEN_DAY_LOGIN_REWARDS,
   TUTORIAL_COMPLETION_GEMS,
+  TUTORIAL_COMPLETION_GOLD,
   applyRunCompletion,
   autoEquipBestGear,
   autoEquipBestSkills,
@@ -547,20 +548,24 @@ describe('MetaEngine (Equipment, Skill Loadout, Gacha & Save Migration)', () => 
     expect(claimSevenDayLoginReward(save, '2026-12-06').claimed).toBe(false);
   });
 
-  it('initializes new players into the interactive tutorial, auto-completes legacy veteran saves, and grants +300 Gems once', () => {
+  it('initializes new players into the starter gift tutorial, auto-completes legacy veteran saves, and grants +5,000 Gems & +10,000 Gold once', () => {
     const fresh = createInitialMetaSave();
     expect(fresh.tutorialStage).toBe('prologue_story');
     expect(fresh.tutorialRewardClaimed).toBe(false);
 
-    // One-time tutorial completion bonus (+300 Gems) is idempotent on replay
+    // One-time starter gift bonus (+5,000 Gems & +10,000 Gold) is idempotent on replay
     const first = grantTutorialCompletionReward(fresh);
     expect(first.grantedGems).toBe(TUTORIAL_COMPLETION_GEMS);
-    expect(first.save.gems).toBe(fresh.gems + TUTORIAL_COMPLETION_GEMS);
+    expect(first.grantedGold).toBe(TUTORIAL_COMPLETION_GOLD);
+    expect(first.save.gems).toBe(fresh.gems + 5000);
+    expect(first.save.gold).toBe(fresh.gold + 10000);
     expect(first.save.tutorialRewardClaimed).toBe(true);
 
     const replay = grantTutorialCompletionReward(first.save);
     expect(replay.grantedGems).toBe(0);
+    expect(replay.grantedGold).toBe(0);
     expect(replay.save.gems).toBe(first.save.gems);
+    expect(replay.save.gold).toBe(first.save.gold);
 
     // Legacy veteran save (bestFloor > 0 without tutorialStage field) migrates cleanly to 'done'
     const v2Raw = readFileSync(resolve(process.cwd(), 'tests/fixtures/meta-save-v2.json'), 'utf8');

@@ -191,7 +191,8 @@ for (const vp of viewports) {
   if (metrics.navClipped) {
     errors.push(`[${vp.name}] BottomNav clipped outside viewport`);
   }
-  if (metrics.shellSize[0] > 452 || metrics.shellSize[1] > 938) {
+  const maxShellW = vp.width >= 900 && vp.width > vp.height ? 564 : 452;
+  if (metrics.shellSize[0] > maxShellW || metrics.shellSize[1] > 938) {
     errors.push(`[${vp.name}] stageShell exceeded proportional cap: ${metrics.shellSize.join('x')}`);
   }
   const shotPath = path.join(outDir, `smoke-${vp.name}.png`);

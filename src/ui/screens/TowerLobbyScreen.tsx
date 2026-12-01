@@ -406,7 +406,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                 src={artUrl(ART_MANIFEST.uiKit.iconDeploySword)}
                 alt=""
                 aria-hidden="true"
-                className="pointer-events-none absolute -left-1.5 bottom-[5px] z-20 h-[62px] w-[62px] -rotate-[4deg] object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.9)] transition-transform duration-150 group-hover:-rotate-[9deg] group-hover:scale-105"
+                className="pointer-events-none absolute -left-1.5 bottom-[5px] z-20 h-[62px] w-[62px] -rotate-[4deg] object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.9)] transition-[transform,filter] duration-150 group-hover:-translate-y-1 group-hover:brightness-110"
               />
 
               {/* Lightning Accent Spark */}
@@ -477,7 +477,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                   type="button"
                   aria-label="Close New Run Loadout"
                   onClick={() => controller.openNewRunModal(false)}
-                  className="ctr-touch-expand relative z-10 flex h-8 w-8 shrink-0 items-center justify-center transition-transform duration-100 hover:scale-105 active:scale-90"
+                  className="ctr-touch-expand relative z-10 flex h-8 w-8 shrink-0 items-center justify-center transition-[transform,filter] duration-100 hover:-translate-y-0.5 hover:brightness-115 active:scale-90"
                 >
                   <img
                     src={artUrl(ART_MANIFEST.uiKit.loadoutBtnClose)}

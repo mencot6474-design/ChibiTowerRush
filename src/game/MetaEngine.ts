@@ -224,8 +224,8 @@ export function createInitialMetaSave(): MetaSaveState {
 
   return {
     version: META_SAVE_VERSION,
-    gold: 600,
-    gems: 150,
+    gold: 0,
+    gems: 0,
     essence: 40,
     artifactShards: 0,
     materials: {},
@@ -1705,21 +1705,25 @@ export function claimSevenDayLoginReward(
   return { save: nextSave, claimed: true, result };
 }
 
-export const TUTORIAL_COMPLETION_GEMS = 300;
+export const TUTORIAL_COMPLETION_GEMS = 5000;
+export const TUTORIAL_COMPLETION_GOLD = 10000;
 
 export function grantTutorialCompletionReward(save: MetaSaveState): {
   save: MetaSaveState;
   grantedGems: number;
+  grantedGold: number;
 } {
   if (save.tutorialRewardClaimed) {
-    return { save, grantedGems: 0 };
+    return { save, grantedGems: 0, grantedGold: 0 };
   }
   return {
     save: {
       ...save,
       gems: save.gems + TUTORIAL_COMPLETION_GEMS,
+      gold: save.gold + TUTORIAL_COMPLETION_GOLD,
       tutorialRewardClaimed: true,
     },
     grantedGems: TUTORIAL_COMPLETION_GEMS,
+    grantedGold: TUTORIAL_COMPLETION_GOLD,
   };
 }

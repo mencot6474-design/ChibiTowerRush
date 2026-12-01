@@ -4,10 +4,12 @@ import { createRoot } from 'react-dom/client';
 import { TowerPixiStage } from './render/PixiApp';
 import { cgGameplayStart, cgInit, cgLoadingStart, cgLoadingStop } from './sdk/crazygames';
 import { App } from './ui/App';
+import { DesktopSidePanels } from './ui/components/DesktopSidePanels';
 import { ErrorBoundary } from './ui/components/ErrorBoundary';
 import { GameController } from './ui/GameStore';
 
 const COMPACT_DESIGN_W = 390;
+const DESKTOP_DESIGN_W = 500;
 const COMPACT_DESIGN_H = 694;
 
 /**
@@ -40,23 +42,34 @@ function installGameInputGuard(): void {
  * Mobile portrait (>= 694px tall) and tall desktop viewports remain 100% native CSS.
  */
 function installStageViewportScaler(): void {
+  const appEl = document.getElementById('app');
   const shell = document.getElementById('stageShell');
   if (!shell) return;
 
   const sync = () => {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const isDesktopLandscape = vw >= 900 && vw > vh;
+    const designW = isDesktopLandscape ? DESKTOP_DESIGN_W : COMPACT_DESIGN_W;
+
     if (vh > 0 && vh < COMPACT_DESIGN_H) {
-      const scale = Math.min(1, vw / COMPACT_DESIGN_W, vh / COMPACT_DESIGN_H);
+      const scale = Math.min(1, vw / designW, vh / COMPACT_DESIGN_H);
       shell.classList.add('ctr-stage-shell-scaled');
-      shell.style.width = `${COMPACT_DESIGN_W}px`;
+      shell.style.width = `${designW}px`;
       shell.style.height = `${COMPACT_DESIGN_H}px`;
       shell.style.transform = `scale(${scale.toFixed(5)})`;
+      appEl?.style.setProperty('--ctr-shell-w', `${Math.round(designW * scale)}px`);
     } else {
       shell.classList.remove('ctr-stage-shell-scaled');
       shell.style.width = '';
       shell.style.height = '';
       shell.style.transform = '';
+      if (isDesktopLandscape) {
+        const visualW = Math.min(vw, 560, Math.round((vh * 11.6) / 16));
+        appEl?.style.setProperty('--ctr-shell-w', `${visualW}px`);
+      } else {
+        appEl?.style.removeProperty('--ctr-shell-w');
+      }
     }
   };
 
@@ -95,6 +108,17 @@ async function bootstrap(): Promise<void> {
         createElement(ErrorBoundary, null, createElement(App, { controller })),
       ),
     );
+
+    const desktopChrome = document.getElementById('desktopChrome');
+    if (desktopChrome) {
+      createRoot(desktopChrome).render(
+        createElement(
+          StrictMode,
+          null,
+          createElement(ErrorBoundary, null, createElement(DesktopSidePanels, { controller })),
+        ),
+      );
+    }
 
     await controller.init();
   } finally {

@@ -134,7 +134,7 @@ const COMBAT_ENEMY_Y = 342;
 const COMBAT_PLAYER_X = 84;
 const COMBAT_PLAYER_Y = 396;
 const RUN_PLAYER_X = 195;
-const RUN_PLAYER_Y = 398;
+const RUN_PLAYER_Y = 615;
 
 const POPUP_FONT_NAME = 'CtrPopupBitmapFont';
 const POPUP_FONT_BASE_SIZE = 48;
@@ -192,7 +192,10 @@ export class TowerPixiStage {
   private playerTargetH = 122;
   private enemyTargetH = 136;
   private shadowTexture: Texture | null = null;
+  private glowTexture: Texture | null = null;
   private ambientMotes: AmbientMote[] = [];
+  private runPortalColors: number[] = [0x00e5ff, 0x34d399, 0xf3e600];
+  private runTrailStones: Array<{ sprite: Sprite; step: number; baseAlpha: number }> = [];
 
   private activePlayerId = '';
   private activeEnemyId = '';
@@ -242,6 +245,8 @@ export class TowerPixiStage {
   private vfxFrameCache = new Map<VfxSheetId, Texture[]>();
   private vfxPreloadStarted = false;
   private lobbyStageTexture: Texture | null = null;
+  private runSigilTexture: Texture | null = null;
+  private runSigilSprite: Sprite | null = null;
   private loadedBackdropUrl: string | null = null;
   private loadedEnemyUrls: string[] = [];
   private loadedLobbyUrls: string[] = [];
@@ -407,6 +412,27 @@ export class TowerPixiStage {
     return this.shadowTexture;
   }
 
+  private getSoftGlowTexture(): Texture {
+    if (this.glowTexture) return this.glowTexture;
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+      grad.addColorStop(0.28, 'rgba(255, 255, 255, 0.58)');
+      grad.addColorStop(0.62, 'rgba(255, 255, 255, 0.16)');
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(64, 64, 62, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    this.glowTexture = Texture.from(canvas);
+    return this.glowTexture;
+  }
+
   private addSoftGroundShadow(cx: number, cy: number, width: number, height: number, alpha = 1): void {
     if (!this.arenaLayer) return;
     const spr = new Sprite(this.getShadowTexture());
@@ -430,20 +456,27 @@ export class TowerPixiStage {
     if (!this.arenaLayer) return;
     this.currentMode = mode;
     this.clearContainer(this.arenaLayer);
+    this.runTrailStones = [];
+    this.runSigilSprite = null;
 
     const g = new Graphics();
+    // Oversized full-bleed scrim rect so wider desktop stages (e.g. 522x720 / 560x936) never show a 390x693 portrait box seam
+    const scrimX = -400;
+    const scrimY = -300;
+    const scrimW = LOGICAL_WIDTH + 800;
+    const scrimH = LOGICAL_HEIGHT + 600;
     if (mode === 'lobby') {
       // Subtle atmospheric scrim for Lobby showcase (lets warm terrace & castle art shine)
-      g.rect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT).fill({ color: 0x0b0e1a, alpha: 0.18 });
+      g.rect(scrimX, scrimY, scrimW, scrimH).fill({ color: 0x0b0e1a, alpha: 0.18 });
     } else if (mode === 'sortie') {
       // Tactical spotlight framing for Live-Stage Sortie Prep
-      g.rect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT).fill({ color: 0x090c17, alpha: 0.24 });
+      g.rect(scrimX, scrimY, scrimW, scrimH).fill({ color: 0x090c17, alpha: 0.24 });
     } else if (mode === 'lobbyBg') {
       // Pure unobstructed Hub background for Roster & Gacha (no orphan floor shadow)
-      g.rect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT).fill({ color: 0x0b0e1a, alpha: 0.2 });
+      g.rect(scrimX, scrimY, scrimW, scrimH).fill({ color: 0x0b0e1a, alpha: 0.2 });
     } else if (mode === 'run') {
       // Vivid full-color world backdrop for Floor Picker / Events / Shop
-      g.rect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT).fill({ color: 0x0b0d17, alpha: 0.1 });
+      g.rect(scrimX, scrimY, scrimW, scrimH).fill({ color: 0x0b0d17, alpha: 0.1 });
     } else {
       // Unobstructed full-bleed combat stage (zero top/bottom dark shadow boxes!)
     }
@@ -495,6 +528,71 @@ export class TowerPixiStage {
         this.addSoftGroundShadow(195, 462, 90, 18, 0.94);
       }
     } else if (mode === 'run') {
+      const glowTex = this.getSoftGlowTexture();
+      const colors = this.runPortalColors.length > 0 ? this.runPortalColors : [0x00e5ff, 0x34d399, 0xf3e600];
+
+      // Soft warm ground halo under the Hero's feet
+      const heroGlow = new Sprite(glowTex);
+      heroGlow.anchor.set(0.5);
+      heroGlow.x = RUN_PLAYER_X;
+      heroGlow.y = RUN_PLAYER_Y - 2;
+      heroGlow.width = 166;
+      heroGlow.height = 48;
+      heroGlow.tint = colors.length === 1 ? 0xff1e5a : 0xffe999;
+      heroGlow.alpha = colors.length === 1 ? 0.44 : 0.3;
+      heroGlow.blendMode = 'add';
+      this.arenaLayer.addChild(heroGlow);
+
+      if (colors.length >= 2) {
+        // Illustrated Neo-Shibuya Pop-Comic Crossroads Floor Sigil (Hero stands inside the hollow ring!)
+        const attachSigil = (tex: Texture) => {
+          if (!this.arenaLayer || this.currentMode !== 'run' || !this.isUsableTexture(tex)) return;
+          const spr = new Sprite(tex);
+          spr.anchor.set(0.494, 0.722);
+          spr.x = RUN_PLAYER_X;
+          spr.y = RUN_PLAYER_Y - 8;
+          spr.width = 368;
+          spr.height = 208;
+          spr.alpha = 0.96;
+          this.arenaLayer.addChildAt(spr, 1);
+          this.runSigilSprite = spr;
+        };
+
+        if (this.isUsableTexture(this.runSigilTexture)) {
+          attachSigil(this.runSigilTexture);
+        } else {
+          this.runSigilTexture = null;
+          const sigilUrl = assetUrl(ART_MANIFEST.uiKit.runPathSigil);
+          void this.loadTextureSafe(sigilUrl, false).then((tex) => {
+            if (!this.isUsableTexture(tex)) return;
+            this.runSigilTexture = tex;
+            attachSigil(tex);
+          });
+        }
+      } else {
+        // Single-gate Boss Chamber: dramatic crimson energy stepping-stones straight to the Boss Gate
+        const startX = RUN_PLAYER_X;
+        const startY = RUN_PLAYER_Y - 58;
+        const tgtY = 382;
+        const steps = 6;
+        for (let s = 0; s < steps; s++) {
+          const u = 0.12 + (s / (steps - 1)) * 0.84;
+          const py = startY + (tgtY - startY) * u;
+          const persp = 1 - u * 0.34;
+          const bloom = new Sprite(glowTex);
+          bloom.anchor.set(0.5);
+          bloom.x = startX;
+          bloom.y = py;
+          bloom.width = 58 * persp;
+          bloom.height = 20 * persp;
+          bloom.tint = colors[0] ?? 0xff1e5a;
+          bloom.alpha = 0.54;
+          bloom.blendMode = 'add';
+          this.arenaLayer.addChild(bloom);
+          this.runTrailStones.push({ sprite: bloom, step: s, baseAlpha: 0.54 });
+        }
+      }
+
       this.addSoftGroundShadow(RUN_PLAYER_X, RUN_PLAYER_Y + 2, 92, 20, 0.9);
     } else if (mode === 'combat') {
       this.addSoftGroundShadow(COMBAT_ENEMY_X, COMBAT_ENEMY_Y + 3, 130, 26, 0.92);
@@ -531,7 +629,8 @@ export class TowerPixiStage {
 
   private touchTextureUrl(url: string): void {
     const stageUrl = assetUrl(ART_MANIFEST.uiKit.towerSquadStage);
-    if (url === stageUrl) return;
+    const sigilUrl = assetUrl(ART_MANIFEST.uiKit.runPathSigil);
+    if (url === stageUrl || url === sigilUrl) return;
     this.cachedTextureLru.delete(url);
     this.cachedTextureLru.add(url);
     const maxLru = 56;
@@ -540,6 +639,7 @@ export class TowerPixiStage {
       if (this.cachedTextureLru.size <= maxLru) break;
       if (
         candidate === stageUrl ||
+        candidate === sigilUrl ||
         this.pinnedTextureUrls.has(candidate) ||
         candidate === this.loadedBackdropUrl ||
         this.loadedLobbyUrls.includes(candidate) ||
@@ -845,10 +945,22 @@ export class TowerPixiStage {
    * Seamless Jobmania Run Stage (Floor Picker, Shop, Rest, Event):
    * Vivid full-color world backdrop + Active Player Chibi anchored lower-left beside the Hero Desk!
    */
-  async showRunStage(activeChibiId: string, backdropId: string): Promise<void> {
+  async showRunStage(
+    activeChibiId: string,
+    backdropId: string,
+    portalColors?: readonly number[],
+  ): Promise<void> {
     if (!this.entityLayer) return;
     const reqId = ++this.stageRequestSeq;
     this.lobbyPreviewKey = '';
+
+    const nextColors = portalColors && portalColors.length > 0 ? [...portalColors] : [0x00e5ff, 0x34d399, 0xf3e600];
+    const colorsChanged =
+      nextColors.length !== this.runPortalColors.length ||
+      nextColors.some((c, i) => c !== this.runPortalColors[i]);
+    if (colorsChanged) {
+      this.runPortalColors = nextColors;
+    }
 
     const needsPlayerTex =
       activeChibiId !== this.activePlayerId ||
@@ -863,7 +975,7 @@ export class TowerPixiStage {
     ]);
     if (reqId !== this.stageRequestSeq || !this.entityLayer) return;
 
-    if (this.currentMode !== 'run') {
+    if (this.currentMode !== 'run' || colorsChanged) {
       this.drawArenaPads('run');
     }
 
@@ -884,7 +996,7 @@ export class TowerPixiStage {
 
     if ((activeChibiId !== this.activePlayerId || !this.playerSprite) && this.isUsableTexture(idleTex)) {
       this.activePlayerId = activeChibiId;
-      this.playerTargetH = 122;
+      this.playerTargetH = 132;
       this.loadedPlayerUrls.add(idleUrl);
       if (this.playerSprite) {
         this.entityLayer.removeChild(this.playerSprite);
@@ -1541,6 +1653,21 @@ export class TowerPixiStage {
         m.gfx.x = m.baseX + Math.sin(this.elapsed * 1.1 + m.phase) * m.swayAmp;
         m.gfx.alpha = 0.25 + 0.28 * (0.5 + 0.5 * Math.sin(this.elapsed * 2.1 + m.phase));
       }
+      for (const st of this.runTrailStones) {
+        const wave = 0.5 + 0.5 * Math.sin(this.elapsed * 3.0 - st.step * 0.85);
+        st.sprite.alpha = st.baseAlpha * (0.38 + 1.05 * wave);
+      }
+      if (this.runSigilSprite) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 2.4);
+        this.runSigilSprite.alpha = 0.88 + 0.11 * pulse;
+      }
+    } else {
+      for (const st of this.runTrailStones) {
+        st.sprite.alpha = st.baseAlpha * 0.8;
+      }
+      if (this.runSigilSprite) {
+        this.runSigilSprite.alpha = 0.94;
+      }
     }
 
     if (this.playerSprite) {
@@ -1830,6 +1957,9 @@ export class TowerPixiStage {
     this.pinnedTextureUrls.clear();
     this.lobbyStageTexture = null;
     void Assets.unload(assetUrl(ART_MANIFEST.uiKit.towerSquadStage)).catch(() => {});
+    this.runSigilTexture = null;
+    this.runSigilSprite = null;
+    void Assets.unload(assetUrl(ART_MANIFEST.uiKit.runPathSigil)).catch(() => {});
     this.texturePrefetchQueue = [];
     this.texturePrefetchSet.clear();
     this.texturePrefetchActive = 0;
@@ -1842,6 +1972,9 @@ export class TowerPixiStage {
     }
     this.shadowTexture?.destroy(true);
     this.shadowTexture = null;
+    this.glowTexture?.destroy(true);
+    this.glowTexture = null;
+    this.runTrailStones = [];
     this.app.destroy({ removeView: true, releaseGlobalResources: true }, { children: true });
     if (TowerPixiStage.popupFontInstalled) {
       try {

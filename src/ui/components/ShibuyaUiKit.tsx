@@ -182,16 +182,111 @@ export function ShibuyaCtaButton({
 }
 
 /* ============================================================================
- * 4. SHIBUYA ENCOUNTER CARD — Tall Vertical Path Picker Card (Thumb Zone)
+ * 4. SHIBUYA GATE ICON & ENCOUNTER GATE CARD — Hades-Style Crossroads Portals
  * ============================================================================ */
+export type GateIconKind =
+  | 'battle'
+  | 'elite'
+  | 'boss'
+  | 'safe'
+  | 'mystery'
+  | 'risk'
+  | 'treasure'
+  | 'rest'
+  | 'shop'
+  | 'rift'
+  | 'shrine';
+
+export function ShibuyaGateIcon({
+  kind,
+  className = 'h-3 w-3 shrink-0',
+}: {
+  kind: GateIconKind;
+  className?: string;
+}) {
+  switch (kind) {
+    case 'battle':
+      return (
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className={className}>
+          <path d="M13.5 2.5L9.8 3.2L5.2 7.8L3.7 6.3L2.4 7.6L4.3 9.5L2.3 11.5L4.5 13.7L6.5 11.7L8.4 13.6L9.7 12.3L8.2 10.8L12.8 6.2L13.5 2.5Z" />
+        </svg>
+      );
+    case 'elite':
+      return (
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className={className}>
+          <path d="M8 1.5L10.1 5.6L14.5 6.3L11.3 9.4L12.1 14L8 11.8L3.9 14L4.7 9.4L1.5 6.3L5.9 5.6L8 1.5Z" />
+        </svg>
+      );
+    case 'boss':
+      return (
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className={className}>
+          <path d="M2 12.5L1 4.8L5 7.5L8 2.2L11 7.5L15 4.8L14 12.5H2ZM2.5 13.8H13.5V15H2.5V13.8Z" />
+        </svg>
+      );
+    case 'safe':
+      return (
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className={className}>
+          <path d="M8 1.2L9.8 6.2L14.8 8L9.8 9.8L8 14.8L6.2 9.8L1.2 8L6.2 6.2L8 1.2Z" />
+        </svg>
+      );
+    case 'rest':
+      return (
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className={className}>
+          <path d="M6.2 2H9.8V6.2H14V9.8H9.8V14H6.2V9.8H2V6.2H6.2V2Z" />
+        </svg>
+      );
+    case 'treasure':
+      return (
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className={className}>
+          <path d="M4.2 2.5H11.8L14.5 6.4L8 14L1.5 6.4L4.2 2.5Z" />
+        </svg>
+      );
+    case 'shop':
+      return (
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className={className}>
+          <path d="M8 1.8A6.2 6.2 0 1 0 8 14.2A6.2 6.2 0 1 0 8 1.8ZM8 4.4L10.6 8L8 11.6L5.4 8L8 4.4Z" />
+        </svg>
+      );
+    case 'risk':
+      return (
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className={className}>
+          <path d="M8 1.6L14.8 13.6H1.2L8 1.6ZM7.1 5.8V9.6H8.9V5.8H7.1ZM7.1 10.8V12.4H8.9V10.8H7.1Z" />
+        </svg>
+      );
+    case 'rift':
+      return (
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true" className={className}>
+          <circle cx="8" cy="8" r="5.2" />
+          <circle cx="8" cy="8" r="1.8" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case 'shrine':
+      return (
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className={className}>
+          <path d="M8 1.5L13 8L8 14.5L3 8L8 1.5Z" />
+        </svg>
+      );
+    case 'mystery':
+    default:
+      return (
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className={className}>
+          <path d="M7.9 2C5.7 2 4.3 3.2 4.1 5.1H6.3C6.4 4.3 7 3.8 7.8 3.8C8.6 3.8 9.2 4.3 9.2 5C9.2 5.7 8.8 6.1 8 6.6C7.1 7.2 6.7 7.8 6.7 9.1V9.6H8.8V9.2C8.8 8.4 9.1 8 9.9 7.5C10.9 6.8 11.5 6 11.5 4.8C11.5 3.1 10 2 7.9 2ZM6.6 11.1V13.4H9V11.1H6.6Z" />
+        </svg>
+      );
+  }
+}
+
 export function ShibuyaEncounterCard({
   kicker,
   title,
   stakesLabel,
+  plateUrl,
+  isWideSpikeFrame = false,
   accentHex,
   darkKickerText = true,
   isBoss = false,
   isCenter = false,
+  staggerIdx = 0,
   artwork,
   subtitle,
   onClick,
@@ -199,92 +294,112 @@ export function ShibuyaEncounterCard({
   kicker: string;
   title: string;
   stakesLabel: string;
+  ctaLabel?: string;
+  plateUrl?: string;
+  isWideSpikeFrame?: boolean;
   accentHex: string;
   darkKickerText?: boolean;
   isBoss?: boolean;
   isCenter?: boolean;
+  staggerIdx?: number;
   artwork: ReactNode;
   subtitle?: string;
   onClick: () => void;
 }) {
+  const resolvedFrame = plateUrl ?? artUrl(ART_MANIFEST.uiKit.runGateBattle);
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`shb-encounter-card group min-h-[44px] text-center focus-visible:outline-2 focus-visible:outline-[#f3e600] ${
+      className={`shb-portal-btn group relative block min-h-[44px] bg-transparent p-0 text-center focus-visible:outline-2 focus-visible:outline-[#f3e600] ${
         isBoss
-          ? 'mx-auto h-[206px] w-[76%] max-w-[264px]'
+          ? 'shb-portal-boss mx-auto w-[62%] max-w-[218px]'
           : isCenter
-            ? 'h-[188px] w-full -translate-y-1.5'
-            : 'h-[182px] w-full'
+            ? 'shb-portal-center w-full -translate-y-2.5'
+            : 'shb-portal-side w-full'
       }`}
-      style={{
-        borderColor: isBoss || isCenter ? accentHex : 'rgba(255,255,255,0.9)',
-        boxShadow: isBoss
-          ? `4px 4px 0 #06070b, 0 0 22px ${accentHex}55`
-          : isCenter
-            ? `3.5px 3.5px 0 #06070b, 0 0 14px ${accentHex}44`
-            : '3px 3px 0 #06070b, 0 8px 16px rgba(0,0,0,0.82)',
-      }}
     >
-      {/* Top Category Strip */}
+      {/* Fixed-Aspect Neo-Shibuya Illustrated Portal Gate Card (integer lift + glow only -> zero text blur!) */}
       <div
-        className="relative z-20 flex h-[22px] w-full shrink-0 items-center justify-between px-1.5"
+        className="shb-gate-shell relative aspect-[360/518] w-full overflow-visible select-none transition-[transform,filter] duration-150 group-hover:-translate-y-1.5 group-hover:brightness-110"
         style={{
-          background: `linear-gradient(90deg, ${accentHex} 0%, ${accentHex}dd 100%)`,
-          borderBottom: '2px solid #06070b',
-          color: darkKickerText ? '#06070b' : '#ffffff',
+          filter: isBoss ? `drop-shadow(0 0 12px ${accentHex}66)` : undefined,
         }}
       >
-        <span className="ns-font-comic truncate text-[9px] leading-none font-black tracking-[0.06em] uppercase italic">
-          {kicker}
-        </span>
-        <span className="ctr-font-mono text-[8px] leading-none font-black opacity-80">›</span>
-      </div>
-
-      {/* Visual Stage Window */}
-      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden px-1 py-1.5">
-        <div
+        {/* Illustrated Gate Frame WebP (Boss frame expands cleanly past left/right for its comic spikes) */}
+        <img
+          src={resolvedFrame}
+          alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-75 transition-opacity group-hover:opacity-100"
-          style={{
-            background: `radial-gradient(circle at 50% 56%, ${accentHex}38 0%, rgba(9,11,18,0.18) 58%, rgba(6,7,11,0.72) 100%)`,
-          }}
-        />
-        <span
-          aria-hidden="true"
-          className="jm-ground-shadow pointer-events-none absolute bottom-1.5 left-1/2 h-3 w-[68%] -translate-x-1/2"
-        />
-        <div className="relative z-10 flex h-full w-full items-center justify-center transition-transform duration-150 group-hover:-translate-y-1">
-          {artwork}
-        </div>
-      </div>
-
-      {/* Bottom Nameplate + Stakes Micro-Tag */}
-      <div
-        className="relative z-20 flex shrink-0 flex-col items-center justify-center gap-0.5 bg-[#070910]/96 px-1.5 pt-1.5 pb-1.5"
-        style={{ borderTop: `2px solid ${accentHex}aa` }}
-      >
-        <div
-          className={`ns-font-comic line-clamp-2 flex min-h-[22px] w-full items-center justify-center text-center leading-[1.08] tracking-wide text-white uppercase ${
-            isBoss ? 'text-[12.5px]' : 'text-[9.5px]'
+          className={`pointer-events-none absolute top-0 h-full object-fill drop-shadow-[0_8px_14px_rgba(0,0,0,0.88)] ${
+            isWideSpikeFrame ? '-left-[7.5%] w-[115%] max-w-none' : 'inset-x-0 w-full'
           }`}
+        />
+
+        {/* Zone 1: Top Neon Category Bar — Centered pure typography (no off-center icon) */}
+        <div
+          className="pointer-events-none absolute inset-x-[12%] top-[9.4%] flex h-[7.6%] items-center justify-center px-1"
+          style={{
+            color: darkKickerText ? '#06070b' : '#ffffff',
+            textShadow: darkKickerText ? 'none' : '0 1px 0 rgba(5,6,8,0.92)',
+          }}
         >
-          {title}
-        </div>
-        {isBoss && subtitle ? (
-          <div className="ctr-font-mono inline-flex max-w-full items-center gap-1 border border-[#ff1e5a]/70 bg-[#240914] px-1.5 py-[2px] text-[7.5px] leading-none font-black text-rose-200 uppercase">
-            <img src={artUrl(ART_MANIFEST.hud.enemyNuke)} className="h-2.5 w-2.5 shrink-0 object-contain" alt="" />
-            <span className="truncate">{subtitle}</span>
-          </div>
-        ) : (
           <span
-            className="ctr-font-mono truncate text-[7.5px] leading-none font-black tracking-wider uppercase"
-            style={{ color: accentHex }}
+            className={`ns-font-comic truncate leading-none font-black tracking-[0.08em] uppercase italic ${
+              isBoss ? 'text-[12px]' : 'text-[10px]'
+            }`}
           >
-            {stakesLabel}
+            {kicker}
           </span>
-        )}
+        </div>
+
+        {/* Zone 2: Center Matte Showcase Window (y: 20.5% .. 78.2%) */}
+        <div className="pointer-events-none absolute inset-x-[9.5%] top-[20.5%] bottom-[21.8%] flex flex-col items-center justify-between overflow-hidden px-1.5 pt-1 pb-1.5">
+          {/* Subtle Neon Accent Aura behind Sprite */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-75 transition-opacity duration-200 group-hover:opacity-100"
+            style={{
+              background: `radial-gradient(circle at 50% 44%, ${accentHex}44 0%, transparent 66%)`,
+            }}
+          />
+
+          {/* Living Pop-Out Sprite / Room Artwork */}
+          <div
+            className="shb-portal-bob relative z-10 flex min-h-0 w-full flex-1 items-center justify-center"
+            style={{ animationDelay: `${staggerIdx * 0.45}s` }}
+          >
+            {artwork}
+          </div>
+
+          {/* Native Integrated Reward Line (no pasted sticker box) */}
+          {isBoss && subtitle ? (
+            <div className="ctr-font-mono relative z-10 inline-flex max-w-full items-center justify-center gap-1 px-1 text-center text-[7.5px] leading-tight font-black text-rose-200 uppercase [text-shadow:0_1.5px_0_#050608]">
+              <img src={artUrl(ART_MANIFEST.hud.enemyNuke)} className="h-2.5 w-2.5 shrink-0 object-contain" alt="" />
+              <span className="line-clamp-2">{subtitle}</span>
+            </div>
+          ) : (
+            <span
+              className={`ctr-font-mono relative z-10 line-clamp-1 w-full px-0.5 leading-none font-black tracking-[0.03em] uppercase [text-shadow:0_1.5px_0_#050608] ${
+                isBoss ? 'text-[9px]' : 'text-[7.5px]'
+              }`}
+              style={{ color: accentHex }}
+            >
+              {stakesLabel}
+            </span>
+          )}
+        </div>
+
+        {/* Zone 3: Bottom Dark Nameplate Pocket (y: 84.6% .. 93.0%, dead-center inside pocket) */}
+        <div className="pointer-events-none absolute inset-x-[8%] top-[84.6%] flex h-[8.4%] items-center justify-center px-1">
+          <span
+            className={`ns-font-comic line-clamp-1 w-full text-center leading-none text-white uppercase [text-shadow:0_1.5px_0_#050608] ${
+              isBoss ? 'text-[12px] tracking-wide' : 'text-[8px] tracking-tight'
+            }`}
+          >
+            {title}
+          </span>
+        </div>
       </div>
     </button>
   );
@@ -779,5 +894,286 @@ export function ShibuyaEnemyBar({
         )}
       </div>
     </div>
+  );
+}
+
+/* ============================================================================
+ * 11. SHIBUYA VECTOR MICRO-ICONS & AP PIPS (Zero Ugly OS Emojis!)
+ * ============================================================================ */
+export function ShibuyaBoltIcon({ className = 'h-3 w-3' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      className={`shrink-0 ${className}`}
+      fill="none"
+    >
+      <path
+        d="M9.6 1.2L3.2 9.1H7.4L6.2 14.8L12.8 6.9H8.6L9.6 1.2Z"
+        fill="currentColor"
+        stroke="#06070b"
+        strokeWidth="1.25"
+        strokeLinejoin="miter"
+      />
+    </svg>
+  );
+}
+
+export function ShibuyaSwapIcon({ className = 'h-3 w-3' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      className={`shrink-0 ${className}`}
+      fill="none"
+    >
+      <path
+        d="M2.5 5.5H12.5M12.5 5.5L9.8 2.8M12.5 5.5L9.8 8.2M13.5 10.5H3.5M3.5 10.5L6.2 7.8M3.5 10.5L6.2 13.2"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="square"
+        strokeLinejoin="miter"
+      />
+    </svg>
+  );
+}
+
+export function ShibuyaApPips({ ap, maxBaseAp = 3 }: { ap: number; maxBaseAp?: number }) {
+  const displaySlots = Math.max(maxBaseAp, Math.min(5, ap));
+  const overflowMode = ap > 5;
+  const empty = ap <= 0;
+
+  return (
+    <div
+      aria-label={`Action Points: ${ap} available`}
+      className={`inline-flex h-[24px] shrink-0 items-center gap-1 border-2 px-1.5 shadow-[2px_2px_0_#06070b] transition-colors ${
+        empty
+          ? 'border-white/25 bg-[#0b0e16]/85 text-slate-400'
+          : 'border-[#f3e600] bg-[#131726] text-[#f3e600]'
+      }`}
+    >
+      <img
+        src={artUrl(ART_MANIFEST.hud.apOrb)}
+        alt=""
+        aria-hidden="true"
+        className={`h-4 w-4 shrink-0 object-contain drop-shadow-[0_1px_2px_#000] ${empty ? 'opacity-40 grayscale' : ''}`}
+      />
+      {overflowMode ? (
+        <span className="ctr-font-mono text-[10px] leading-none font-black text-[#f3e600]">
+          ×{ap} AP
+        </span>
+      ) : (
+        <>
+          <span className="flex items-center gap-[3px]">
+            {Array.from({ length: displaySlots }).map((_, i) => {
+              const filled = i < ap;
+              return (
+                <span
+                  key={i}
+                  className={`h-[10px] w-[7px] -skew-x-12 border transition-all duration-150 ${
+                    filled
+                      ? 'border-[#06070b] bg-[#f3e600] shadow-[0_0_6px_rgba(243,230,0,0.7)]'
+                      : 'border-white/30 bg-white/10'
+                  }`}
+                />
+              );
+            })}
+          </span>
+          <span
+            className={`ctr-font-mono ml-0.5 text-[9px] leading-none font-black ${
+              empty ? 'text-slate-400' : 'text-white'
+            }`}
+          >
+            {ap}
+            <span className="text-[7.5px] font-bold text-slate-400"> AP</span>
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ============================================================================
+ * 12. SHIBUYA SPOTLIGHT SKILL CARD — Wide Center-Focus Swipe-Up Skill Card
+ * ============================================================================ */
+export function ShibuyaSpotlightSkillCard({
+  name,
+  apLabel,
+  apTaxed,
+  coachTag,
+  coachTone,
+  icon,
+  cooldown,
+  primaryMetric,
+  effectLine,
+  accentHex,
+  highlightTone,
+  isCenter,
+  swipeCastReady,
+  canCast,
+  dimmed,
+  actionLocked,
+  ariaLabel,
+  onClick,
+}: {
+  name: string;
+  apLabel: string;
+  apTaxed: boolean;
+  coachTag: string | null;
+  coachTone?: 'yellow' | 'cyan' | 'pink' | 'mint' | 'violet';
+  icon: ReactNode;
+  cooldown: number;
+  primaryMetric: string;
+  effectLine: string;
+  accentHex: string;
+  highlightTone: 'cross' | 'chain' | 'block' | 'inspect' | null;
+  isCenter: boolean;
+  swipeCastReady?: boolean;
+  canCast: boolean;
+  dimmed: boolean;
+  actionLocked: boolean;
+  ariaLabel: string;
+  onClick?: () => void;
+}) {
+  const onCd = cooldown > 0;
+  const coachClass =
+    coachTone === 'cyan'
+      ? 'bg-[#00e5ff] text-[#06070b]'
+      : coachTone === 'pink'
+        ? 'bg-[#ff1e5a] text-white'
+        : coachTone === 'mint'
+          ? 'bg-[#34d399] text-[#06070b]'
+          : coachTone === 'violet'
+            ? 'bg-[#a78bfa] text-[#06070b]'
+            : 'bg-[#f3e600] text-[#06070b]';
+
+  const glowStyle: CSSProperties = swipeCastReady
+    ? {
+        borderColor: '#f3e600',
+        boxShadow: '0 0 0 2px #06070b, 0 0 20px rgba(243,230,0,0.85), 4px 4px 0 #ff1e5a',
+      }
+    : !isCenter
+      ? { borderColor: 'rgba(255,255,255,0.42)' }
+      : dimmed
+        ? {
+            borderColor: 'rgba(148,163,184,0.6)',
+            background:
+              'repeating-linear-gradient(-32deg, rgba(255,255,255,0.03) 0 6px, transparent 6px 14px), linear-gradient(165deg, #12151f 0%, #0a0c12 100%)',
+          }
+        : highlightTone === 'cross'
+          ? { borderColor: '#00e5ff', boxShadow: '3px 3px 0 #06070b, 0 0 14px rgba(0,229,255,0.55)' }
+          : highlightTone === 'block'
+            ? { borderColor: '#34d399', boxShadow: '3px 3px 0 #06070b, 0 0 12px rgba(52,211,153,0.5)' }
+            : highlightTone === 'chain' || highlightTone === 'inspect'
+              ? { borderColor: '#f3e600', boxShadow: '3px 3px 0 #06070b, 0 0 14px rgba(243,230,0,0.55)' }
+              : { borderColor: 'rgba(255,255,255,0.92)' };
+
+  return (
+    <button
+      type="button"
+      aria-label={ariaLabel}
+      onClick={onClick}
+      className={`shb-spotlight-card relative flex h-[96px] w-full flex-col justify-between overflow-hidden text-left select-none ${
+        actionLocked ? 'cursor-wait brightness-90' : ''
+      } ${swipeCastReady ? 'shb-swipe-cast-ready' : ''}`}
+      style={glowStyle}
+    >
+      {/* Top Row: Skill Name + Crisp AP Cost Pill */}
+      <div className="relative z-10 flex w-full items-center justify-between gap-1.5 border-b border-white/12 bg-[#0a0d17] px-2 py-1">
+        <span
+          className={`ns-font-comic min-w-0 truncate text-[10.5px] leading-none tracking-wide uppercase ${
+            dimmed ? 'text-slate-400' : 'text-white'
+          }`}
+        >
+          {name}
+        </span>
+        <span
+          className={`ctr-font-mono inline-flex shrink-0 items-center gap-0.5 -skew-x-10 border border-[#06070b] px-1.5 py-[2px] text-[8.5px] leading-none font-black shadow-[1.5px_1.5px_0_#06070b] ${
+            apTaxed
+              ? 'bg-[#ff1e5a] text-white'
+              : canCast
+                ? 'bg-[#f3e600] text-[#06070b]'
+                : 'bg-[#1c2233] text-slate-400'
+          }`}
+        >
+          <span className="inline-flex skew-x-10 items-center gap-0.5">
+            <ShibuyaBoltIcon
+              className={`h-2.5 w-2.5 ${apTaxed ? 'text-[#f3e600]' : canCast ? 'text-[#06070b]' : 'text-slate-400'}`}
+            />
+            <span>{apLabel}</span>
+          </span>
+        </span>
+      </div>
+
+      {/* Middle Row: Skill Icon + Clear Metric & Effect Line */}
+      <div className="relative z-10 flex min-h-0 flex-1 items-center gap-2 px-2 py-1">
+        <span
+          className="relative flex h-[40px] w-[40px] shrink-0 items-center justify-center border-2 bg-[#070910] shadow-[2px_2px_0_#06070b]"
+          style={{ borderColor: onCd || dimmed ? 'rgba(148,163,184,0.38)' : `${accentHex}cc` }}
+        >
+          <span className={onCd || dimmed ? 'opacity-28 grayscale' : ''}>{icon}</span>
+          {onCd && (
+            <span className="ns-font-comic ns-text-stroke absolute inset-0 flex items-center justify-center text-[17px] text-white">
+              {cooldown}
+            </span>
+          )}
+        </span>
+
+        <div className="flex min-w-0 flex-1 flex-col justify-center">
+          <div
+            className={`ctr-font-mono truncate text-[12.5px] leading-tight font-black ${
+              dimmed ? 'text-slate-300' : 'text-white'
+            }`}
+          >
+            {onCd ? `COOLDOWN ${cooldown}T` : primaryMetric}
+          </div>
+          <div
+            className={`mt-0.5 line-clamp-1 text-[8.5px] leading-tight font-semibold ${
+              dimmed ? 'text-slate-400' : 'text-slate-200'
+            }`}
+          >
+            {onCd ? 'Ready in ' + cooldown + (cooldown === 1 ? ' turn' : ' turns') : effectLine}
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Row: Plain Coaching Badge + Swipe-Up Hint */}
+      <div className="relative z-10 flex w-full items-center justify-between gap-1 px-2 pb-1.5">
+        {coachTag ? (
+          <span
+            className={`ctr-font-mono inline-flex -skew-x-8 items-center px-1.5 py-[2px] text-[7.5px] leading-none font-black uppercase shadow-[1.5px_1.5px_0_#06070b] ${coachClass}`}
+          >
+            <span className="skew-x-8">{coachTag}</span>
+          </span>
+        ) : (
+          <span
+            className="ctr-font-mono text-[7.5px] leading-none font-black uppercase"
+            style={{ color: dimmed ? '#94a3b8' : accentHex }}
+          >
+            {onCd ? 'RECHARGING' : canCast ? 'READY' : 'NEED AP'}
+          </span>
+        )}
+
+        {isCenter && canCast && !actionLocked && (
+          <span
+            className={`ctr-font-mono shrink-0 text-[7.5px] leading-none font-black uppercase ${
+              swipeCastReady ? 'text-[#f3e600]' : 'text-slate-300/90'
+            }`}
+          >
+            {swipeCastReady ? '▲ RELEASE!' : '▲ SWIPE / TAP'}
+          </span>
+        )}
+      </div>
+
+      {/* Bottom Archetype Neon Rail */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px]"
+        style={{
+          background: dimmed ? 'rgba(148,163,184,0.45)' : accentHex,
+          boxShadow: dimmed ? 'none' : `0 0 8px ${accentHex}`,
+        }}
+      />
+    </button>
   );
 }

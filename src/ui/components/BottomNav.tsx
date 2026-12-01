@@ -74,7 +74,7 @@ export function BottomNav({ activeTab, save, onChangeTab }: BottomNavProps) {
                 className={`relative z-10 flex items-center justify-center transition-transform duration-150 ${
                   isActive
                     ? 'ns-nav-icon-pop -translate-y-1.5 scale-115'
-                    : 'group-hover:-translate-y-0.5 group-hover:scale-105'
+                    : 'group-hover:-translate-y-1 group-hover:brightness-110'
                 }`}
               >
                 <img

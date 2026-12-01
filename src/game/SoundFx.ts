@@ -550,24 +550,11 @@ class SoundFxEngine {
   }
 
   playCardCycle(): void {
-    if (this.playSample('card-cycle', { bus: 'ui', volume: 0.52, pitchVar: 0.06 })) return;
-    const v = this.varyPitch(0.05);
-    this.tone(420 * v, 560 * v, 0.055, 'triangle', 0.06, 0, 'ui');
+    // Button click "tok" SFX intentionally removed for cleaner UI feel.
   }
 
-  playTabSwipe(direction: 1 | -1 = 1): void {
-    const rate = direction >= 0 ? 1.18 : 0.94;
-    if (this.playSample('card-cycle', { bus: 'ui', volume: 0.44, rate, pitchVar: 0.04 })) return;
-    const v = this.varyPitch(0.04);
-    this.tone(
-      (direction >= 0 ? 360 : 540) * v,
-      (direction >= 0 ? 780 : 320) * v,
-      0.085,
-      'triangle',
-      0.05,
-      0,
-      'ui',
-    );
+  playTabSwipe(_direction: 1 | -1 = 1): void {
+    // Tab click "tok" SFX intentionally removed for cleaner UI feel.
   }
 
   playBurnAp(): void {
@@ -730,7 +717,6 @@ class SoundFxEngine {
   }
 
   playEnemyMiss(delay = 0): void {
-    if (this.playSample('card-cycle', { bus: 'sfx', volume: 0.35, rate: 0.72, pitchVar: 0.06, delay })) return;
     const v = this.varyPitch(0.05);
     this.tone(320 * v, 170 * v, 0.09, 'sine', 0.05, delay, 'sfx');
   }
@@ -748,7 +734,9 @@ class SoundFxEngine {
 
   playVictory(delay = 0): void {
     this.duckMusic(0.22, 1.45, 0.65, delay);
-    if (this.playSample('victory', { bus: 'sfx', volume: 0.68, pitchVar: 0.02, delay, priority: true })) return;
+    if (this.playSample('gacha-5star', { bus: 'sfx', volume: 0.68, rate: 1.06, pitchVar: 0.02, delay, priority: true })) {
+      return;
+    }
     const notes = [523, 659, 784, 1046];
     notes.forEach((n, idx) => {
       this.tone(n, n * 1.02, 0.16, 'triangle', 0.09, delay + idx * 0.08, 'sfx', true);

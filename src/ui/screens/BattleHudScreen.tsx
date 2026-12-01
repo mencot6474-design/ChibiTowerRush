@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { getSkillById } from '../../game/AbilityCatalog';
 import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
 import { getChibiById } from '../../game/ChibiCatalog';
@@ -6,6 +7,7 @@ import {
   computeCombatEventSchedule,
   getActivePassives,
   getActiveSingularityLaw,
+  getBasicAttackPreview,
   getComboMilestoneThresholds,
   getComboPowerMultiplier,
   getEffectiveSkillApCost,
@@ -22,12 +24,13 @@ import { SkillIcon } from '../components/Icons';
 import { hasOpenModalDialog } from '../components/Modal';
 import { LoadoutModal, RetreatConfirmModal, RunMenuModal, RunTopBar } from '../components/RunOverlays';
 import {
-  ShibuyaApCore,
+  ShibuyaApPips,
+  ShibuyaBoltIcon,
   ShibuyaCtaButton,
   ShibuyaDeck,
   ShibuyaEnemyBar,
-  ShibuyaSkillCard,
-  ShibuyaSquadSlot,
+  ShibuyaSpotlightSkillCard,
+  ShibuyaSwapIcon,
 } from '../components/ShibuyaUiKit';
 import { SlantedButton, SlantedPlate } from '../components/SlantedPlate';
 
@@ -67,11 +70,11 @@ const STAT_HEX: Record<StatArchetype | 'SKILL', string> = {
   SKILL: '#c084fc',
 };
 
-const COMBO_MILESTONE_HINT: Record<StatArchetype, { minor: string; major: string }> = {
-  STR: { minor: '+STR/ACT/SGL', major: '165% PRC/+ACT' },
-  AGI: { minor: '-1 CD/ACT', major: '-2CD/+ACT/FREE' },
-  INT: { minor: '-1 CD/+SGL', major: '+1 AP/PRC/FREE' },
-  MHP: { minor: 'HEAL/GRD/SGL', major: '30% CRUSH/CLN' },
+const COMBO_MILESTONE_PLAIN: Record<StatArchetype, { minor: string; major: string }> = {
+  STR: { minor: '+ATK', major: 'PIERCE' },
+  AGI: { minor: '-1 CD', major: '-2 CD' },
+  INT: { minor: '-1 CD', major: '+1 AP' },
+  MHP: { minor: 'HEAL', major: 'CRUSH' },
 };
 
 function formatCompactSkillPreview(raw: string): string {
@@ -81,48 +84,54 @@ function formatCompactSkillPreview(raw: string): string {
       if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
       return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K`;
     })
-    .replace(/\bPIERCE DMG\b/g, 'PIERCE')
-    .replace(/\bBARRAGE ×(\d+)\b/g, 'BRG ×$1')
-    .replace(/\bDETONATE ×(\d+) \(\+([^)]+) PIERCE\)/g, 'DET ×$1 (+$2)')
-    .replace(/\bTIME SKIP ×(\d+) \(EoT \+ DoT\)/g, 'SKIP ×$1T')
-    .replace(/\bOverheal→DMG\b/g, 'OH→DMG')
-    .replace(/\bGuard\b/g, 'GRD')
-    .replace(/\bcounter\b/g, 'CNTR')
-    .replace(/\bstrUp\b/g, 'STR+')
+    .replace(/\bPIERCE DMG\b/g, 'Pierce')
+    .replace(/\bBARRAGE ×(\d+)\b/g, 'Barrage ×$1')
+    .replace(/\bDETONATE ×(\d+) \(\+([^)]+) PIERCE\)/g, 'Detonate ×$1 (+$2)')
+    .replace(/\bTIME SKIP ×(\d+) \(EoT \+ DoT\)/g, 'Skip ×$1T')
+    .replace(/\bOverheal→DMG\b/g, 'Overheal DMG')
+    .replace(/\bGuard\b/g, 'Shield')
+    .replace(/\bcounter\b/g, 'Counter')
+    .replace(/\bstrUp\b/g, 'ATK+')
     .replace(/\bagiUp\b/g, 'AGI+')
     .replace(/\bintUp\b/g, 'INT+')
-    .replace(/\bstrVuln\b/g, 'STR VULN')
-    .replace(/\bagiVuln\b/g, 'AGI VULN')
-    .replace(/\bintVuln\b/g, 'INT VULN')
-    .replace(/\bmhpVuln\b/g, 'MHP VULN')
-    .replace(/\bstrSigil\b/g, 'STR SGL')
-    .replace(/\bagiSigil\b/g, 'AGI SGL')
-    .replace(/\bintSigil\b/g, 'INT SGL')
-    .replace(/\bmhpSigil\b/g, 'MHP SGL')
-    .replace(/\bprotectPierced\b/g, 'PIERCE')
-    .replace(/\bCleanse (\d+)\b/g, 'CLNS $1')
-    .replace(/\bcurse\b/g, 'CURSE')
-    .replace(/\bbleed\b/g, 'BLEED')
-    .replace(/\bchill\b/g, 'CHILL')
-    .replace(/\bblind\b/g, 'BLIND')
-    .replace(/\bdizzy\b/g, 'DIZZY')
-    .replace(/\binjury\b/g, 'INJ')
-    .replace(/\bregen\b/g, 'REGEN');
+    .replace(/\bstrVuln\b/g, 'STR Weak')
+    .replace(/\bagiVuln\b/g, 'AGI Weak')
+    .replace(/\bintVuln\b/g, 'INT Weak')
+    .replace(/\bmhpVuln\b/g, 'MHP Weak')
+    .replace(/\bstrSigil\b/g, 'STR Mark')
+    .replace(/\bagiSigil\b/g, 'AGI Mark')
+    .replace(/\bintSigil\b/g, 'INT Mark')
+    .replace(/\bmhpSigil\b/g, 'MHP Mark')
+    .replace(/\bprotectPierced\b/g, 'Pierce')
+    .replace(/\bCleanse (\d+)\b/g, 'Cleanse $1')
+    .replace(/\bcurse\b/g, 'Curse')
+    .replace(/\bbleed\b/g, 'Bleed')
+    .replace(/\bchill\b/g, 'Chill')
+    .replace(/\bblind\b/g, 'Blind')
+    .replace(/\bdizzy\b/g, 'Dizzy')
+    .replace(/\binjury\b/g, 'Injury')
+    .replace(/\bregen\b/g, 'Regen');
 }
 
-/** Splits a live skill summary into one headline number and one short tag for the compact tile. */
-function extractCompactCardMetric(rawSummary: string): { primary: string; secondary: string } {
-  const tokens = formatCompactSkillPreview(rawSummary).split(' · ').filter(Boolean);
+/** Splits live skill preview into a clear headline metric + plain 1-line effect for Spotlight Card. */
+function extractSpotlightCardText(
+  rawSummary: string,
+  fallbackDesc: string,
+): { primary: string; effectLine: string } {
+  const cleaned = formatCompactSkillPreview(rawSummary);
+  const tokens = cleaned.split(' · ').filter(Boolean);
   const first = tokens[0] ?? '';
-  const m = first.match(/^([+-]?[\d.]+[KM]?(?:×\d+)?)\s*(.*)$/i);
-  if (m) {
-    const rest = m[2].trim();
-    let secondary = rest && rest !== 'DMG' ? rest : '';
-    if (!secondary && tokens[1]) secondary = tokens[1].replace(/\s*\([^)]*\)/g, '').trim();
-    if (!secondary) secondary = rest || 'DMG';
-    return { primary: m[1], secondary: secondary.slice(0, 10) };
+  const rest = tokens.slice(1).join(' · ');
+  if (first) {
+    return {
+      primary: first.slice(0, 18),
+      effectLine: rest || fallbackDesc,
+    };
   }
-  return { primary: first.slice(0, 10), secondary: (tokens[1] ?? '').slice(0, 10) };
+  return {
+    primary: 'SKILL',
+    effectLine: fallbackDesc,
+  };
 }
 
 function estimateChipWidth(label: string, countText: string, compact: boolean): number {
@@ -233,23 +242,28 @@ function StatusRow({
   );
 }
 
-function ComboReadout({ combat, activeArchetype }: { combat: CombatState; activeArchetype: StatArchetype }) {
+function ComboCoachStrip({
+  combat,
+  activeArchetype,
+  crossSwapReady,
+}: {
+  combat: CombatState;
+  activeArchetype: StatArchetype;
+  crossSwapReady: boolean;
+}) {
   const { activeStat, count } = combat.combo;
   if (!activeStat || count <= 0) {
     return (
       <div
-        className="shb-combo-plate flex h-[54px] min-w-0 flex-col justify-center px-2.5 py-1.5"
-        style={{ borderLeftWidth: '4px', borderLeftColor: STAT_HEX[activeArchetype] }}
+        className="flex h-[24px] min-w-0 flex-1 items-center gap-1.5 overflow-hidden border border-white/25 bg-[#0c101c]/90 px-2"
+        style={{ borderLeftWidth: '3px', borderLeftColor: STAT_HEX[activeArchetype] }}
       >
-        <div className="relative z-10 flex items-center justify-between gap-1">
-          <span className="ns-font-comic text-[9.5px] leading-none tracking-[0.06em] text-[#f3e600] uppercase">
-            COMBO
-          </span>
-          <span className="ctr-font-mono text-[7.5px] font-black tracking-wider text-[#00e5ff] uppercase">READY</span>
-        </div>
-        <div className="relative z-10 mt-1 truncate text-[8.5px] leading-none font-bold text-white">
-          Chain <span style={{ color: STAT_HEX[activeArchetype] }}>{activeArchetype}</span> or swap
-        </div>
+        <span className="ns-font-comic shrink-0 text-[8.5px] leading-none tracking-wide text-[#f3e600] uppercase">
+          COMBO
+        </span>
+        <span className="truncate text-[8px] leading-none font-semibold text-slate-300">
+          Swipe ↑ or tap a glowing skill
+        </span>
       </div>
     );
   }
@@ -263,48 +277,38 @@ function ComboReadout({ combat, activeArchetype }: { combat: CombatState; active
   const nextIsBreak = distToBreak < distToMinor && distToBreak < distToMajor;
   const nextIsMajor = !nextIsBreak && distToMajor <= distToMinor;
   const nextDist = nextIsBreak ? distToBreak : nextIsMajor ? distToMajor : distToMinor;
-  const nextTarget = count + nextDist;
-  const stepSpan = nextIsBreak ? 10 : nextIsMajor ? major : minor;
-  const filled = Math.max(1, stepSpan - nextDist);
   const bonusLabel = nextIsBreak
-    ? 'BREAK! DISPEL -1CD'
+    ? 'BREAK! -1 CD'
     : nextIsMajor
-      ? COMBO_MILESTONE_HINT[activeStat].major
-      : COMBO_MILESTONE_HINT[activeStat].minor;
+      ? COMBO_MILESTONE_PLAIN[activeStat].major
+      : COMBO_MILESTONE_PLAIN[activeStat].minor;
   const statColor = STAT_HEX[activeStat];
-  const barSegments = Math.min(6, stepSpan);
-  const filledSegments =
-    stepSpan <= 6 ? filled : Math.max(1, Math.min(barSegments, Math.round((filled / stepSpan) * barSegments)));
 
   return (
     <div
-      className="shb-combo-plate flex h-[54px] min-w-0 flex-col justify-center px-2.5 py-1.5"
-      style={{ borderLeftWidth: '4px', borderLeftColor: statColor }}
+      className={`flex h-[24px] min-w-0 flex-1 items-center justify-between gap-2 overflow-hidden border px-2.5 transition-colors ${
+        crossSwapReady ? 'border-[#00e5ff] bg-[#081b26]' : 'border-white/35 bg-[#0e1322]'
+      }`}
+      style={{ borderLeftWidth: '3px', borderLeftColor: crossSwapReady ? '#00e5ff' : statColor }}
     >
-      <div className="relative z-10 flex items-center justify-between gap-1">
-        <span className="ns-font-comic truncate text-[10.5px] leading-none tracking-wide" style={{ color: statColor }}>
+      <div className="flex shrink-0 items-baseline gap-1.5">
+        <span className="ns-font-comic text-[10px] leading-none" style={{ color: statColor }}>
           {activeStat} ×{count}
         </span>
-        {multPct > 0 ? (
-          <span className="ctr-font-mono shrink-0 bg-[#f3e600] px-1 py-[1px] text-[7px] leading-none font-black text-[#06070b]">
+        {multPct > 0 && (
+          <span className="ctr-font-mono text-[8.5px] leading-none font-black text-[#f3e600]">
             +{multPct}%
           </span>
-        ) : (
-          <span className="ctr-font-mono shrink-0 text-[7px] leading-none font-black text-slate-300">CHAIN</span>
         )}
       </div>
-      <div className="relative z-10 mt-1 flex w-full gap-[2px]">
-        {Array.from({ length: barSegments }).map((_, i) => (
-          <span
-            key={i}
-            className="h-[4px] flex-1 -skew-x-10 border border-[#06070b]"
-            style={{ background: i < filledSegments ? statColor : 'rgba(255,255,255,0.18)' }}
-          />
-        ))}
-      </div>
-      <div className="ctr-font-mono relative z-10 mt-1 truncate text-[7px] leading-none font-bold text-slate-200">
-        {count}/{nextTarget} {bonusLabel}
-      </div>
+
+      <span
+        className={`ctr-font-mono min-w-0 truncate text-right text-[7.5px] leading-none font-black uppercase ${
+          crossSwapReady ? 'text-[#00e5ff]' : 'text-slate-300'
+        }`}
+      >
+        {crossSwapReady ? 'SWAP = CROSS!' : `${nextDist} HIT → ${bonusLabel}`}
+      </span>
     </div>
   );
 }
@@ -325,8 +329,27 @@ export function BattleHudScreen({
   const [enemyStatusesOpen, setEnemyStatusesOpen] = useState(false);
   const [playerStatusesOpen, setPlayerStatusesOpen] = useState(false);
   const [fleeConfirmOpen, setFleeConfirmOpen] = useState(false);
+  const [focusedSkillIdx, setFocusedSkillIdx] = useState(0);
+  const [cardDragX, setCardDragX] = useState(0);
+  const [cardDragY, setCardDragY] = useState(0);
+  const [cardDragAxis, setCardDragAxis] = useState<'none' | 'horizontal' | 'vertical'>('none');
+  const [chibiSwipeDx, setChibiSwipeDx] = useState(0);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressFiredRef = useRef(false);
+  const cardGestureRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    cardIdx: number;
+    axis: 'none' | 'horizontal' | 'vertical';
+    moved: boolean;
+  } | null>(null);
+  const chibiGestureRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    axis: 'none' | 'horizontal' | 'vertical';
+  } | null>(null);
 
   // Dismiss inline Battle HUD popovers on Escape when no ModalBackdrop is above them
   useEffect(() => {
@@ -596,6 +619,7 @@ export function BattleHudScreen({
 
   const activeDef = getChibiById(combat.slots[combat.activeSlotIndex].chibiId);
   const canBasic = combat.ap >= 1;
+  const basicPreview = getBasicAttackPreview(combat);
   const hasEnemyStatuses = Object.values(enemy.statuses).some((v) => (v ?? 0) > 0);
   const hasPlayerStatuses = Object.values(combat.playerStatuses).some((v) => (v ?? 0) > 0);
   const specialTierBadge = enemy.isBoss
@@ -621,18 +645,66 @@ export function BattleHudScreen({
 
   useEffect(() => () => clearLongPress(), []);
 
+  // Reset carousel focus to slot 0 on a brand-new encounter (preserves tutorial skill-0 spotlight)
+  useEffect(() => {
+    setFocusedSkillIdx(0);
+    setCardDragX(0);
+    setCardDragY(0);
+    setCardDragAxis('none');
+    setChibiSwipeDx(0);
+  }, [enemyKey]);
+
+  // Smart Auto-Focus: if the centered skill goes on CD or lacks AP, gently focus the best castable skill
+  const skillCdSig = combat.skills.map((s) => `${s.skillId}:${s.currentCooldown}`).join('|');
+  useEffect(() => {
+    if (inspectIdx !== null || cardDragAxis !== 'none') return;
+    const count = combat.skills.length;
+    if (count === 0) return;
+    const safeIdx = ((focusedSkillIdx % count) + count) % count;
+    const curSlot = combat.skills[safeIdx];
+    const curDef = getSkillById(curSlot.skillId);
+    const curCost = getEffectiveSkillApCost(combat, curDef.apCost);
+    const curCastable = curSlot.currentCooldown === 0 && combat.ap >= curCost;
+    if (curCastable) return;
+
+    let bestIdx = -1;
+    let bestScore = -1;
+    for (let i = 0; i < count; i++) {
+      const slot = combat.skills[i];
+      const def = getSkillById(slot.skillId);
+      const cost = getEffectiveSkillApCost(combat, def.apCost);
+      if (slot.currentCooldown > 0 || combat.ap < cost) continue;
+      const pv = getSkillCombatPreview(combat, slot);
+      const score = pv.willGuardBreak
+        ? 4
+        : pv.comboRelation === 'cross'
+          ? 3
+          : pv.comboRelation === 'continue'
+            ? 2
+            : 1;
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx >= 0 && bestIdx !== safeIdx) {
+      setFocusedSkillIdx(bestIdx);
+    }
+  }, [skillCdSig, combat.ap, combat.turn, combat.activeSlotIndex, inspectIdx, cardDragAxis]);
+
   const intentPrimaryIsDamage = enemy.intent.damage > 0 || isNuke;
+  const totalIncomingDamage =
+    enemy.intent.damage > 0 ? enemy.intent.damage * Math.max(1, enemy.intent.hits || 1) : 0;
+  const intentBlocked = totalIncomingDamage > 0 && shownPlayerGuard >= totalIncomingDamage;
+  const enemyThreatHeavy = isNuke || totalIncomingDamage >= Math.round(combat.playerMaxHp * 0.22);
   const intentPrimaryValueText =
     enemy.intent.damage > 0
-      ? `${enemy.intent.damage.toLocaleString('en-US')}${enemy.intent.hits > 1 ? ` ×${enemy.intent.hits}` : ''}`
-      : `+${enemy.intent.guard.toLocaleString('en-US')} GRD`;
-  const intentPrimaryWidth = Math.ceil(40 + (enemy.intent.label.length + intentPrimaryValueText.length) * 6.2);
+      ? `${enemy.intent.damage.toLocaleString('en-US')}${enemy.intent.hits > 1 ? ` ×${enemy.intent.hits}` : ''} DMG`
+      : `+${enemy.intent.guard.toLocaleString('en-US')} SHIELD`;
   const intentSecondaryLabel = enemy.intent.status
     ? STATUS_LABELS[enemy.intent.status]?.text ?? enemy.intent.status
     : '';
-  const intentSecondaryWidth = enemy.intent.status
-    ? Math.ceil(38 + (intentSecondaryLabel.length + String(enemy.intent.statusStacks ?? 1).length) * 6.2)
-    : 0;
+
   const activeAnomalies = run.activeAnomalies ?? [];
   const activeCurses = run.curses ?? [];
   const activeBlessings = (run.blessings ?? []).filter((b) => b.remainingCombats > 0);
@@ -643,27 +715,226 @@ export function BattleHudScreen({
       : (enemy.bossInvincibleTurns ?? 0) > 0
         ? 'AEGIS -75%'
         : (bossPassive ?? eliteTrait)?.name ?? '';
+  const hasTopUtilityRow =
+    hasEnemyStatuses ||
+    Boolean(bossPassive || eliteTrait) ||
+    activeAnomalies.length > 0 ||
+    activeBlessings.length > 0 ||
+    activeCurses.length > 0;
   const rightModifiersWidth =
-    (bossPassive || eliteTrait ? Math.min(126, Math.ceil(38 + passiveBadgeLabel.length * 5.6)) : 0) +
+    (bossPassive || eliteTrait ? Math.min(132, Math.ceil(38 + passiveBadgeLabel.length * 5.6)) : 0) +
     (activeAnomalies.length > 0 ? 40 : 0) +
     (activeBlessings.length > 0 ? 40 : 0) +
     (activeCurses.length > 0 ? 40 : 0);
-  // Safe single-row budget for 390px viewport so Intent + Statuses + Boss Passive/Modifiers NEVER wrap to row 2
-  const enemyStatusBudgetPx = Math.max(
-    36,
-    356 -
-      intentPrimaryWidth -
-      (intentSecondaryWidth > 0 ? intentSecondaryWidth + 5 : 0) -
-      (rightModifiersWidth > 0 ? rightModifiersWidth + 8 : 0) -
-      5,
-  );
+  const enemyStatusBudgetPx = Math.max(72, 356 - (rightModifiersWidth > 0 ? rightModifiersWidth + 8 : 0));
+
+  // Squad swipe neighbors: swipe RIGHT pulls prevSlotIdx in from left; swipe LEFT pulls nextSlotIdx in from right
+  const prevSlotIdx = ((combat.activeSlotIndex + 2) % 3) as 0 | 1 | 2;
+  const nextSlotIdx = ((combat.activeSlotIndex + 1) % 3) as 0 | 1 | 2;
+  const benchSlotIndices: readonly (0 | 1 | 2)[] = [prevSlotIdx, nextSlotIdx];
+  const canSwitchAny = combat.ap >= combat.switchCost;
+  const isSlotCrossReady = (idx: 0 | 1 | 2): boolean => {
+    if (idx === combat.activeSlotIndex || !canSwitchAny) return false;
+    const def = getChibiById(combat.slots[idx].chibiId);
+    return (
+      combat.combo.activeStat !== null &&
+      combat.combo.count >= 2 &&
+      combat.combo.activeStat !== def.archetype
+    );
+  };
+  const crossSwapReady = benchSlotIndices.some((idx) => isSlotCrossReady(idx));
+  const chibiSwipeTargetIdx: (0 | 1 | 2) | null =
+    Math.abs(chibiSwipeDx) >= 10 ? (chibiSwipeDx > 0 ? prevSlotIdx : nextSlotIdx) : null;
+  const chibiSwipeTargetDef =
+    chibiSwipeTargetIdx !== null ? getChibiById(combat.slots[chibiSwipeTargetIdx].chibiId) : null;
+  const chibiSwipeTargetCross = chibiSwipeTargetIdx !== null ? isSlotCrossReady(chibiSwipeTargetIdx) : false;
+
+  // Turn-spent detection: highlight END TURN brightly when AP = 0
+  const turnSpent = combat.ap <= 0;
+
+  // ── Chibi Arena Swipe Handlers ──
+  const handleChibiPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    chibiGestureRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      axis: 'none',
+    };
+    setChibiSwipeDx(0);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic events without capture support
+    }
+  };
+
+  const handleChibiPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const g = chibiGestureRef.current;
+    if (!g || g.pointerId !== e.pointerId) return;
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+    if (g.axis === 'none') {
+      if (Math.hypot(dx, dy) < 8) return;
+      g.axis = Math.abs(dx) >= Math.abs(dy) ? 'horizontal' : 'vertical';
+    }
+    if (g.axis === 'horizontal') {
+      setChibiSwipeDx(Math.max(-96, Math.min(96, dx)));
+    }
+  };
+
+  const handleChibiPointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const g = chibiGestureRef.current;
+    if (!g || g.pointerId !== e.pointerId) return;
+    const dx = e.clientX - g.startX;
+    chibiGestureRef.current = null;
+    setChibiSwipeDx(0);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
+    if (g.axis === 'horizontal' && Math.abs(dx) >= 34 && !battleUi.actionLocked && canSwitchAny) {
+      const targetIdx = dx > 0 ? prevSlotIdx : nextSlotIdx;
+      controller.switchSlot(targetIdx);
+    }
+  };
+
+  // ── Skill Carousel Swipe + Swipe-Up-to-Cast Handlers ──
+  const skillCount = combat.skills.length;
+  const safeFocusedIdx = skillCount > 0 ? ((focusedSkillIdx % skillCount) + skillCount) % skillCount : 0;
+
+  const handleCarouselPointerDown = (e: ReactPointerEvent<HTMLDivElement>, cardIdx: number) => {
+    clearLongPress();
+    longPressFiredRef.current = false;
+    cardGestureRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      cardIdx,
+      axis: 'none',
+      moved: false,
+    };
+    setCardDragX(0);
+    setCardDragY(0);
+    setCardDragAxis('none');
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore
+    }
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressFiredRef.current = true;
+      cardGestureRef.current = null;
+      setCardDragX(0);
+      setCardDragY(0);
+      setCardDragAxis('none');
+      setInspectIdx(cardIdx);
+    }, 340);
+  };
+
+  const handleCarouselPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const g = cardGestureRef.current;
+    if (!g || g.pointerId !== e.pointerId) return;
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+    if (g.axis === 'none') {
+      if (Math.hypot(dx, dy) < 9) return;
+      clearLongPress();
+      g.moved = true;
+      if (dy < 0 && Math.abs(dy) > Math.abs(dx) * 1.05 && g.cardIdx === safeFocusedIdx) {
+        g.axis = 'vertical';
+        setCardDragAxis('vertical');
+      } else {
+        g.axis = 'horizontal';
+        setCardDragAxis('horizontal');
+      }
+    }
+    if (g.axis === 'horizontal') {
+      setCardDragX(Math.max(-130, Math.min(130, dx)));
+    } else if (g.axis === 'vertical') {
+      setCardDragY(Math.max(-72, Math.min(12, dy)));
+    }
+  };
+
+  const handleCarouselPointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    clearLongPress();
+    const g = cardGestureRef.current;
+    if (!g || g.pointerId !== e.pointerId) return;
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+    cardGestureRef.current = null;
+    setCardDragX(0);
+    setCardDragY(0);
+    setCardDragAxis('none');
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
+
+    if (longPressFiredRef.current) {
+      longPressFiredRef.current = false;
+      return;
+    }
+
+    if (g.axis === 'horizontal') {
+      if (dx <= -30 && skillCount > 1) {
+        setFocusedSkillIdx((cur) => (cur + 1) % skillCount);
+      } else if (dx >= 30 && skillCount > 1) {
+        setFocusedSkillIdx((cur) => (cur + skillCount - 1) % skillCount);
+      }
+      return;
+    }
+
+    if (g.axis === 'vertical') {
+      const slot = combat.skills[g.cardIdx];
+      if (!slot) return;
+      const def = getSkillById(slot.skillId);
+      const liveCost = getEffectiveSkillApCost(combat, def.apCost);
+      const canCastNow = slot.currentCooldown === 0 && combat.ap >= liveCost;
+      if (dy <= -40 && canCastNow && !battleUi.actionLocked) {
+        controller.castSkill(g.cardIdx);
+      }
+      return;
+    }
+
+    // Tap (no drag): inspect if inspect mode open; focus flank card; or 1-tap cast center card!
+    if (inspectIdx !== null) {
+      setInspectIdx(g.cardIdx);
+      setFocusedSkillIdx(g.cardIdx);
+      return;
+    }
+    if (g.cardIdx !== safeFocusedIdx) {
+      setFocusedSkillIdx(g.cardIdx);
+      return;
+    }
+    const slot = combat.skills[g.cardIdx];
+    if (!slot) return;
+    const def = getSkillById(slot.skillId);
+    const liveCost = getEffectiveSkillApCost(combat, def.apCost);
+    if (slot.currentCooldown === 0 && combat.ap >= liveCost && !battleUi.actionLocked) {
+      controller.castSkill(g.cardIdx);
+    }
+  };
 
   return (
     <>
       {lowHp && <div aria-hidden="true" className="ns-low-hp-vignette" />}
-      <RunTopBar run={run} scrollLabel={`B${run.floor}F`} saveNotice={battleUi.saveNotice} hideRunStrip showVitals={false} controller={controller} />
+      <RunTopBar
+        run={run}
+        scrollLabel={`B${run.floor}F`}
+        saveNotice={battleUi.saveNotice}
+        hideRunStrip
+        showVitals={false}
+        controller={controller}
+      />
 
-      {/* ── Enemy: Pure-Code Shibuya Vector Enemy Telemetry Bar docked snugly beneath Top Bar ── */}
+      {/* ── Top Enemy Bar + Conditional Status / Boss Passive Row ── */}
       <div className="pointer-events-auto relative z-20 -mt-0.5 px-2">
         <ShibuyaEnemyBar
           name={enemy.name}
@@ -677,147 +948,114 @@ export function BattleHudScreen({
           guardPct={enemyGuardPct}
         />
 
-        {/* Strict Single-Row Utility Strip below Enemy Bar: Left = Intent + Statuses | Right = Boss Passive & Modifiers */}
-        <div className="mt-1.5 flex flex-nowrap items-center justify-between gap-1 px-0.5">
-          <div className="flex min-w-0 flex-nowrap items-center gap-1">
-            <SlantedPlate
-              variant={intentPrimaryIsDamage ? 'crimson' : 'sky'}
-              className={`h-[21px] shrink-0 pr-2.5 pl-3.5 text-[9.5px] leading-none font-bold ${
-                isNuke ? 'nt-nuke-glow' : ''
-              }`}
-            >
-              <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                <img
-                  src={artUrl(
-                    isNuke ? ART_MANIFEST.hud.enemyNuke : enemy.intent.damage > 0 ? ART_MANIFEST.stats.STR : ART_MANIFEST.stats.MHP,
-                  )}
-                  className="h-3 w-3 shrink-0 object-contain"
-                  alt=""
-                />
-                <span className="text-white">{enemy.intent.label}</span>
-                <span className="ctr-font-mono font-extrabold text-rose-200">{intentPrimaryValueText}</span>
-              </span>
-            </SlantedPlate>
-
-            {enemy.intent.status && (
-              <SlantedPlate
-                variant="sky"
-                className="h-[21px] shrink-0 pr-2.5 pl-3.5 text-[9.5px] leading-none font-bold"
-              >
-                <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                  <img
-                    src={artUrl(ART_MANIFEST.statuses[enemy.intent.status])}
-                    className="h-3 w-3 shrink-0 object-contain"
-                    alt=""
-                  />
-                  <span className="text-sky-200">{intentSecondaryLabel}</span>
-                  <span className="ctr-font-mono font-extrabold text-white">
-                    {enemy.intent.statusStacks ?? 1}
-                  </span>
-                </span>
-              </SlantedPlate>
-            )}
-
-            {hasEnemyStatuses && (
-              <StatusRow
-                statuses={enemy.statuses}
-                compact
-                maxItems={3}
-                maxWidthPx={enemyStatusBudgetPx}
-                overflowOpen={enemyStatusesOpen}
-                onToggleOverflow={() => {
-                  setBossIntelOpen(false);
-                  setEnemyStatusesOpen((cur) => !cur);
-                }}
-              />
-            )}
-          </div>
-
-          {(bossPassive || eliteTrait || activeAnomalies.length > 0 || activeBlessings.length > 0 || activeCurses.length > 0) && (
-            <div className="ml-auto flex shrink-0 flex-nowrap items-center justify-end gap-1">
-              {(bossPassive || eliteTrait) && (
-                <SlantedButton
-                  variant={bossPassive ? 'crimson' : 'violet'}
-                  strokeColor={(bossPassive ?? eliteTrait)!.accentHex}
-                  onClick={() => {
-                    setEnemyStatusesOpen(false);
-                    setBossIntelOpen((cur) => !cur);
+        {hasTopUtilityRow && (
+          <div className="mt-1 flex flex-nowrap items-center justify-between gap-1 px-0.5">
+            <div className="flex min-w-0 flex-nowrap items-center gap-1">
+              {hasEnemyStatuses && (
+                <StatusRow
+                  statuses={enemy.statuses}
+                  compact
+                  maxItems={4}
+                  maxWidthPx={enemyStatusBudgetPx}
+                  overflowOpen={enemyStatusesOpen}
+                  onToggleOverflow={() => {
+                    setBossIntelOpen(false);
+                    setEnemyStatusesOpen((cur) => !cur);
                   }}
-                  aria-label="Inspect Boss Passive and Counterplay"
-                  className={`h-[21px] min-w-0 max-w-[126px] shrink ${bossPassive ? 'pr-2.5 pl-3.5' : 'px-2.5'}`}
-                >
-                  <span className="inline-flex min-w-0 items-center gap-1">
-                    <img
-                      src={artUrl(bossPassive ? ART_MANIFEST.hud.enemyNuke : ART_MANIFEST.stats.SKILL)}
-                      className="h-3 w-3 shrink-0 object-contain"
-                      alt=""
-                    />
-                    <span className="ns-font-comic truncate text-[8.5px] leading-none tracking-wide text-white uppercase">
-                      {passiveBadgeLabel}
-                    </span>
-                    <span className="ctr-font-mono shrink-0 text-[7.5px] font-black text-[#f3e600]">
-                      {bossIntelOpen ? '✕' : 'i'}
-                    </span>
-                  </span>
-                </SlantedButton>
-              )}
-
-              {activeAnomalies.length > 0 && (
-                <SlantedButton
-                  variant="sky"
-                  onClick={() => controller.openBackpack('status')}
-                  aria-label={`${activeAnomalies.length} active Sector Anomalies`}
-                  className="h-[21px] shrink-0 pr-2 pl-3"
-                >
-                  <span className="inline-flex items-center gap-1">
-                    <img
-                      src={artUrl(ART_MANIFEST.uiKit.accentLightningYellow)}
-                      className="h-3 w-3 shrink-0 object-contain"
-                      alt=""
-                    />
-                    <span className="ctr-font-mono text-[8.5px] leading-none font-black text-[#f3e600]">
-                      {activeAnomalies.length}
-                    </span>
-                  </span>
-                </SlantedButton>
-              )}
-
-              {activeBlessings.length > 0 && (
-                <SlantedButton
-                  variant="goldOutline"
-                  onClick={() => controller.openBackpack('status')}
-                  aria-label={`${activeBlessings.length} active Overclock Blessings`}
-                  className="h-[21px] shrink-0 px-2.5"
-                >
-                  <span className="inline-flex items-center gap-1">
-                    <img src={artUrl(ART_MANIFEST.soulInherit)} className="h-3 w-3 shrink-0 object-contain" alt="" />
-                    <span className="ctr-font-mono text-[8.5px] leading-none font-black text-[#00e5ff]">
-                      {activeBlessings.length}
-                    </span>
-                  </span>
-                </SlantedButton>
-              )}
-
-              {activeCurses.length > 0 && (
-                <SlantedButton
-                  variant="crimson"
-                  onClick={() => controller.openBackpack('status')}
-                  aria-label={`${activeCurses.length} active Corruptions`}
-                  className="h-[21px] shrink-0 pr-2 pl-3"
-                >
-                  <span className="inline-flex items-center gap-1">
-                    <img src={artUrl(ART_MANIFEST.statuses.curse)} className="h-3 w-3 shrink-0 object-contain" alt="" />
-                    <span className="ctr-font-mono text-[8.5px] leading-none font-black text-rose-200">
-                      {activeCurses.length}
-                    </span>
-                  </span>
-                </SlantedButton>
+                />
               )}
             </div>
-          )}
-        </div>
 
-        {/* Floating Enemy Statuses Tray (out-of-flow when +N is tapped) */}
+            {(bossPassive ||
+              eliteTrait ||
+              activeAnomalies.length > 0 ||
+              activeBlessings.length > 0 ||
+              activeCurses.length > 0) && (
+              <div className="ml-auto flex shrink-0 flex-nowrap items-center justify-end gap-1">
+                {(bossPassive || eliteTrait) && (
+                  <SlantedButton
+                    variant={bossPassive ? 'crimson' : 'violet'}
+                    strokeColor={(bossPassive ?? eliteTrait)!.accentHex}
+                    onClick={() => {
+                      setEnemyStatusesOpen(false);
+                      setBossIntelOpen((cur) => !cur);
+                    }}
+                    aria-label="Inspect Boss Passive and Counterplay"
+                    className={`h-[20px] min-w-0 max-w-[132px] shrink ${bossPassive ? 'pr-2.5 pl-3.5' : 'px-2.5'}`}
+                  >
+                    <span className="inline-flex min-w-0 items-center gap-1">
+                      <img
+                        src={artUrl(bossPassive ? ART_MANIFEST.hud.enemyNuke : ART_MANIFEST.stats.SKILL)}
+                        className="h-3 w-3 shrink-0 object-contain"
+                        alt=""
+                      />
+                      <span className="ns-font-comic truncate text-[8.5px] leading-none tracking-wide text-white uppercase">
+                        {passiveBadgeLabel}
+                      </span>
+                      <span className="ctr-font-mono shrink-0 text-[7.5px] font-black text-[#f3e600]">
+                        {bossIntelOpen ? '✕' : 'i'}
+                      </span>
+                    </span>
+                  </SlantedButton>
+                )}
+
+                {activeAnomalies.length > 0 && (
+                  <SlantedButton
+                    variant="sky"
+                    onClick={() => controller.openBackpack('status')}
+                    aria-label={`${activeAnomalies.length} active Sector Anomalies`}
+                    className="h-[20px] shrink-0 pr-2 pl-3"
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      <img
+                        src={artUrl(ART_MANIFEST.uiKit.accentLightningYellow)}
+                        className="h-3 w-3 shrink-0 object-contain"
+                        alt=""
+                      />
+                      <span className="ctr-font-mono text-[8.5px] leading-none font-black text-[#f3e600]">
+                        {activeAnomalies.length}
+                      </span>
+                    </span>
+                  </SlantedButton>
+                )}
+
+                {activeBlessings.length > 0 && (
+                  <SlantedButton
+                    variant="goldOutline"
+                    onClick={() => controller.openBackpack('status')}
+                    aria-label={`${activeBlessings.length} active Overclock Blessings`}
+                    className="h-[20px] shrink-0 px-2.5"
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      <img src={artUrl(ART_MANIFEST.soulInherit)} className="h-3 w-3 shrink-0 object-contain" alt="" />
+                      <span className="ctr-font-mono text-[8.5px] leading-none font-black text-[#00e5ff]">
+                        {activeBlessings.length}
+                      </span>
+                    </span>
+                  </SlantedButton>
+                )}
+
+                {activeCurses.length > 0 && (
+                  <SlantedButton
+                    variant="crimson"
+                    onClick={() => controller.openBackpack('status')}
+                    aria-label={`${activeCurses.length} active Corruptions`}
+                    className="h-[20px] shrink-0 pr-2 pl-3"
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      <img src={artUrl(ART_MANIFEST.statuses.curse)} className="h-3 w-3 shrink-0 object-contain" alt="" />
+                      <span className="ctr-font-mono text-[8.5px] leading-none font-black text-rose-200">
+                        {activeCurses.length}
+                      </span>
+                    </span>
+                  </SlantedButton>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Floating Enemy Statuses Tray */}
         {enemyStatusesOpen && hasEnemyStatuses && (
           <div className="jm-pop-in absolute inset-x-1 top-full z-30 mt-1.5 border-2 border-white bg-[#090b10]/96 px-3 py-2 shadow-[4px_4px_0_#070709]">
             <div className="flex items-center justify-between gap-2">
@@ -839,7 +1077,7 @@ export function BattleHudScreen({
           </div>
         )}
 
-        {/* Floating Boss / Elite Intel Overlay (out-of-flow so stage never shifts) */}
+        {/* Floating Boss / Elite Intel Overlay */}
         {bossIntelOpen && (bossPassive || eliteTrait) && (
           <div
             className="jm-pop-in absolute inset-x-1 top-full z-30 mt-1.5 border-2 border-white bg-[#090b10]/96 px-3 py-2.5 text-[9.5px] leading-snug text-slate-200 shadow-[4px_4px_0_#070709]"
@@ -893,9 +1131,9 @@ export function BattleHudScreen({
         )}
       </div>
 
-      {/* ── Action callout (positioned out-of-flow so dock never shifts) ── */}
+      {/* ── Action Callout Banner (centered out-of-flow) ── */}
       {battleUi.lastActionLabel && (
-        <div className="pointer-events-none absolute inset-x-0 top-[168px] z-30 flex justify-center">
+        <div className="pointer-events-none absolute inset-x-0 top-[148px] z-30 flex justify-center">
           <div className={`nt-callout ${bannerBorder}`}>
             <div className="ns-battle-callout flex flex-col items-center px-5 py-1 leading-none">
               {battleUi.lastActionTag && (
@@ -911,8 +1149,316 @@ export function BattleHudScreen({
         </div>
       )}
 
-      {/* ── Command dock ── */}
-      <section className="pointer-events-auto relative mt-auto flex flex-col gap-1.5">
+      {/* ── Middle Open Living Arena: Diegetic Enemy Intent (Top-Right) + Large Chibi Swipe Zone (Lower-Left/Full) ── */}
+      <div
+        data-chibi-swipe-zone="true"
+        onPointerDown={handleChibiPointerDown}
+        onPointerMove={handleChibiPointerMove}
+        onPointerUp={handleChibiPointerEnd}
+        onPointerCancel={handleChibiPointerEnd}
+        className="pointer-events-auto relative flex min-h-0 flex-1 flex-col justify-between px-2 pt-2 pb-1.5"
+        style={{ touchAction: 'pan-y' }}
+      >
+        {/* Upper-Right: Diegetic Floating Enemy Intent directly above Enemy Sprite */}
+        <div className="pointer-events-none flex flex-col items-end gap-1">
+          <div
+            aria-label={`Enemy next action: ${enemy.intent.label} ${intentPrimaryValueText}`}
+            className={`shb-intent-bubble inline-flex items-center gap-1.5 px-2.5 py-1 ${
+              isNuke ? 'nt-nuke-glow border-[#ff1e5a]' : intentPrimaryIsDamage ? 'border-[#ff1e5a]' : 'border-[#00e5ff]'
+            }`}
+          >
+            <img
+              src={artUrl(
+                isNuke
+                  ? ART_MANIFEST.hud.enemyNuke
+                  : enemy.intent.damage > 0
+                    ? ART_MANIFEST.stats.STR
+                    : ART_MANIFEST.stats.MHP,
+              )}
+              className="h-3.5 w-3.5 shrink-0 object-contain"
+              alt=""
+            />
+            <span className="ctr-font-mono text-[8.5px] leading-none font-bold text-slate-300 uppercase">
+              NEXT:
+            </span>
+            <span
+              className={`ctr-font-mono text-[10.5px] leading-none font-black ${
+                intentBlocked ? 'text-emerald-300' : intentPrimaryIsDamage ? 'text-rose-200' : 'text-sky-200'
+              }`}
+            >
+              {intentPrimaryValueText}
+            </span>
+            {intentBlocked && (
+              <span className="ctr-font-mono bg-[#34d399] px-1 py-[1px] text-[7px] leading-none font-black text-[#06070b] uppercase">
+                ✓ BLOCKED
+              </span>
+            )}
+          </div>
+
+          {enemy.intent.status && (
+            <div className="shb-intent-bubble inline-flex items-center gap-1 border-[#00e5ff]/85 px-2 py-0.5 text-[8.5px] leading-none font-bold">
+              <img
+                src={artUrl(ART_MANIFEST.statuses[enemy.intent.status])}
+                className="h-3 w-3 shrink-0 object-contain"
+                alt=""
+              />
+              <span className="text-sky-200">+{enemy.intent.statusStacks ?? 1} {intentSecondaryLabel}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Live Directional Chibi Swipe Preview Ghost Pill (appears while dragging horizontally across arena) */}
+        {chibiSwipeTargetDef && chibiSwipeTargetIdx !== null && (
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 z-25 flex -translate-y-1/2 justify-center">
+            <div
+              className={`flex items-center gap-2 border-2 px-3 py-1.5 shadow-[4px_4px_0_#06070b] ${
+                !canSwitchAny
+                  ? 'border-rose-400 bg-[#1a0912]/95 text-rose-200'
+                  : chibiSwipeTargetCross
+                    ? 'border-[#00e5ff] bg-[#071a26]/95 text-white'
+                    : 'border-[#f3e600] bg-[#101422]/95 text-white'
+              }`}
+              style={{ transform: `translateX(${Math.round(chibiSwipeDx * 0.25)}px)` }}
+            >
+              <img
+                src={chibiIdleUrl(combat.slots[chibiSwipeTargetIdx].chibiId)}
+                alt=""
+                className="h-10 w-10 shrink-0 object-contain"
+              />
+              <div className="flex flex-col">
+                <span className="ns-font-comic inline-flex items-center gap-1 text-[11.5px] leading-none uppercase">
+                  <ShibuyaSwapIcon className="h-3 w-3 text-[#f3e600]" />
+                  <span>{chibiSwipeTargetDef.name}</span>
+                </span>
+                <span
+                  className={`ctr-font-mono mt-1 text-[8px] leading-none font-black uppercase ${
+                    !canSwitchAny
+                      ? 'text-rose-300'
+                      : chibiSwipeTargetCross
+                        ? 'text-[#00e5ff]'
+                        : 'text-[#f3e600]'
+                  }`}
+                >
+                  {!canSwitchAny
+                    ? `NEED ${combat.switchCost} AP`
+                    : chibiSwipeTargetCross
+                      ? 'CROSS COMBO READY!'
+                      : combat.switchCost === 0
+                        ? 'FREE TAG-IN'
+                        : `SWAP · ${combat.switchCost} AP`}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Lower Arena: Active Buffs (above) + 2 BIG Horizontal Pop-Out Chibi Tag-In Cards (full width!) */}
+        <div className="relative flex flex-col gap-1">
+          {playerStatusesOpen && hasPlayerStatuses && (
+            <div className="jm-pop-in absolute right-0 bottom-full z-30 mb-1.5 w-[210px] border-2 border-white bg-[#090b10]/96 px-2.5 py-2 shadow-[3px_3px_0_#070709]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="ns-font-comic text-[10px] tracking-wider text-[#00e5ff] uppercase">
+                  ACTIVE BUFFS
+                </span>
+                <button
+                  type="button"
+                  aria-label="Close Active Buffs"
+                  onClick={() => setPlayerStatusesOpen(false)}
+                  className="ns-battle-skew-badge h-4 w-4 shrink-0 text-[9px] font-black text-white hover:text-[#f3e600]"
+                >
+                  <span>✕</span>
+                </button>
+              </div>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                <StatusRow statuses={combat.playerStatuses} compact maxItems={24} />
+              </div>
+            </div>
+          )}
+
+          {/* Slim top cue row: Left = Squad Dots + Swipe Cue | Right = Active Player Buffs */}
+          <div className="flex items-center justify-between gap-1.5 px-0.5">
+            <div className="inline-flex items-center gap-1.5 border border-white/25 bg-[#090c14]/85 px-2 py-0.5 shadow-[2px_2px_0_#06070b]">
+              <div className="flex items-center gap-1" aria-hidden="true">
+                {combat.slots.map((_, sIdx) => (
+                  <span
+                    key={sIdx}
+                    className={`h-[4px] -skew-x-12 transition-all ${
+                      sIdx === combat.activeSlotIndex ? 'w-3.5 bg-[#f3e600]' : 'w-1.5 bg-white/30'
+                    }`}
+                  />
+                ))}
+              </div>
+              <span
+                className={`ctr-font-mono inline-flex items-center gap-1 text-[7.5px] leading-none font-black uppercase ${
+                  crossSwapReady ? 'text-[#00e5ff]' : combat.switchCost === 0 ? 'text-[#f3e600]' : 'text-slate-300'
+                }`}
+              >
+                <ShibuyaSwapIcon className="h-2.5 w-2.5" />
+                <span>
+                  {crossSwapReady
+                    ? 'SWIPE OR TAP FOR CROSS'
+                    : combat.switchCost === 0
+                      ? 'SWIPE OR TAP · FREE'
+                      : `SWAP · ${combat.switchCost} AP`}
+                </span>
+              </span>
+            </div>
+
+            {hasPlayerStatuses && (
+              <div className="flex flex-nowrap items-center justify-end gap-1">
+                <StatusRow
+                  statuses={combat.playerStatuses}
+                  compact
+                  maxItems={2}
+                  maxWidthPx={156}
+                  overflowOpen={playerStatusesOpen}
+                  onToggleOverflow={() => setPlayerStatusesOpen((cur) => !cur)}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* 2 BIG, IMPOSSIBLE-TO-MISS Horizontal Chibi Tag-In Cards (~182×56px each!) */}
+          <div className="grid grid-cols-2 gap-2">
+            {benchSlotIndices.map((slotIdx, bIdx) => {
+              const slot = combat.slots[slotIdx];
+              const def = getChibiById(slot.chibiId);
+              const shatter = getSwitchShatterPreview(combat, slotIdx);
+              const isCross = isSlotCrossReady(slotIdx);
+              const isSwipeTarget = chibiSwipeTargetIdx === slotIdx;
+              const disabled = !canSwitchAny || battleUi.actionLocked;
+              const dirArrow = bIdx === 0 ? '‹' : '›';
+
+              return (
+                <button
+                  key={`${slotIdx}-${slot.chibiId}`}
+                  type="button"
+                  data-tutorial-target={slotIdx === 1 ? 'squad-1' : undefined}
+                  disabled={disabled}
+                  aria-label={`Swap to ${def.name} (${def.archetype}) · ${
+                    combat.switchCost === 0 ? 'Free' : `${combat.switchCost} AP`
+                  }${shatter.stacks > 0 ? ` · Shatter ×${shatter.stacks}` : ''}`}
+                  onClick={() => controller.switchSlot(slotIdx)}
+                  className={`group relative flex h-[56px] w-full items-center gap-1.5 overflow-visible border-2 pr-2 pl-1 text-left shadow-[3px_3px_0_#06070b] transition ${
+                    disabled ? 'cursor-not-allowed' : 'active:scale-96'
+                  } ${
+                    isSwipeTarget
+                      ? 'border-[#f3e600] brightness-110'
+                      : isCross && !disabled
+                        ? 'shb-cross-pulse border-[#00e5ff]'
+                        : canSwitchAny
+                          ? 'border-white/85 hover:border-[#f3e600]'
+                          : 'border-slate-600/85'
+                  }`}
+                  style={{
+                    borderLeftWidth: '4px',
+                    borderLeftColor: disabled
+                      ? '#475569'
+                      : isCross
+                        ? '#00e5ff'
+                        : STAT_HEX[def.archetype],
+                    background: disabled
+                      ? 'repeating-linear-gradient(-45deg, #101420 0px, #101420 6px, #0b0e17 6px, #0b0e17 12px)'
+                      : 'linear-gradient(90deg, #13192b 0%, #0d1220 55%, #090c16 100%)',
+                  }}
+                >
+                  {/* Large Pop-Out Chibi Portrait (56×56px) */}
+                  <span className="relative -mt-2 flex h-[58px] w-[54px] shrink-0 items-end justify-center overflow-visible">
+                    <img
+                      src={chibiIdleUrl(slot.chibiId)}
+                      alt=""
+                      className={`h-[60px] w-[56px] object-contain object-bottom drop-shadow-[0_3px_6px_rgba(0,0,0,0.9)] transition-[transform,filter] duration-150 ${
+                        disabled
+                          ? 'brightness-[0.55] grayscale-[70%]'
+                          : 'group-hover:-translate-y-0.5'
+                      }`}
+                    />
+                    {shatter.stacks > 0 && (
+                      <span
+                        className={`ctr-font-mono absolute top-1 left-0 border border-[#06070b] px-1 py-[1px] text-[7px] leading-none font-black shadow-[1px_1px_0_#06070b] ${
+                          disabled ? 'bg-slate-700 text-slate-300' : 'bg-[#ff1e5a] text-white'
+                        }`}
+                      >
+                        ×{shatter.stacks}
+                      </span>
+                    )}
+                  </span>
+
+                  {/* Crisp Chibi Name + Stat + Tag-In Pill */}
+                  <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className={`ns-font-comic truncate text-[10.5px] leading-none tracking-wide uppercase ${
+                          disabled ? 'text-slate-400' : 'text-white'
+                        }`}
+                      >
+                        {def.name}
+                      </span>
+                      <span
+                        className={`ctr-font-mono shrink-0 text-[10px] leading-none font-black ${
+                          disabled ? 'text-slate-600' : 'text-white/55'
+                        }`}
+                      >
+                        {dirArrow}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <span
+                        className={`ctr-font-mono shrink-0 px-1 py-[2px] text-[7px] leading-none font-black uppercase ${
+                          disabled ? 'bg-slate-700 text-slate-300' : 'text-[#06070b]'
+                        }`}
+                        style={disabled ? undefined : { backgroundColor: STAT_HEX[def.archetype] }}
+                      >
+                        {def.archetype}
+                      </span>
+                      <span
+                        className={`ctr-font-mono inline-flex min-w-0 items-center gap-0.5 truncate -skew-x-8 border border-[#06070b] px-1.5 py-[2px] text-[7.5px] leading-none font-black uppercase shadow-[1.5px_1.5px_0_#06070b] ${
+                          disabled
+                            ? 'bg-[#1a2030] text-slate-400'
+                            : isCross
+                              ? 'bg-[#00e5ff] text-[#06070b]'
+                              : combat.switchCost === 0
+                                ? 'bg-[#f3e600] text-[#06070b]'
+                                : 'bg-[#1a2238] text-slate-100'
+                        }`}
+                      >
+                        <span className="inline-flex skew-x-8 items-center gap-0.5 truncate">
+                          {disabled ? (
+                            <>
+                              <ShibuyaBoltIcon className="h-2.5 w-2.5 text-slate-500" />
+                              <span>{combat.switchCost} AP</span>
+                            </>
+                          ) : isCross ? (
+                            <>
+                              <ShibuyaBoltIcon className="h-2.5 w-2.5 text-[#06070b]" />
+                              <span>CROSS!</span>
+                            </>
+                          ) : combat.switchCost === 0 ? (
+                            <>
+                              <ShibuyaSwapIcon className="h-2.5 w-2.5 text-[#06070b]" />
+                              <span>FREE</span>
+                            </>
+                          ) : (
+                            <>
+                              <ShibuyaBoltIcon className="h-2.5 w-2.5 text-[#f3e600]" />
+                              <span>{combat.switchCost} AP</span>
+                            </>
+                          )}
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* ── Compact 3-Layer Command Dock (AP+Combo Strip -> 1-Row Spotlight Swipe Carousel -> Adaptive Footer) ── */}
+      <section className="pointer-events-auto relative mt-auto flex flex-col">
+        {/* Full Skill Detail Drawer (on long-press or `i` button) */}
         {inspectedSlot && inspectedDef && inspectedPreview && (
           <div className="jm-pop-in absolute inset-x-1 bottom-full z-40 mb-1.5 flex h-[126px] flex-col border-2 border-white bg-[#090b10]/96 px-3 py-2.5 shadow-[4px_4px_0_#f3e600]">
             <div className="flex shrink-0 items-start justify-between gap-2">
@@ -951,11 +1497,12 @@ export function BattleHudScreen({
               {inspectedDef.description}
             </div>
             <div className="mt-1 shrink-0 text-[8.5px] font-semibold text-slate-400">
-              Tap another skill to inspect · ✕ to return
+              Tap another skill to inspect · ✕ to close
             </div>
           </div>
         )}
 
+        {/* Tactical Flee Confirm */}
         {fleeConfirmOpen && fleePreview.allowed && (
           <div
             data-combat-hotkey-block="true"
@@ -990,161 +1537,22 @@ export function BattleHudScreen({
           </div>
         )}
 
-        {/* Party relay · (player statuses above combo & AP) — unified Pure-Vector Shibuya floating bar */}
-        <div className="flex items-end gap-1.5 px-1.5">
-          <div className="flex shrink-0 items-end gap-1.5">
-            {combat.slots.map((slot, idx) => {
-              const def = getChibiById(slot.chibiId);
-              const isActive = combat.activeSlotIndex === idx;
-              const canSwitch = !isActive && combat.ap >= combat.switchCost;
-              const shatter = getSwitchShatterPreview(combat, idx as 0 | 1 | 2);
-              const hasShatter = !isActive && shatter.stacks > 0;
-              const isCross =
-                canSwitch &&
-                combat.combo.activeStat !== null &&
-                combat.combo.count >= 2 &&
-                combat.combo.activeStat !== def.archetype;
-              const costLabel = isActive ? 'ACTIVE' : combat.switchCost === 0 ? 'FREE' : `${combat.switchCost} AP`;
+        <ShibuyaDeck
+          accentColor={lowHp ? '#ff1e5a' : turnSpent ? '#ff1e5a' : '#f3e600'}
+          className="!overflow-x-clip !overflow-y-visible"
+          innerClassName="gap-1.5 !pt-1.5 !pb-2"
+        >
+          {/* Layer 0: Ultra-Slim 1-Line Hero Vitals + Utilities Strip (frees entire arena width for BIG Chibi cards!) */}
+          <div className="shb-hero-vitals-inline flex items-center gap-1.5">
+            <span
+              className="ns-font-comic max-w-[116px] shrink-0 truncate text-[10.5px] leading-none tracking-wide text-white uppercase"
+              data-active-hero-name="true"
+            >
+              {activeDef.name}
+            </span>
 
-              return (
-                <div
-                  key={`${idx}-${slot.chibiId}`}
-                  data-tutorial-target={idx === 1 ? 'squad-1' : undefined}
-                  className="shrink-0"
-                >
-                  <ShibuyaSquadSlot
-                    portraitUrl={chibiIdleUrl(slot.chibiId)}
-                    alt=""
-                    archetype={def.archetype}
-                    isActive={isActive}
-                    canSwitch={canSwitch}
-                    actionLocked={battleUi.actionLocked}
-                    costLabel={costLabel}
-                    shatterStacks={shatter.stacks}
-                    isCross={isCross}
-                    ariaLabel={`${def.name} (${def.archetype}) · Switch ${combat.switchCost} AP${
-                      hasShatter ? ` · Shatter ×${shatter.stacks}` : ''
-                    }`}
-                    onClick={() => controller.switchSlot(idx as 0 | 1 | 2)}
-                  />
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="relative flex min-w-0 flex-1 flex-col gap-1">
-            {playerStatusesOpen && hasPlayerStatuses && (
-              <div className="jm-pop-in absolute right-0 bottom-full z-30 mb-1.5 w-[210px] border-2 border-white bg-[#090b10]/96 px-2.5 py-2 shadow-[3px_3px_0_#070709]">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="ns-font-comic text-[10px] tracking-wider text-[#00e5ff] uppercase">
-                    ACTIVE BUFFS
-                  </span>
-                  <button
-                    type="button"
-                    aria-label="Close Active Buffs"
-                    onClick={() => setPlayerStatusesOpen(false)}
-                    className="ns-battle-skew-badge h-4 w-4 shrink-0 text-[9px] font-black text-white hover:text-[#f3e600]"
-                  >
-                    <span>✕</span>
-                  </button>
-                </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                  <StatusRow statuses={combat.playerStatuses} compact maxItems={24} />
-                </div>
-              </div>
-            )}
-            {hasPlayerStatuses && (
-              <div className="flex flex-nowrap items-center justify-end gap-1">
-                <StatusRow
-                  statuses={combat.playerStatuses}
-                  compact
-                  maxItems={3}
-                  maxWidthPx={184}
-                  overflowOpen={playerStatusesOpen}
-                  onToggleOverflow={() => setPlayerStatusesOpen((cur) => !cur)}
-                />
-              </div>
-            )}
-            <div className="flex items-center gap-1.5">
-              <div data-tutorial-target="combo-plate" className="min-w-0 flex-1">
-                <ComboReadout combat={combat} activeArchetype={activeDef.archetype} />
-              </div>
-              <ShibuyaApCore ap={combat.ap} />
-            </div>
-          </div>
-        </div>
-
-        {/* Bottom Pure-Code Shibuya Neo-Pop Command Console */}
-        <ShibuyaDeck accentColor={lowHp ? '#ff1e5a' : '#f3e600'} innerClassName="gap-2">
-          {/* Vitals Header Row */}
-          <div>
-            <div className="flex items-center gap-1.5">
-              <div className="flex min-w-0 flex-1 items-baseline justify-between gap-1.5">
-                <span className="ns-font-comic truncate text-[12px] leading-none tracking-wide text-white uppercase">
-                  {activeDef.name}
-                </span>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {shownPlayerGuard > 0 && (
-                    <span className="ctr-font-mono text-[8.5px] leading-none font-black text-[#00e5ff]">
-                      +{shownPlayerGuard.toLocaleString('en-US')} GRD
-                    </span>
-                  )}
-                  {lowHp && (
-                    <svg
-                      viewBox="0 0 16 16"
-                      aria-hidden="true"
-                      className="ns-low-hp-heart h-3 w-3 shrink-0 text-[#ff1e6e] drop-shadow-[0_0_4px_rgba(255,30,110,0.8)]"
-                      fill="currentColor"
-                    >
-                      <path d="M8 14s-5.6-3.5-6.7-7.1C.5 4.4 2.2 2 4.7 2c1.4 0 2.6.8 3.3 2 .7-1.2 1.9-2 3.3-2 2.5 0 4.2 2.4 3.4 4.9C13.6 10.5 8 14 8 14Z" />
-                    </svg>
-                  )}
-                  <span
-                    className={`ctr-font-mono text-[10px] leading-none font-black ${
-                      lowHp ? 'text-rose-300' : 'text-white'
-                    }`}
-                  >
-                    {shownPlayerHp.toLocaleString('en-US')}
-                    <span className="font-semibold text-white/50">/{combat.playerMaxHp.toLocaleString('en-US')}</span>
-                  </span>
-                </div>
-              </div>
-              <div className="flex shrink-0 items-center gap-1">
-                {fleePreview.allowed && (
-                  <button
-                    type="button"
-                    aria-label="Tactical Flee"
-                    onClick={() => setFleeConfirmOpen((cur) => !cur)}
-                    className={`ctr-touch-expand ctr-font-mono inline-flex h-[18px] -skew-x-10 items-center justify-center border px-1.5 text-[7.5px] leading-none font-black uppercase transition ${
-                      fleeConfirmOpen
-                        ? 'border-white bg-[#ff1e5a] text-white'
-                        : 'border-rose-400/60 bg-[#1a0b14] text-rose-300 hover:border-rose-300 hover:text-white'
-                    }`}
-                  >
-                    <span className="skew-x-10">FLEE</span>
-                  </button>
-                )}
-                <span className="ctr-font-mono inline-flex h-[18px] -skew-x-10 items-center justify-center border border-white/35 bg-[#101624] px-1.5 text-[8px] leading-none font-black text-slate-100">
-                  <span className="skew-x-10">T{combat.turn}</span>
-                </span>
-                <button
-                  type="button"
-                  aria-label="Skill details"
-                  aria-pressed={inspectIdx !== null}
-                  onClick={() => setInspectIdx((cur) => (cur !== null ? null : 0))}
-                  className={`ctr-touch-expand ctr-font-mono inline-flex h-[18px] w-[20px] -skew-x-10 items-center justify-center border text-[9px] leading-none font-black italic transition ${
-                    inspectIdx !== null
-                      ? 'border-black bg-[#f3e600] text-[#06070b]'
-                      : 'border-[#00e5ff]/60 bg-[#091826] text-[#00e5ff] hover:border-[#f3e600] hover:text-[#f3e600]'
-                  }`}
-                >
-                  <span className="skew-x-10">i</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Skewed Green Player HP Bar + Delayed Gold Damage Trail + Cyan Guard Overlay */}
-            <div className="ns-battle-hp-track mt-1.5 h-[8px] w-full border border-white/80">
+            {/* Inline Skewed HP + Trail + Guard Bar */}
+            <div className="ns-battle-hp-track relative h-[8px] min-w-[60px] flex-1 border border-white/75">
               <div className="ns-battle-hp-trail" style={{ width: `${playerTrailPct}%` }} />
               <div
                 className={lowHp ? 'ns-battle-hp-fill-low' : 'ns-battle-hp-fill-player'}
@@ -1157,135 +1565,262 @@ export function BattleHudScreen({
                 />
               )}
             </div>
-          </div>
 
-          {/* 4 Pure-Code Shibuya Skill Cards */}
-          <div className="grid grid-cols-4 gap-1.5">
-            {combat.skills.map((slot, idx) => {
-              const def = getSkillById(slot.skillId);
-              const preview = getSkillCombatPreview(combat, slot);
-              const metric = extractCompactCardMetric(preview.liveSummary);
-              const onCd = slot.currentCooldown > 0;
-              const liveApCost = getEffectiveSkillApCost(combat, def.apCost);
-              const apTaxed = !def.consumeAllAp && liveApCost > def.apCost;
-              const canCast = !onCd && combat.ap >= liveApCost;
-              const isInspected = inspectIdx === idx;
-              const accent = STAT_HEX[def.archetype];
-              const highlightTone = isInspected
-                ? 'inspect'
-                : canCast && preview.comboRelation === 'cross'
-                  ? 'cross'
-                  : canCast && preview.comboRelation === 'continue'
-                    ? 'chain'
-                    : null;
+            <div className="flex shrink-0 items-baseline gap-1 leading-none">
+              {shownPlayerGuard > 0 && (
+                <span className="ctr-font-mono text-[8px] font-black text-[#00e5ff]">
+                  +{shownPlayerGuard.toLocaleString('en-US')}
+                </span>
+              )}
+              <span
+                className={`ctr-font-mono text-[9.5px] font-black ${
+                  lowHp ? 'text-rose-300' : 'text-white'
+                }`}
+              >
+                {shownPlayerHp.toLocaleString('en-US')}
+                <span className="text-[7.5px] font-semibold text-white/50">
+                  /{combat.playerMaxHp.toLocaleString('en-US')}
+                </span>
+              </span>
+            </div>
 
-              let comboTag: string | null = null;
-              let comboTagClass = 'bg-[#f3e600] text-[#06070b]';
-              if (canCast) {
-                if (preview.comboRelation === 'cross') {
-                  comboTag = preview.willGuardBreak ? 'BRK' : 'CRS';
-                  comboTagClass = preview.willGuardBreak ? 'bg-[#ff1e5a] text-white' : 'bg-[#00e5ff] text-[#06070b]';
-                } else if (def.comboBlend && preview.comboSteps > 0) {
-                  comboTag = `+${preview.comboSteps}B`;
-                  comboTagClass = 'bg-[#a78bfa] text-[#06070b]';
-                } else if (preview.comboRelation === 'continue' || preview.comboSteps >= 2) {
-                  comboTag = `+${preview.comboSteps}`;
-                  comboTagClass =
-                    preview.comboRelation === 'continue'
-                      ? 'bg-[#f3e600] text-[#06070b]'
-                      : 'bg-[#090b10]/90 text-[#f3e600]';
-                }
-              }
-
-              return (
-                <div
-                  key={`${idx}-${slot.skillId}`}
-                  data-tutorial-target={idx === 0 ? 'skill-0' : undefined}
-                  className="min-w-0"
+            <div className="flex shrink-0 items-center gap-1">
+              {fleePreview.allowed && (
+                <button
+                  type="button"
+                  aria-label="Tactical Flee"
+                  onClick={() => setFleeConfirmOpen((cur) => !cur)}
+                  className={`ctr-touch-expand ctr-font-mono inline-flex h-[18px] -skew-x-10 items-center justify-center border px-1.5 text-[7px] leading-none font-black uppercase transition ${
+                    fleeConfirmOpen
+                      ? 'border-white bg-[#ff1e5a] text-white'
+                      : 'border-rose-400/60 bg-[#1a0b14] text-rose-300 hover:border-rose-300 hover:text-white'
+                  }`}
                 >
-                  <ShibuyaSkillCard
-                    apLabel={def.consumeAllAp ? 'ALL' : String(liveApCost)}
-                    apTaxed={apTaxed}
-                    comboTag={comboTag}
-                    comboTagClass={comboTagClass}
-                    icon={
-                      <SkillIcon
-                        skillId={slot.skillId}
-                        className="h-7 w-7 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]"
-                      />
-                    }
-                    cooldown={slot.currentCooldown}
-                    primaryMetric={metric.primary}
-                    secondaryMetric={metric.secondary}
-                    accentHex={accent}
-                    highlightTone={highlightTone}
-                    disabled={(!canCast || battleUi.actionLocked) && inspectIdx === null}
-                    dimmed={!canCast && !isInspected}
-                    actionLocked={battleUi.actionLocked && !isInspected}
-                    ariaLabel={`${def.name} Lv.${slot.level}: ${def.description}`}
-                    onPointerDown={() => {
-                      clearLongPress();
-                      longPressFiredRef.current = false;
-                      longPressTimerRef.current = window.setTimeout(() => {
-                        longPressFiredRef.current = true;
-                        setInspectIdx(idx);
-                      }, 320);
-                    }}
-                    onPointerUp={clearLongPress}
-                    onPointerCancel={clearLongPress}
-                    onPointerLeave={clearLongPress}
-                    onClick={() => {
-                      if (longPressFiredRef.current) {
-                        longPressFiredRef.current = false;
-                        return;
-                      }
-                      if (inspectIdx !== null) {
-                        setInspectIdx(idx);
-                        return;
-                      }
-                      if (canCast && !battleUi.actionLocked) controller.castSkill(idx);
-                    }}
-                  />
-                </div>
-              );
-            })}
+                  <span className="skew-x-10">FLEE</span>
+                </button>
+              )}
+              <span className="ctr-font-mono inline-flex h-[18px] -skew-x-10 items-center justify-center border border-white/30 bg-[#101624] px-1.5 text-[7.5px] leading-none font-black text-slate-200">
+                <span className="skew-x-10">T{combat.turn}</span>
+              </span>
+              <button
+                type="button"
+                aria-label="Skill details"
+                aria-pressed={inspectIdx !== null}
+                onClick={() => setInspectIdx((cur) => (cur !== null ? null : safeFocusedIdx))}
+                className={`ctr-touch-expand ctr-font-mono inline-flex h-[18px] w-[19px] -skew-x-10 items-center justify-center border text-[8.5px] leading-none font-black italic transition ${
+                  inspectIdx !== null
+                    ? 'border-black bg-[#f3e600] text-[#06070b]'
+                    : 'border-[#00e5ff]/60 bg-[#091826] text-[#00e5ff] hover:border-[#f3e600] hover:text-[#f3e600]'
+                }`}
+              >
+                <span className="skew-x-10">i</span>
+              </button>
+            </div>
           </div>
 
-          {/* Dual Comic Action Bar: Cyber-Yellow STRIKE + Hot-Pink END TURN */}
-          <div className="grid grid-cols-[1.45fr_1fr] gap-2 px-1 pb-1">
+          {/* Layer 1: Slim Resource & Coaching Strip (AP Orb + Pips | Plain Combo Coach) */}
+          <div className="flex items-center gap-1.5">
+            <ShibuyaApPips ap={combat.ap} />
+
+            <div data-tutorial-target="combo-plate" className="min-w-0 flex-1">
+              <ComboCoachStrip
+                combat={combat}
+                activeArchetype={activeDef.archetype}
+                crossSwapReady={crossSwapReady}
+              />
+            </div>
+          </div>
+
+          {/* Layer 2: 1-Row Center-Spotlight Skill Carousel (Swipe ←/→ Browse · Swipe ↑ or Tap Center Cast) */}
+          <div className={`flex flex-col items-center ${cardDragAxis === 'vertical' ? 'relative z-30' : ''}`}>
+            <div
+              data-skill-carousel="true"
+              className="relative h-[98px] w-full overflow-visible"
+              style={{ touchAction: 'none' }}
+            >
+              {combat.skills.map((slot, idx) => {
+                const def = getSkillById(slot.skillId);
+                const preview = getSkillCombatPreview(combat, slot);
+                const cardText = extractSpotlightCardText(preview.liveSummary, def.description);
+                const onCd = slot.currentCooldown > 0;
+                const liveApCost = getEffectiveSkillApCost(combat, def.apCost);
+                const apTaxed = !def.consumeAllAp && liveApCost > def.apCost;
+                const canCast = !onCd && combat.ap >= liveApCost;
+                const isCenter = idx === safeFocusedIdx;
+                const isInspected = inspectIdx === idx;
+                const accent = STAT_HEX[def.archetype];
+
+                const isDefensiveSkill = def.effects.some((e) => e.kind === 'guard' || e.kind === 'heal');
+                let coachTag: string | null = null;
+                let coachTone: 'yellow' | 'cyan' | 'pink' | 'mint' | 'violet' = 'yellow';
+                let highlightTone: 'cross' | 'chain' | 'block' | 'inspect' | null = isInspected ? 'inspect' : null;
+
+                if (canCast) {
+                  if (preview.comboRelation === 'cross') {
+                    coachTag = preview.willGuardBreak ? 'BREAK GUARD!' : 'CROSS COMBO!';
+                    coachTone = preview.willGuardBreak ? 'pink' : 'cyan';
+                    highlightTone = isInspected ? 'inspect' : 'cross';
+                  } else if (enemyThreatHeavy && !intentBlocked && isDefensiveSkill) {
+                    coachTag = 'BLOCK HIT';
+                    coachTone = 'mint';
+                    highlightTone = isInspected ? 'inspect' : 'block';
+                  } else if (def.comboBlend && preview.comboSteps > 0) {
+                    coachTag = `BLEND +${preview.comboSteps}`;
+                    coachTone = 'violet';
+                    highlightTone = isInspected ? 'inspect' : 'chain';
+                  } else if (preview.comboRelation === 'continue') {
+                    coachTag = `COMBO +${preview.comboSteps}`;
+                    coachTone = 'yellow';
+                    highlightTone = isInspected ? 'inspect' : 'chain';
+                  } else if (
+                    preview.comboRelation === 'start' &&
+                    combat.combo.count === 0 &&
+                    def.archetype === activeDef.archetype
+                  ) {
+                    coachTag = 'STARTER';
+                    coachTone = 'yellow';
+                    highlightTone = isInspected ? 'inspect' : 'chain';
+                  }
+                }
+
+                // Circular coverflow position relative to safeFocusedIdx: -1 (left), 0 (center), +1 (right), 2 (back)
+                const rawDiff = skillCount > 0 ? (idx - safeFocusedIdx + skillCount) % skillCount : 0;
+                const relPos = rawDiff === skillCount - 1 && skillCount > 2 ? -1 : rawDiff;
+                const isBack = relPos >= 2 || relPos <= -2;
+                const horizDragShift = cardDragAxis === 'horizontal' ? cardDragX * 0.52 : 0;
+                const baseTranslateX = relPos === 0 ? 0 : relPos === -1 ? -144 : relPos === 1 ? 144 : 0;
+                const translateX = baseTranslateX + (isBack ? 0 : horizDragShift);
+                const translateY = isCenter && cardDragAxis === 'vertical' ? cardDragY : isCenter ? 0 : 6;
+                const scale = isCenter ? (cardDragAxis === 'vertical' ? 1.03 : 1) : isBack ? 0.68 : 0.84;
+                const swipeCastReady = isCenter && cardDragAxis === 'vertical' && cardDragY <= -40 && canCast;
+
+                return (
+                  <div
+                    key={`${idx}-${slot.skillId}`}
+                    data-tutorial-target={idx === 0 ? 'skill-0' : undefined}
+                    data-skill-slot={idx}
+                    data-skill-focused={isCenter ? 'true' : 'false'}
+                    onPointerDown={(e) => handleCarouselPointerDown(e, idx)}
+                    onPointerMove={handleCarouselPointerMove}
+                    onPointerUp={handleCarouselPointerEnd}
+                    onPointerCancel={handleCarouselPointerEnd}
+                    className="absolute top-0 left-1/2 w-[196px]"
+                    style={{
+                      transform: `translate3d(calc(-50% + ${Math.round(translateX)}px), ${Math.round(translateY)}px, 0) scale(${scale})`,
+                      zIndex: isCenter ? 20 : isBack ? 1 : 10,
+                      opacity: isBack ? 0 : 1,
+                      filter: isCenter ? 'none' : 'brightness(0.68)',
+                      pointerEvents: isBack ? 'none' : 'auto',
+                      transition:
+                        cardDragAxis !== 'none' || battleUi.reducedMotion
+                          ? 'none'
+                          : 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, filter 0.18s ease',
+                    }}
+                  >
+                    <ShibuyaSpotlightSkillCard
+                      name={def.name}
+                      apLabel={def.consumeAllAp ? 'ALL' : String(liveApCost)}
+                      apTaxed={apTaxed}
+                      coachTag={coachTag}
+                      coachTone={coachTone}
+                      icon={
+                        <SkillIcon
+                          skillId={slot.skillId}
+                          className="h-7 w-7 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]"
+                        />
+                      }
+                      cooldown={slot.currentCooldown}
+                      primaryMetric={cardText.primary}
+                      effectLine={cardText.effectLine}
+                      accentHex={accent}
+                      highlightTone={highlightTone}
+                      isCenter={isCenter}
+                      swipeCastReady={swipeCastReady}
+                      canCast={canCast}
+                      dimmed={!canCast && !isInspected}
+                      actionLocked={battleUi.actionLocked && !isInspected}
+                      ariaLabel={`${def.name} Lv.${slot.level}: ${def.description}`}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* 4 Quick-Tap Dot Indicators under Carousel */}
+            <div className="mt-1 flex items-center justify-center gap-2" role="tablist" aria-label="Skill cards">
+              {combat.skills.map((slot, idx) => {
+                const def = getSkillById(slot.skillId);
+                const active = idx === safeFocusedIdx;
+                const onCd = slot.currentCooldown > 0;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    aria-label={`Select skill ${idx + 1}: ${def.name}`}
+                    onClick={() => setFocusedSkillIdx(idx)}
+                    className="ctr-touch-expand flex h-3 items-center justify-center px-1"
+                  >
+                    <span
+                      className={`h-[5px] -skew-x-12 transition-all duration-150 ${
+                        active ? 'w-5' : 'w-2'
+                      }`}
+                      style={{
+                        backgroundColor: active
+                          ? STAT_HEX[def.archetype]
+                          : onCd
+                            ? 'rgba(148,163,184,0.28)'
+                            : 'rgba(255,255,255,0.4)',
+                      }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Layer 3: Adaptive Footer Bar — Live-Damage STRIKE + Smart-Pulse END TURN */}
+          <div className="grid grid-cols-[1.35fr_1fr] gap-2 px-0.5 pt-0.5">
             <ShibuyaCtaButton
               variant="yellow"
               disabled={!canBasic || battleUi.actionLocked}
               onClick={controller.basicAttack}
-              className="h-[40px] px-3"
+              className="h-[36px] px-2.5"
             >
               <span className="flex w-full items-center justify-between gap-1.5">
-                <span className="flex items-center gap-1.5">
+                <span className="flex min-w-0 items-center gap-1.5">
                   <img
                     src={artUrl(ART_MANIFEST.stats[activeDef.archetype])}
                     className="h-4 w-4 shrink-0 rounded-[2px] bg-[#06070b]/90 p-[1.5px] object-contain"
                     alt=""
                   />
-                  <span className="ns-font-comic text-[13.5px] leading-none tracking-[0.04em] text-[#06070b] uppercase">
-                    STRIKE
+                  <span className="ns-font-comic truncate text-[12px] leading-none tracking-[0.03em] text-[#06070b] uppercase">
+                    STRIKE · {basicPreview.damage} DMG
                   </span>
                 </span>
-                <span className="ctr-font-mono bg-[#06070b] px-1.5 py-[2px] text-[8px] leading-none font-black text-[#f3e600]">
-                  1 AP
+                <span className="ctr-font-mono inline-flex shrink-0 items-center gap-0.5 bg-[#06070b] px-1.5 py-[2px] text-[8px] leading-none font-black text-[#f3e600]">
+                  <ShibuyaBoltIcon className="h-2.5 w-2.5 text-[#f3e600]" />
+                  <span>1</span>
                 </span>
               </span>
             </ShibuyaCtaButton>
 
             <ShibuyaCtaButton
-              variant="pink"
+              variant={turnSpent ? 'pink' : 'dark'}
+              accentBorder={turnSpent ? undefined : 'rgba(255,255,255,0.55)'}
               data-tutorial-target="end-turn"
               disabled={battleUi.actionLocked}
               onClick={controller.endTurn}
-              className="h-[40px] px-3"
+              className={`h-[36px] px-3 ${turnSpent && !battleUi.actionLocked ? 'shb-endturn-pulse' : ''}`}
             >
-              <span className="ns-font-comic flex items-center gap-1 whitespace-nowrap text-[11.5px] leading-none tracking-[0.06em] text-white uppercase">
+              <span
+                className={`ns-font-comic flex items-center gap-1 whitespace-nowrap text-[11.5px] leading-none tracking-[0.06em] uppercase ${
+                  turnSpent ? 'text-white' : 'text-slate-200'
+                }`}
+              >
                 END TURN
-                <span className="text-[#f3e600]">›</span>
+                <span className={turnSpent ? 'text-[#f3e600]' : 'text-slate-400'}>›</span>
               </span>
             </ShibuyaCtaButton>
           </div>

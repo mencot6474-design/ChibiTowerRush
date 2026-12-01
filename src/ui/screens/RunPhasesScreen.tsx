@@ -35,6 +35,7 @@ import {
   SkillPickerModal,
 } from '../components/RunOverlays';
 import {
+  type GateIconKind,
   ShibuyaChoiceRow,
   ShibuyaCtaButton,
   ShibuyaDeck,
@@ -269,24 +270,98 @@ export function RunPhasesScreen({
     </>
   );
 
-  // === FLOOR PICKER (INVERTED THUMB-ZONE: TOP VITALS · OPEN HERO STAGE · BOTTOM 3-CARD ENCOUNTER DECK) ===
+  // === FLOOR PICKER (DIEGETIC IN-WORLD PORTALS + ILLUSTRATED COMIC PLATES + PIXI GLOWING STONE PATHS) ===
   if (run.phase === 'picker') {
     const isBossFloor = run.floor % 10 === 0;
     const chapterMod = getChapterModifier(run.backdropId);
+    const nextBossFloor = Math.ceil(run.floor / 10) * 10;
 
     const kindMeta: Record<
       TowerRunState['roomChoices'][number]['kind'],
-      { kicker: string; color: string; darkKicker: boolean; stakes: string }
+      {
+        kicker: string;
+        icon: GateIconKind;
+        color: string;
+        darkKicker: boolean;
+        stakes: string;
+        plate: string;
+        wideSpike?: boolean;
+      }
     > = {
-      boss: { kicker: 'BOSS', color: '#ff1e5a', darkKicker: false, stakes: '★6 MAT · SHARDS' },
-      elite: { kicker: 'ELITE', color: '#fbbf24', darkKicker: true, stakes: '★ RELIC · GOLD' },
-      combat: { kicker: 'COMBAT', color: '#00e5ff', darkKicker: true, stakes: '◆ GOLD · BOON' },
-      treasure: { kicker: 'VAULT', color: '#f3e600', darkKicker: true, stakes: '★ RELIC · LOOT' },
-      rest: { kicker: 'REST', color: '#34d399', darkKicker: true, stakes: '✚ HEAL · EXIT' },
-      shop: { kicker: 'SHOP', color: '#f3e600', darkKicker: true, stakes: '◆ GEAR · RELIC' },
-      event: { kicker: 'EVENT', color: '#c084fc', darkKicker: false, stakes: '? MYSTERY' },
-      portal: { kicker: 'RIFT', color: '#00e5ff', darkKicker: true, stakes: '◈ RIFT LOOT' },
-      shrine: { kicker: 'SHRINE', color: '#34d399', darkKicker: true, stakes: '✦ BOOST · CD' },
+      boss: {
+        kicker: 'BOSS',
+        icon: 'boss',
+        color: '#ff1e5a',
+        darkKicker: false,
+        stakes: '★6 Mat · Boss Relic',
+        plate: ART_MANIFEST.uiKit.runGateBoss,
+        wideSpike: true,
+      },
+      elite: {
+        kicker: 'ELITE!',
+        icon: 'elite',
+        color: '#ff1e5a',
+        darkKicker: false,
+        stakes: 'Hard · +Relic',
+        plate: ART_MANIFEST.uiKit.runGateBoss,
+        wideSpike: true,
+      },
+      combat: {
+        kicker: 'BATTLE',
+        icon: 'battle',
+        color: '#00e5ff',
+        darkKicker: true,
+        stakes: '+Gold & Buff',
+        plate: ART_MANIFEST.uiKit.runGateBattle,
+      },
+      treasure: {
+        kicker: 'TREASURE',
+        icon: 'treasure',
+        color: '#f3e600',
+        darkKicker: true,
+        stakes: 'Free Relic & Loot',
+        plate: ART_MANIFEST.uiKit.runGateTreasure,
+      },
+      rest: {
+        kicker: 'REST',
+        icon: 'rest',
+        color: '#34d399',
+        darkKicker: true,
+        stakes: 'Heal HP or Exit',
+        plate: ART_MANIFEST.uiKit.runGateSafe,
+      },
+      shop: {
+        kicker: 'SHOP',
+        icon: 'shop',
+        color: '#f3e600',
+        darkKicker: true,
+        stakes: 'Buy Gear & Relics',
+        plate: ART_MANIFEST.uiKit.runGateTreasure,
+      },
+      event: {
+        kicker: 'MYSTERY',
+        icon: 'mystery',
+        color: '#c084fc',
+        darkKicker: false,
+        stakes: 'Random Event',
+        plate: ART_MANIFEST.uiKit.runGateMystery,
+      },
+      portal: {
+        kicker: 'RIFT',
+        icon: 'rift',
+        color: '#c084fc',
+        darkKicker: false,
+        stakes: 'Bonus Rift Room',
+        plate: ART_MANIFEST.uiKit.runGateMystery,
+      },
+      shrine: {
+        kicker: 'SHRINE',
+        icon: 'shrine',
+        color: '#34d399',
+        darkKicker: true,
+        stakes: 'Upgrade & Boost',
+        plate: ART_MANIFEST.uiKit.runGateSafe,
+      },
     };
 
     const runRoomFallback: Record<TowerRunState['roomChoices'][number]['kind'], string> = {
@@ -298,8 +373,116 @@ export function RunPhasesScreen({
       shop: ART_MANIFEST.uiKit.runRoomShop,
       treasure: ART_MANIFEST.uiKit.runRoomTreasure,
       portal: ART_MANIFEST.soulInherit,
-      shrine: ART_MANIFEST.uiKit.runRoomEvent,
+      shrine: ART_MANIFEST.uiKit.runRoomShrine,
     };
+
+    const signalStyle: Record<
+      SignalTier,
+      {
+        kicker: string;
+        icon: GateIconKind;
+        title: string;
+        color: string;
+        darkKicker: boolean;
+        iconKey: string;
+        stakes: string;
+        plate: string;
+        wideSpike?: boolean;
+      }
+    > = {
+      green: {
+        kicker: 'SAFE!',
+        icon: 'safe',
+        title: 'Safe Gift',
+        color: '#34d399',
+        darkKicker: true,
+        iconKey: 'signal-green',
+        stakes: 'No Fight · Free Buff',
+        plate: ART_MANIFEST.uiKit.runGateSafe,
+      },
+      violet: {
+        kicker: 'MYSTERY',
+        icon: 'mystery',
+        title: 'Mystery Room',
+        color: '#c084fc',
+        darkKicker: false,
+        iconKey: 'signal-violet',
+        stakes: 'Trade or Luck',
+        plate: ART_MANIFEST.uiKit.runGateMystery,
+      },
+      crimson: {
+        kicker: 'RISK!',
+        icon: 'risk',
+        title: 'Danger Gamble',
+        color: '#ff1e5a',
+        darkKicker: false,
+        iconKey: 'signal-crimson',
+        stakes: 'High Risk · Big Loot',
+        plate: ART_MANIFEST.uiKit.runGateBoss,
+        wideSpike: true,
+      },
+    };
+
+    const resolvedChoices = run.roomChoices.map((choice, idx) => {
+      const isMasked = Boolean(choice.masked);
+      const portalInfo =
+        choice.kind === 'portal' && choice.portalColor ? getPortalByColor(choice.portalColor) : null;
+      const signalTier: SignalTier | null =
+        !isMasked && choice.kind === 'event' ? (choice.signalTier ?? 'violet') : null;
+      const baseMeta = kindMeta[choice.kind];
+      const meta = isMasked
+        ? {
+            kicker: run.activeAnomalies?.includes('signal-scramble') ? '??? +50%' : '??? +30%',
+            icon: 'mystery' as GateIconKind,
+            color: '#c084fc',
+            darkKicker: false,
+            stakes: 'Hidden · Bonus Loot',
+            plate: ART_MANIFEST.uiKit.runGateMystery,
+            wideSpike: false,
+          }
+        : portalInfo
+          ? {
+              kicker: portalInfo.kicker,
+              icon: 'rift' as GateIconKind,
+              color: portalInfo.accentHex,
+              darkKicker: false,
+              stakes: 'Bonus Rift Room',
+              plate: ART_MANIFEST.uiKit.runGateMystery,
+              wideSpike: false,
+            }
+          : signalTier
+            ? {
+                kicker: signalStyle[signalTier].kicker,
+                icon: signalStyle[signalTier].icon,
+                color: signalStyle[signalTier].color,
+                darkKicker: signalStyle[signalTier].darkKicker,
+                stakes: signalStyle[signalTier].stakes,
+                plate: signalStyle[signalTier].plate,
+                wideSpike: Boolean(signalStyle[signalTier].wideSpike),
+              }
+            : { ...baseMeta, wideSpike: Boolean(baseMeta.wideSpike) };
+
+      const displayTitle = isMasked
+        ? 'Hidden Gate'
+        : signalTier
+          ? signalStyle[signalTier].title
+          : choice.kind === 'elite'
+            ? choice.title.replace(/^ELITE\s+/i, '')
+            : choice.kind === 'boss'
+              ? choice.title.replace(/^BOSS:\s*/i, '')
+              : choice.title;
+
+      const iconUrl = isMasked
+        ? artUrl(ART_MANIFEST.uiKit.runRoomEvent)
+        : choice.enemyId
+          ? chibiIdleUrl(choice.enemyId)
+          : artUrl(runRoomFallback[choice.kind]);
+
+      return { choice, idx, isMasked, signalTier, meta, displayTitle, iconUrl };
+    });
+
+    const gateCount = resolvedChoices.length;
+    const isSingleGate = isBossFloor || gateCount === 1;
 
     return (
       <>
@@ -312,127 +495,79 @@ export function RunPhasesScreen({
           controller={controller}
         />
 
-        {/* Open Middle 2D Stage — PixiJS Hero stands centered on the Tower path */}
-        <div className="pointer-events-none min-h-0 flex-1" aria-hidden="true" />
-
-        {/* Bottom Thumb Zone: Shibuya Comic Ribbon + 3 Tall Encounter Cards */}
+        {/* Upper-Center Crossroads Stage (or vertically centered Boss Chamber stage when single Boss Gate) */}
         <section
           aria-label={isBossFloor ? 'Boss Chamber' : 'Choose Your Path'}
-          className="shb-bottom-scrim pointer-events-none mt-auto flex shrink-0 flex-col items-center gap-2.5 px-2 pt-4 pb-2.5"
+          className={`shb-crossroads-stage pointer-events-none flex shrink-0 flex-col items-center px-1.5 ${
+            isSingleGate ? 'my-auto py-2' : 'pt-2'
+          }`}
         >
-          <ShibuyaRibbon
-            variant={isBossFloor ? 'pink' : 'dark'}
-            size="md"
-            title={isBossFloor ? 'BOSS CHAMBER' : 'CHOOSE YOUR PATH'}
-            subtitle={
-              <>
-                <span className="text-[#00e5ff]">{chapterMod.summary}</span>
-                <span>·</span>
-                <span className="text-[#f3e600]">{isBossFloor ? 'TAP TO ENGAGE' : 'TAP 1 PATH'}</span>
-              </>
-            }
-          />
+          {/* Unified Illustrated Neo-Shibuya Header Banner (Title + Tap Hint integrated inside banner) */}
+          <div className="shb-picker-banner relative flex h-[62px] w-[316px] shrink-0 items-center justify-center select-none">
+            <img
+              src={artUrl(ART_MANIFEST.uiKit.runPathBanner)}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none h-full w-full object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.92)]"
+            />
+            <div className="pointer-events-none absolute inset-y-[18%] left-[15%] right-[22%] flex flex-col items-center justify-center gap-[3px]">
+              <span
+                className={`ns-font-comic ns-text-stroke-sm leading-none tracking-[0.08em] uppercase ${
+                  isBossFloor ? 'text-[14.5px] text-[#ff8aa8]' : 'text-[14.5px] text-white'
+                }`}
+              >
+                {isBossFloor ? 'BOSS CHAMBER' : 'CHOOSE YOUR PATH'}
+              </span>
+              <span className="ctr-font-mono flex items-center gap-1.5 text-[8px] leading-none font-black tracking-[0.12em] uppercase">
+                <span className="text-[#f3e600]">
+                  {isBossFloor ? 'TAP BOSS GATE' : 'TAP 1 GATE TO ENTER'}
+                </span>
+                <span className="text-white/40">·</span>
+                <span className="text-[#00e5ff]">B{run.floor}F</span>
+              </span>
+            </div>
+          </div>
 
+          {/* 1 / 2 / 3 Neo-Shibuya Illustrated Portal Gate Cards */}
           <div
-            className={`pointer-events-auto w-full pt-1.5 ${
-              isBossFloor ? 'flex justify-center' : 'grid grid-cols-3 items-end gap-2'
+            className={`shb-gate-grid pointer-events-auto mx-auto mt-4 w-full max-w-[408px] px-0.5 ${
+              isSingleGate
+                ? 'flex justify-center'
+                : gateCount === 2
+                  ? 'grid max-w-[262px] grid-cols-2 items-end gap-2.5'
+                  : 'grid grid-cols-3 items-end gap-1.5'
             }`}
           >
-            {run.roomChoices.map((choice, idx) => {
-              const isMasked = Boolean(choice.masked);
-              const portalInfo =
-                choice.kind === 'portal' && choice.portalColor ? getPortalByColor(choice.portalColor) : null;
-              const signalTier: SignalTier | null =
-                !isMasked && choice.kind === 'event' ? (choice.signalTier ?? 'violet') : null;
-              const signalStyle: Record<
-                SignalTier,
-                { kicker: string; color: string; darkKicker: boolean; iconKey: string; stakes: string }
-              > = {
-                green: {
-                  kicker: 'GREEN ?',
-                  color: '#34d399',
-                  darkKicker: true,
-                  iconKey: 'signal-green',
-                  stakes: '✦ SAFE BOON',
-                },
-                violet: {
-                  kicker: 'VIOLET ?',
-                  color: '#c084fc',
-                  darkKicker: false,
-                  iconKey: 'signal-violet',
-                  stakes: '? TRADE · LUCK',
-                },
-                crimson: {
-                  kicker: 'RED ?',
-                  color: '#ff1e5a',
-                  darkKicker: false,
-                  iconKey: 'signal-crimson',
-                  stakes: '▲ HIGH RISK',
-                },
-              };
-              const iconUrl = isMasked
-                ? artUrl(ART_MANIFEST.uiKit.runRoomEvent)
-                : choice.enemyId
-                  ? chibiIdleUrl(choice.enemyId)
-                  : artUrl(runRoomFallback[choice.kind]);
-              const baseMeta = kindMeta[choice.kind];
-              const meta = isMasked
-                ? {
-                    kicker: run.activeAnomalies?.includes('signal-scramble') ? '??? +50%' : '??? +30%',
-                    color: '#c084fc',
-                    darkKicker: false,
-                    stakes: '★ BONUS LOOT',
-                  }
-                : portalInfo
-                  ? {
-                      kicker: portalInfo.kicker,
-                      color: portalInfo.accentHex,
-                      darkKicker: true,
-                      stakes: '◈ RIFT CHAMBER',
-                    }
-                  : signalTier
-                    ? {
-                        kicker: signalStyle[signalTier].kicker,
-                        color: signalStyle[signalTier].color,
-                        darkKicker: signalStyle[signalTier].darkKicker,
-                        stakes: signalStyle[signalTier].stakes,
-                      }
-                    : baseMeta;
-
-              const isCenter = !isBossFloor && idx === 1;
-              const displayTitle = isMasked
-                ? 'Scrambled Signal'
-                : choice.kind === 'elite'
-                  ? choice.title.replace(/^ELITE\s+/i, '')
-                  : choice.title;
-
+            {resolvedChoices.map(({ choice, idx, signalTier, meta, displayTitle, iconUrl }) => {
+              const isCenter = !isSingleGate && gateCount === 3 && idx === 1;
               const artworkNode = signalTier ? (
                 <ModifierIcon
                   modifierKey={signalStyle[signalTier].iconKey}
                   fallbackRelPath={ART_MANIFEST.uiKit.runRoomEvent}
                   alt={displayTitle}
-                  className="h-[74px] w-[74px] object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.9)]"
+                  className="shb-gate-art max-h-[78%] max-w-[78%] object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.95)]"
                 />
               ) : (
                 <img
                   src={iconUrl}
                   alt=""
-                  className={`${
-                    isBossFloor ? 'h-[112px] w-[112px]' : 'h-[86px] w-[86px]'
-                  } object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.92)]`}
+                  className="shb-gate-art max-h-[86%] max-w-[86%] object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.95)]"
                 />
               );
 
               return (
                 <ShibuyaEncounterCard
-                  key={idx}
+                  key={choice.id ?? idx}
                   kicker={meta.kicker}
                   title={displayTitle}
                   stakesLabel={meta.stakes}
+                  plateUrl={artUrl(meta.plate)}
+                  isWideSpikeFrame={meta.wideSpike}
                   accentHex={meta.color}
                   darkKickerText={meta.darkKicker}
-                  isBoss={isBossFloor}
+                  isBoss={isSingleGate}
                   isCenter={isCenter}
+                  staggerIdx={idx}
                   artwork={artworkNode}
                   subtitle={isBossFloor ? choice.subtitle : undefined}
                   onClick={() => controller.selectRoom(idx)}
@@ -441,6 +576,22 @@ export function RunPhasesScreen({
             })}
           </div>
         </section>
+
+        {/* Open Lower Crossroads Stage — Painted PixiJS Tactical Sigil + Living Hero (omitted on centered Boss Chamber) */}
+        {!isSingleGate && <div className="pointer-events-none min-h-0 flex-1" aria-hidden="true" />}
+
+        {/* Slim Bottom Chapter Caption Pill */}
+        <footer className="pointer-events-none flex shrink-0 items-center justify-center px-2.5 pb-2">
+          <div className="ctr-font-mono inline-flex max-w-full items-center gap-1.5 border border-white/20 bg-[#070910]/90 px-2.5 py-1 text-[8.5px] leading-none font-black tracking-wide text-slate-200 uppercase shadow-[2px_2px_0_#050608]">
+            <span className="text-[#f3e600]">CH.{run.chapter}</span>
+            <span className="text-white/35">·</span>
+            <span className="truncate text-[#00e5ff]">{chapterMod.summary}</span>
+            <span className="text-white/35">·</span>
+            <span className="shrink-0 text-rose-300">
+              {isBossFloor ? 'BOSS FLOOR' : `BOSS B${nextBossFloor}F`}
+            </span>
+          </div>
+        </footer>
         {overlays}
       </>
     );
@@ -616,29 +767,49 @@ export function RunPhasesScreen({
                 />
               </div>
 
-              {/* Squad Victory Pose on Open Arena */}
-              <div className="relative mb-2 flex items-end justify-center gap-2.5">
+              {/* Squad Victory Pose on Open Arena (Lead centered & heroic, Subs flanking) */}
+              <div className="relative mb-1.5 flex items-end justify-center -space-x-2">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -inset-x-6 -bottom-2 h-14 rounded-full opacity-75 blur-xl"
+                  className="pointer-events-none absolute -inset-x-8 -bottom-2 h-18 rounded-full opacity-80 blur-xl"
                   style={{
                     background: isBossVictory
-                      ? 'radial-gradient(circle, rgba(255,30,110,0.42) 0%, transparent 72%)'
-                      : 'radial-gradient(circle, rgba(243,230,0,0.36) 0%, transparent 72%)',
+                      ? 'radial-gradient(circle, rgba(255,30,110,0.44) 0%, transparent 72%)'
+                      : 'radial-gradient(circle, rgba(243,230,0,0.38) 0%, transparent 72%)',
                   }}
                 />
-                {run.slots.map((slot, idx) => (
-                  <div key={`${idx}-${slot.chibiId}`} className="ns-mirror-float relative flex flex-col items-center">
-                    <span className="jm-ground-shadow absolute -bottom-1 h-2.5 w-11" />
-                    <img
-                      src={chibiIdleUrl(slot.chibiId)}
-                      alt=""
-                      className={`relative z-10 object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.92)] ${
-                        idx === 0 ? 'h-18 w-18' : 'h-14 w-14 opacity-95'
-                      }`}
-                    />
-                  </div>
-                ))}
+                {[1, 0, 2]
+                  .filter((slotIdx) => slotIdx < run.slots.length)
+                  .map((slotIdx) => {
+                    const slot = run.slots[slotIdx];
+                    const isLead = slotIdx === 0;
+                    const sizeCls = rewardRelic
+                      ? isLead
+                        ? 'h-[112px] w-[112px]'
+                        : 'h-[90px] w-[90px] opacity-95'
+                      : isLead
+                        ? 'h-[132px] w-[132px]'
+                        : 'h-[106px] w-[106px] opacity-95';
+                    return (
+                      <div
+                        key={`${slotIdx}-${slot.chibiId}`}
+                        className={`ns-mirror-float relative flex flex-col items-center ${
+                          isLead ? 'z-20' : 'z-10 -mb-0.5'
+                        }`}
+                      >
+                        <span
+                          className={`jm-ground-shadow absolute -bottom-1 h-3 ${
+                            isLead ? 'w-20' : 'w-15'
+                          }`}
+                        />
+                        <img
+                          src={chibiIdleUrl(slot.chibiId)}
+                          alt=""
+                          className={`relative z-10 object-contain drop-shadow-[0_8px_14px_rgba(0,0,0,0.92)] ${sizeCls}`}
+                        />
+                      </div>
+                    );
+                  })}
               </div>
 
               {/* Floating Loot Drops (Shards, Materials & Relic) */}
@@ -905,25 +1076,40 @@ export function RunPhasesScreen({
                 />
               </div>
 
-              {/* Squad resting under warm emerald beacon */}
-              <div className="relative mb-2 flex items-end justify-center gap-3">
+              {/* Squad resting under warm emerald beacon (Lead centered & heroic, Subs flanking) */}
+              <div className="relative mb-1.5 flex items-end justify-center -space-x-2">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -inset-x-6 -bottom-2 h-16 rounded-full opacity-80 blur-xl"
+                  className="pointer-events-none absolute -inset-x-8 -bottom-2 h-18 rounded-full opacity-80 blur-xl"
                   style={{ background: 'radial-gradient(circle, rgba(52,211,153,0.42) 0%, transparent 72%)' }}
                 />
-                {run.slots.map((slot, idx) => (
-                  <div key={`${idx}-${slot.chibiId}`} className="ns-mirror-float relative flex flex-col items-center">
-                    <span className="jm-ground-shadow absolute -bottom-1 h-2.5 w-12" />
-                    <img
-                      src={chibiIdleUrl(slot.chibiId)}
-                      alt=""
-                      className={`relative z-10 object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.92)] ${
-                        idx === 0 ? 'h-20 w-20' : 'h-16 w-16 opacity-95'
-                      }`}
-                    />
-                  </div>
-                ))}
+                {[1, 0, 2]
+                  .filter((slotIdx) => slotIdx < run.slots.length)
+                  .map((slotIdx) => {
+                    const slot = run.slots[slotIdx];
+                    const isLead = slotIdx === 0;
+                    return (
+                      <div
+                        key={`${slotIdx}-${slot.chibiId}`}
+                        className={`ns-mirror-float relative flex flex-col items-center ${
+                          isLead ? 'z-20' : 'z-10 -mb-0.5'
+                        }`}
+                      >
+                        <span
+                          className={`jm-ground-shadow absolute -bottom-1 h-3 ${
+                            isLead ? 'w-20' : 'w-15'
+                          }`}
+                        />
+                        <img
+                          src={chibiIdleUrl(slot.chibiId)}
+                          alt=""
+                          className={`relative z-10 object-contain drop-shadow-[0_8px_14px_rgba(0,0,0,0.92)] ${
+                            isLead ? 'h-[132px] w-[132px]' : 'h-[106px] w-[106px] opacity-95'
+                          }`}
+                        />
+                      </div>
+                    );
+                  })}
               </div>
 
               {/* Floating Comic Live HP Telemetry Bar with Heal Preview */}

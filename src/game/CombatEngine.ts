@@ -542,6 +542,78 @@ export function getSkillCombatPreview(state: CombatState, slot: CombatSkillSlot)
   };
 }
 
+export interface BasicAttackPreview {
+  damage: number;
+  stat: StatArchetype;
+  comboRelation: 'start' | 'continue' | 'cross';
+  willGuardBreak: boolean;
+}
+
+export function getBasicAttackPreview(state: CombatState): BasicAttackPreview {
+  const activeDef = getChibiById(state.slots[state.activeSlotIndex].chibiId);
+  const stat = activeDef.archetype;
+  const ratio = stat === 'MHP' ? 0.16 : 0.95;
+  const passives = getEffectivePassives(state);
+  const hasBlend =
+    passives.some((p) => p.trigger === 'comboBlend') || hasRelicComboBlend(state.relicIds);
+  const stepGain =
+    1 +
+    (hasBlessing(state, 'combo-catalyst') ? 1 : 0) +
+    (hasAnomaly(state, 'resonance-surge') ? 1 : 0);
+
+  let comboRelation: BasicAttackPreview['comboRelation'] = 'start';
+  let previewCombo = state.combo;
+  let crossVulnStat: StatArchetype | null = null;
+  let willGuardBreak = false;
+
+  if (state.combo.activeStat === null) {
+    comboRelation = 'start';
+    previewCombo = { ...state.combo, activeStat: stat, count: stepGain };
+  } else if (state.combo.activeStat === stat || hasBlend) {
+    comboRelation = 'continue';
+    previewCombo = { ...state.combo, count: state.combo.count + stepGain };
+  } else if (state.combo.count >= 2) {
+    comboRelation = 'cross';
+    crossVulnStat = stat;
+    const gbThreshold = getComboMilestoneThresholds(state, state.combo.activeStat).major;
+    willGuardBreak = state.combo.count >= gbThreshold;
+    previewCombo = { ...state.combo, activeStat: stat, count: 1 };
+  } else {
+    comboRelation = 'start';
+    previewCombo = { ...state.combo, activeStat: stat, count: stepGain };
+  }
+
+  const powerMult = getComboPowerMultiplier(previewCombo, passives, state.relicIds);
+  const baseStat = getEffectiveStat(state, stat);
+  const hasVuln = (state.enemy.statuses[getStatVulnKey(stat)] ?? 0) > 0 || crossVulnStat === stat;
+  const vulnMult = getVulnMultiplier(passives, hasVuln);
+  const isOmni = passives.some((p) => p.trigger === 'omniShatter');
+  const sigilStacks = getEnemySigilStacksForStat(state.enemy.statuses, stat, isOmni);
+  const sigilHitBoost = 1 + (sigilStacks * SIGIL_BOOST_PER_STACK_PCT) / 100;
+  const crossActBonus =
+    comboRelation === 'cross' && crossVulnStat === stat
+      ? (state.squadResonance?.crossComboActionBuff ?? 0)
+      : 0;
+  const actStacks = (state.playerStatuses[getStatActionBuffKey(stat)] ?? 0) + crossActBonus;
+  const effPowerMult = actStacks > 0 ? powerMult * (1 + actStacks * 0.15) : powerMult;
+  const synergyDmgPct =
+    (stat === 'STR' && previewCombo.activeStat === 'STR' && previewCombo.count >= 2
+      ? (state.sigilSynergy?.strComboDmgPct ?? 0)
+      : 0) +
+    (state.squadResonance?.dominantArchetype === stat ? (state.squadResonance.archetypeDmgPct ?? 0) : 0);
+  const synergyDmgMult = 1 + synergyDmgPct / 100;
+  let damage = Math.max(1, Math.round(baseStat * ratio * effPowerMult * vulnMult * sigilHitBoost * synergyDmgMult));
+  const pierceBonusPct =
+    passives.filter((p) => p.trigger === 'pierceBonus').reduce((acc, p) => acc + p.value, 0) +
+    getAscensionPierceBonusPct(state);
+  const enemyHasGuard = willGuardBreak ? false : state.enemy.guard > 0;
+  if (enemyHasGuard && pierceBonusPct > 0) {
+    damage = Math.round(damage * (1 + pierceBonusPct / 100));
+  }
+
+  return { damage, stat, comboRelation, willGuardBreak };
+}
+
 export const MAX_SIGIL_STACKS = 20;
 export const SIGIL_BOOST_PER_STACK_PCT = 20;
 

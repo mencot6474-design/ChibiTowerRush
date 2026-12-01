@@ -467,7 +467,7 @@ export function SettingsModal({ settings, save, controller }: SettingsModalProps
               textOnAccent="#06070b"
               disabled={settings.muted}
               testLabel="TEST"
-              onTest={() => soundFx.playCardCycle()}
+              onTest={() => soundFx.playBurnAp()}
               onChangePct={(pct) => controller.changeUiVolume(pct / 100)}
             />
           </>

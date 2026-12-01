@@ -962,7 +962,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
                       <img
                         src={chibiIdleUrl(activeApexId)}
                         alt={apexDef.name}
-                        className="ns-mirror-float relative z-10 mb-[16px] h-[126px] w-[126px] object-contain object-bottom drop-shadow-[0_10px_16px_rgba(0,0,0,0.95)] transition-transform duration-150 group-hover:scale-[1.03]"
+                        className="ns-mirror-float relative z-10 mb-[16px] h-[126px] w-[126px] object-contain object-bottom drop-shadow-[0_10px_16px_rgba(0,0,0,0.95)] transition-[transform,filter] duration-150 group-hover:-translate-y-1 group-hover:brightness-110"
                       />
 
                       {/* CAP LV.70 Sovereign Stamp at Pedestal Front */}

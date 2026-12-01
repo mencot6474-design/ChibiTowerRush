@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
 import type { MetaSaveState, TowerRunState, TutorialStage } from '../../game/GameTypes';
-import { TUTORIAL_COMPLETION_GEMS } from '../../game/MetaEngine';
+import { TUTORIAL_COMPLETION_GEMS, TUTORIAL_COMPLETION_GOLD } from '../../game/MetaEngine';
 import { soundFx } from '../../game/SoundFx';
 import type { GameController, LobbyTab } from '../GameStore';
 import type { ComboBookLang } from './ComboBookData';
@@ -29,60 +29,6 @@ interface TutorialOverlayProps {
   controller: GameController;
 }
 
-interface PrologueSlide {
-  speakerId: string;
-  speakerName: string;
-  roleTag: string;
-  accent: string;
-  backdrop: string;
-  titleId: string;
-  titleEn: string;
-  bodyId: string;
-  bodyEn: string;
-}
-
-const PROLOGUE_SLIDES: readonly PrologueSlide[] = [
-  {
-    speakerId: 'solar-striker',
-    speakerName: 'SOLAR STRIKER',
-    roleTag: 'SQUAD LEAD · STR',
-    accent: '#f3e600',
-    backdrop: 'worlds/lobby-sanctum.webp',
-    titleId: 'SEGEL B120F AKTIF KEMBALI!',
-    titleEn: 'THE B120F SEAL REACTIVATED!',
-    bodyId:
-      'Megatower Neo-Shibuya mulai mengunci seluruh sektor. Waktunya skuad kita mendobrak dari B1F sampai puncak Sovereign!',
-    bodyEn:
-      'Neo-Shibuya Megatower is locking down every sector. Time for our squad to breach from B1F all the way to the Sovereign summit!',
-  },
-  {
-    speakerId: 'frost-vanguard',
-    speakerName: 'FROST VANGUARD',
-    roleTag: 'GUARDIAN · MHP',
-    accent: '#00e5ff',
-    backdrop: 'worlds/ruins.webp',
-    titleId: 'TAG-IN SWITCH & PERISAI!',
-    titleEn: 'TAG-IN SWITCH & AEGIS!',
-    bodyId:
-      'Lantai bawah dikepung anomali, Commander! Ganti Chibi di tengah giliran lewat Switch — giliran pertama GRATIS + memicu Switch Skill!',
-    bodyEn:
-      'Lower floors are swarming with anomalies, Commander! Swap Chibis mid-turn via Unit Switch — the first switch is FREE and fires a Switch Skill!',
-  },
-  {
-    speakerId: 'azure-esper',
-    speakerName: 'AZURE ESPER',
-    roleTag: 'TACTICIAN · INT',
-    accent: '#ff1e5a',
-    backdrop: 'worlds/lobby-sanctum.webp',
-    titleId: 'PROTOKOL COMBO · +300 GEMS!',
-    titleEn: 'COMBO PROTOCOL · +300 GEMS!',
-    bodyId:
-      'Sinyal musuh terdeteksi di B1F! Tumpuk Combo 4-Stat & kalahkan target pertama untuk klaim bonus starter +300 Gems!',
-    bodyEn:
-      'Hostiles locked on B1F! Stack 4-Stat Combos and clear your first fight to claim a +300 Gems starter bonus!',
-  },
-];
-
 interface SpotlightStepSpec {
   target: string;
   speakerId: string;
@@ -104,24 +50,24 @@ const SPOTLIGHT_SPECS: Partial<Record<TutorialStage, SpotlightStepSpec>> = {
     speakerId: 'solar-striker',
     speakerName: 'SOLAR STRIKER',
     accent: '#f3e600',
-    stepTag: 'STEP 1 / 4 · SKILL & AP',
+    stepTag: 'TIP 1 / 2 · CAST SKILL',
     dock: 'top',
-    pointerLabelId: 'TAP SKILL INI!',
-    pointerLabelEn: 'TAP THIS SKILL!',
-    textId: 'Setiap giliran kamu dapat AP (ikon petir kuning). Tap Skill pertama ini untuk langsung menghantam musuh!',
-    textEn: 'Each turn grants AP (yellow lightning core). Tap this first Skill card to strike the enemy!',
+    pointerLabelId: 'TAP / SWIPE KE ATAS!',
+    pointerLabelEn: 'TAP / SWIPE UP!',
+    textId: 'Tap atau geser ke atas kartu Skill ini untuk menyerang musuh! (PC: tombol Q/W/A/S)',
+    textEn: 'Tap or swipe up on this Skill card to unleash an attack! (PC: Q/W/A/S keys)',
   },
   combat_combo: {
     target: 'combo-plate',
     speakerId: 'azure-esper',
     speakerName: 'AZURE ESPER',
     accent: '#00e5ff',
-    stepTag: 'STEP 2 / 4 · 4-STAT COMBO',
+    stepTag: 'TIP 1 / 2 · COMBO',
     dock: 'top',
     pointerLabelId: 'COMBO STACK!',
     pointerLabelEn: 'COMBO STACK!',
-    textId: 'Lihat indikator Combo! Pakai skill lagi untuk menumpuk stack — makin tinggi Combo, makin dahsyat damage & efek bonusnya!',
-    textEn: 'Watch your Combo readout! Chain another skill to build stacks — higher Combo unlocks massive bonus damage & effects!',
+    textId: 'Tumpuk Combo untuk bonus damage & potong cooldown skill!',
+    textEn: 'Stack Combos for huge bonus damage and faster cooldowns!',
     ctaLabelId: 'LANJUT ›',
     ctaLabelEn: 'GOT IT ›',
   },
@@ -130,50 +76,50 @@ const SPOTLIGHT_SPECS: Partial<Record<TutorialStage, SpotlightStepSpec>> = {
     speakerId: 'frost-vanguard',
     speakerName: 'FROST VANGUARD',
     accent: '#00e5ff',
-    stepTag: 'STEP 3 / 4 · FREE TAG-IN',
+    stepTag: 'TIP 2 / 2 · FREE TAG-IN',
     dock: 'top',
     pointerLabelId: 'TAP SWITCH GRATIS!',
-    pointerLabelEn: 'TAP FREE SWITCH!',
-    textId: 'Tap potret Frost Vanguard yang bertanda FREE! Switch pertama tiap giliran GRATIS dan langsung memicu Switch Skill + Cross-Combo!',
-    textEn: 'Tap Frost Vanguard marked FREE! Your first Switch each turn costs 0 AP and immediately triggers a Switch Skill + Cross-Combo!',
+    pointerLabelEn: 'TAP FREE SWAP!',
+    textId: 'Tap kartu Frost Vanguard (FREE) untuk ganti Chibi GRATIS + picu Cross-Combo! (PC: 1/2/3)',
+    textEn: 'Tap Frost Vanguard (FREE) to tag-in at 0 AP and fire a Cross-Combo! (PC: 1/2/3 keys)',
   },
   combat_endturn: {
     target: 'end-turn',
     speakerId: 'azure-esper',
     speakerName: 'AZURE ESPER',
     accent: '#ff1e5a',
-    stepTag: 'STEP 4 / 4 · END TURN',
+    stepTag: 'END TURN',
     dock: 'top',
     pointerLabelId: 'AKHIRI GILIRAN',
     pointerLabelEn: 'END TURN',
-    textId: 'Cek niat serangan musuh di bar atas. Kalau AP sudah habis, tekan END TURN lalu habisi musuh di giliran berikutnya!',
-    textEn: 'Check the enemy intent bar at the top. When out of AP, press END TURN and finish the target on the next turn!',
+    textId: 'AP habis? Tekan END TURN untuk lanjut ke giliran berikutnya!',
+    textEn: 'Out of AP? Press END TURN to start your next turn!',
   },
   picker_sector: {
     target: 'sector-gauge',
     speakerId: 'solar-striker',
     speakerName: 'SOLAR STRIKER',
     accent: '#f3e600',
-    stepTag: 'BRIEFING COMPLETE · SECTOR',
+    stepTag: 'SECTOR PACING',
     dock: 'bottom',
     pointerLabelId: 'POLA 10 LANTAI!',
     pointerLabelEn: '10-FLOOR PACING!',
-    textId: 'Mantap! Tiap 10 lantai adalah 1 Sektor: x3/x7 Shop, x5 Elite, x9 Rest (Safe Extract 100% Loot), & x10 Boss. Klaim +300 Gems hadiahmu!',
-    textEn: 'Nice win! Every 10 floors form 1 Sector: x3/x7 Shop, x5 Elite, x9 Rest (100% Safe Extract), & x10 Boss. Claim your +300 Gems bonus!',
-    ctaLabelId: 'KLAIM +300 GEMS ›',
-    ctaLabelEn: 'CLAIM +300 GEMS ›',
+    textId: 'Pilih 1 Gate untuk maju! Tiap kelipatan 10 lantai adalah Boss Chamber.',
+    textEn: 'Tap 1 Gate to advance! Every 10th floor is a Boss Chamber.',
+    ctaLabelId: 'SIAP! ›',
+    ctaLabelEn: 'GOT IT ›',
   },
   lobby_gacha: {
     target: 'nav-gacha',
     speakerId: 'azure-esper',
     speakerName: 'AZURE ESPER',
     accent: '#f3e600',
-    stepTag: 'LOBBY BONUS · SUMMON',
+    stepTag: 'STARTER GIFT READY',
     dock: 'top',
-    pointerLabelId: 'COBA SUMMON!',
-    pointerLabelEn: 'TRY SUMMON!',
-    textId: 'Kamu punya +300 Gems dari latihan! Buka tab GACHA di bawah untuk Summon Chibi / Gear pertamamu!',
-    textEn: 'You earned +300 Gems from training! Open the GACHA tab below for your first Summon!',
+    pointerLabelId: 'SUMMON 10×!',
+    pointerLabelEn: '10× SUMMON!',
+    textId: `Kamu punya ${TUTORIAL_COMPLETION_GEMS.toLocaleString('en-US')} Gems & ${TUTORIAL_COMPLETION_GOLD.toLocaleString('en-US')} Gold! Buka tab GACHA sekarang untuk Summon 10×!`,
+    textEn: `You have ${TUTORIAL_COMPLETION_GEMS.toLocaleString('en-US')} Gems & ${TUTORIAL_COMPLETION_GOLD.toLocaleString('en-US')} Gold! Open GACHA now for instant 10× Summons!`,
   },
 };
 
@@ -218,7 +164,6 @@ export function TutorialOverlay({
   controller,
 }: TutorialOverlayProps) {
   const [lang, setLang] = useState<ComboBookLang>(readInitialLang);
-  const [prologueIdx, setPrologueIdx] = useState(0);
   const [targetBox, setTargetBox] = useState<TargetBox | null>(null);
 
   const stage: TutorialStage = save.tutorialStage ?? 'done';
@@ -246,13 +191,6 @@ export function TutorialOverlay({
   })();
 
   const spotlightSpec = activeSpotlightStage ? SPOTLIGHT_SPECS[activeSpotlightStage] ?? null : null;
-
-  // Reset prologue slide index whenever entering prologue_story
-  useEffect(() => {
-    if (stage === 'prologue_video' || stage === 'prologue_story') {
-      setPrologueIdx(0);
-    }
-  }, [stage]);
 
   // Measure real target element inside #stageShell for pixel-accurate spotlight reticle
   useLayoutEffect(() => {
@@ -305,51 +243,54 @@ export function TutorialOverlay({
     }
   };
 
-  // === 1. 3-ACT PERSONA 5 ROYAL COMIC PROLOGUE ===
+  // === 1. INSTANT 1-SCREEN LAUNCH WELCOME + 5,000 GEMS & 10,000 GOLD STARTER GIFT ===
   if (stage === 'prologue_video' || stage === 'prologue_story') {
-    const slide = PROLOGUE_SLIDES[Math.min(PROLOGUE_SLIDES.length - 1, prologueIdx)];
-    const isLast = prologueIdx >= PROLOGUE_SLIDES.length - 1;
+    const starterTrio = [
+      { id: 'frost-vanguard', shift: 'translate-y-2', size: 'h-[118px] w-[118px]' },
+      { id: 'solar-striker', shift: '-translate-y-1 z-10', size: 'h-[144px] w-[144px]' },
+      { id: 'azure-esper', shift: 'translate-y-2', size: 'h-[118px] w-[118px]' },
+    ];
 
     return (
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Tower Rush Prologue"
+        aria-label="Starter Gift Welcome"
         className="pointer-events-auto absolute inset-0 z-[75] flex flex-col justify-between overflow-hidden bg-[#06070d] text-white select-none"
       >
-        {/* Dramatic Neo-Shibuya Backdrop + Comic Speedline Vignette */}
+        {/* Vivid Neo-Shibuya Backdrop */}
         <img
-          src={artUrl(slide.backdrop)}
+          src={artUrl('worlds/lobby-sanctum.webp')}
           alt=""
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55 transition-opacity duration-300"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55"
         />
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           style={{
-            background: `radial-gradient(ellipse 85% 55% at 50% 40%, ${slide.accent}30 0%, rgba(6,7,13,0.72) 55%, rgba(5,6,11,0.97) 100%)`,
+            background:
+              'radial-gradient(ellipse 90% 55% at 50% 34%, rgba(0,229,255,0.22) 0%, rgba(6,7,13,0.74) 55%, rgba(5,6,11,0.97) 100%)',
           }}
         />
-        {/* Diagonal Persona 5 Slash Accent behind Speaker */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-[-18%] top-[24%] h-[190px] -rotate-6 border-y-4 border-[#06070b] opacity-85 shadow-[0_8px_24px_rgba(0,0,0,0.85)]"
+          className="pointer-events-none absolute inset-x-[-18%] top-[23%] h-[168px] -rotate-6 border-y-4 border-[#06070b] opacity-85 shadow-[0_8px_24px_rgba(0,0,0,0.85)]"
           style={{
-            background: `linear-gradient(100deg, ${slide.accent}dd 0%, ${slide.accent}99 58%, #090b12 100%)`,
+            background: 'linear-gradient(100deg, #ff1e5add 0%, #f3e600cc 54%, #00e5ffbb 100%)',
           }}
         />
 
-        {/* Top Bar: Operation Kicker + ID/EN + SKIP */}
+        {/* Top Bar: Launch Gift Tag + EN/ID + Skip */}
         <div className="relative z-20 flex items-center justify-between gap-2 px-3 pt-3">
           <div className="inline-flex h-[24px] -skew-x-10 items-center border-2 border-[#06070b] bg-[#f3e600] px-2.5 shadow-[2.5px_2.5px_0_#e6002e]">
             <span className="ctr-font-mono skew-x-10 text-[8px] leading-none font-black tracking-[0.14em] text-[#06070b] uppercase">
-              PROLOGUE · ACT 0{prologueIdx + 1}/03
+              {isId ? 'HADIAH COMMANDER BARU' : 'NEW COMMANDER GIFT'}
             </span>
           </div>
 
           <div className="flex items-center gap-1.5">
-            <div role="group" aria-label="Prologue Language" className="flex items-center gap-1">
+            <div role="group" aria-label="Language" className="flex items-center gap-1">
               {(['en', 'id'] as const).map((code) => {
                 const active = lang === code;
                 return (
@@ -383,85 +324,92 @@ export function TutorialOverlay({
           </div>
         </div>
 
-        {/* Center Character Stage */}
-        <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-4">
+        {/* Center Logo + Dynamic 3-Chibi Squad Pose */}
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-3">
           <img
             src={artUrl(ART_MANIFEST.uiKit.logo)}
             alt="Chibi Tower Rush"
-            className="mb-2 h-[54px] w-auto object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.95)]"
+            className="mb-1 h-[54px] w-auto object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.95)]"
           />
 
-          <div key={slide.speakerId} className="jm-pop-in relative flex flex-col items-center">
-            <img
-              src={chibiIdleUrl(slide.speakerId)}
-              alt={slide.speakerName}
-              className="ns-mirror-float h-[186px] w-[186px] object-contain drop-shadow-[0_14px_22px_rgba(0,0,0,0.95)]"
-            />
-            <span className="ctr-font-mono -mt-2 inline-flex -skew-x-10 border-2 border-[#06070b] bg-[#06070b] px-2.5 py-1 text-[8px] leading-none font-black tracking-[0.14em] text-[#f3e600] uppercase shadow-[2.5px_2.5px_0_#e6002e]">
-              <span className="skew-x-10">{slide.roleTag}</span>
-            </span>
+          <div className="jm-pop-in relative flex items-end justify-center -space-x-6">
+            {starterTrio.map((c) => (
+              <img
+                key={c.id}
+                src={chibiIdleUrl(c.id)}
+                alt=""
+                className={`${c.size} ${c.shift} object-contain drop-shadow-[0_12px_18px_rgba(0,0,0,0.95)]`}
+              />
+            ))}
           </div>
         </div>
 
-        {/* Bottom Persona 5 Comic Dialogue Box */}
-        <div className="relative z-20 px-3 pb-4">
-          <div className="p5-zine-shell p-3.5">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <span
-                className="ns-font-comic inline-flex h-[22px] -skew-x-10 items-center border-2 border-[#06070b] px-2.5 text-[11px] leading-none font-black tracking-wider text-[#06070b] italic uppercase shadow-[2.5px_2.5px_0_#e6002e]"
-                style={{ backgroundColor: slide.accent }}
-              >
-                <span className="skew-x-10">{slide.speakerName}</span>
-              </span>
-              <span className="ctr-font-mono text-[8px] font-black tracking-wider text-slate-400 uppercase">
-                // TRANSMISSION
-              </span>
-            </div>
-
-            <div className="ns-font-comic text-[13px] leading-tight font-black tracking-wide text-[#f3e600] italic uppercase">
-              {isId ? slide.titleId : slide.titleEn}
-            </div>
-            <p className="mt-1.5 text-[11px] leading-[1.55] font-medium text-slate-100">
-              {isId ? slide.bodyId : slide.bodyEn}
-            </p>
-
-            {/* Step Dots + Next / Deploy CTA */}
-            <div className="mt-3.5 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5">
-                {PROLOGUE_SLIDES.map((_, idx) => (
-                  <span
-                    key={idx}
-                    className={`h-[6px] -skew-x-12 transition-all duration-150 ${
-                      idx === prologueIdx
-                        ? 'w-8 bg-[#f3e600] shadow-[0_0_8px_rgba(243,230,0,0.6)]'
-                        : idx < prologueIdx
-                          ? 'w-3.5 bg-[#00e5ff]'
-                          : 'w-3 bg-white/25'
-                    }`}
-                  />
-                ))}
+        {/* Bottom Starter Gift Card + 2 Instant 1-Click Action Buttons */}
+        <div className="relative z-20 px-3 pb-3.5">
+          <div className="p5-zine-shell p-3">
+            <div className="text-center">
+              <div className="ctr-font-mono text-[8.5px] font-black tracking-[0.16em] text-[#00e5ff] uppercase">
+                ✦ {isId ? 'BONUS START INSTAN · SIAP GACHA 30×!' : 'INSTANT STARTER PACK · 30+ SUMMONS!'} ✦
               </div>
+              <div className="ns-font-comic mt-1 text-[16px] leading-none font-black text-white uppercase">
+                {isId ? 'KLAIM HADIAH & LANGSUNG MAIN!' : 'CLAIM GIFT & JUMP RIGHT IN!'}
+              </div>
+            </div>
+
+            {/* 5,000 GEMS + 10,000 GOLD Showcase */}
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
+              <div className="flex items-center gap-2 border-2 border-[#00e5ff] bg-[#081524] px-2.5 py-2 shadow-[2.5px_2.5px_0_#06070b]">
+                <img
+                  src={artUrl(ART_MANIFEST.uiKit.gachaIconCrystal)}
+                  alt="Gems"
+                  className="h-9 w-9 shrink-0 object-contain drop-shadow-[0_2px_8px_rgba(0,229,255,0.75)]"
+                />
+                <div className="min-w-0">
+                  <div className="ns-font-comic text-[15px] leading-none font-black text-[#00e5ff]">
+                    +{TUTORIAL_COMPLETION_GEMS.toLocaleString('en-US')}
+                  </div>
+                  <div className="ctr-font-mono mt-0.5 text-[7.5px] font-black tracking-wider text-slate-200 uppercase">
+                    GEMS · 3× 10-PULL
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 border-2 border-[#f3e600] bg-[#1a1506] px-2.5 py-2 shadow-[2.5px_2.5px_0_#06070b]">
+                <img
+                  src={artUrl(ART_MANIFEST.currencies.gold)}
+                  alt="Gold"
+                  className="h-9 w-9 shrink-0 object-contain drop-shadow-[0_2px_8px_rgba(243,230,0,0.65)]"
+                />
+                <div className="min-w-0">
+                  <div className="ns-font-comic text-[15px] leading-none font-black text-[#f3e600]">
+                    +{TUTORIAL_COMPLETION_GOLD.toLocaleString('en-US')}
+                  </div>
+                  <div className="ctr-font-mono mt-0.5 text-[7.5px] font-black tracking-wider text-slate-200 uppercase">
+                    GOLD · SUMMON &amp; UP
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* 2 Instant 1-Click CTAs: Gacha Rush OR Instant Battle */}
+            <div className="mt-3 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={controller.claimStarterAndOpenGacha}
+                className="inline-flex h-11 w-full -skew-x-8 items-center justify-center border-2 border-[#06070b] bg-[#f3e600] px-4 text-[#06070b] shadow-[3.5px_3.5px_0_#e6002e] transition hover:-translate-y-0.5 hover:brightness-105 active:scale-95"
+              >
+                <span className="ns-font-comic skew-x-8 text-[13px] leading-none font-black tracking-wider uppercase">
+                  {isId ? 'KLAIM & GACHA 10× SEKARANG ›' : 'CLAIM & SUMMON 10× NOW ›'}
+                </span>
+              </button>
 
               <button
                 type="button"
-                onClick={() => {
-                  soundFx.playCardCycle();
-                  if (isLast) {
-                    controller.startTutorialBattle();
-                  } else {
-                    setPrologueIdx((i) => i + 1);
-                  }
-                }}
-                className="inline-flex h-10 -skew-x-10 items-center justify-center border-2 border-[#06070b] bg-[#f3e600] px-5 text-[#06070b] shadow-[3px_3px_0_#e6002e] transition hover:brightness-105 active:scale-95"
+                onClick={controller.startTutorialBattle}
+                className="inline-flex h-9 w-full -skew-x-8 items-center justify-center border-2 border-[#00e5ff] bg-[#0b1929] px-4 text-[#00e5ff] shadow-[3px_3px_0_#06070b] transition hover:-translate-y-0.5 hover:brightness-115 active:scale-95"
               >
-                <span className="ns-font-comic skew-x-10 whitespace-nowrap text-[11.5px] leading-none font-black tracking-wider italic uppercase">
-                  {isLast
-                    ? isId
-                      ? '⚡ TERJUN KE B1F ›'
-                      : '⚡ DEPLOY TO B1F ›'
-                    : isId
-                      ? 'LANJUT ›'
-                      : 'NEXT ›'}
+                <span className="ns-font-comic skew-x-8 text-[11px] leading-none font-black tracking-wider uppercase">
+                  {isId ? 'KLAIM & LANGSUNG BATTLE B1F ›' : 'CLAIM & JUMP TO B1F BATTLE ›'}
                 </span>
               </button>
             </div>
@@ -471,7 +419,7 @@ export function TutorialOverlay({
     );
   }
 
-  // === 3. TRAINING COMPLETE MINI REWARD POPUP (+300 GEMS) ===
+  // === 3. TRAINING COMPLETE MINI REWARD POPUP (+5,000 GEMS & +10,000 GOLD) ===
   if (stage === 'reward_popup') {
     return (
       <div
@@ -483,7 +431,7 @@ export function TutorialOverlay({
         <div className="p5-zine-shell nt-modal-in w-full max-w-[336px] overflow-hidden text-white">
           <div className="p5-zine-header px-3 py-2.5 text-center">
             <div className="ctr-font-mono text-[8px] font-black tracking-[0.2em] text-[#00e5ff] uppercase">
-              ✦ {isId ? 'LATIHAN SELESAI' : 'BRIEFING COMPLETE'} ✦
+              ✦ {isId ? 'HADIAH SIAP' : 'STARTER BONUS'} ✦
             </div>
             <h2 className="ns-font-comic mt-1 text-[16px] leading-none font-black text-[#f3e600] italic uppercase">
               {isId ? 'BONUS COMMANDER BARU!' : 'ROOKIE COMMANDER BONUS!'}
@@ -491,21 +439,33 @@ export function TutorialOverlay({
           </div>
 
           <div className="flex flex-col items-center px-4 pt-4 pb-4 text-center">
-            <div className="relative flex h-20 w-20 items-center justify-center border-2 border-[#00e5ff] bg-[#0a1829] shadow-[3.5px_3.5px_0_#e6002e]">
-              <img
-                src={artUrl(ART_MANIFEST.uiKit.gachaIconCrystal)}
-                alt="Gems"
-                className="h-14 w-14 object-contain drop-shadow-[0_4px_10px_rgba(0,229,255,0.7)]"
-              />
+            <div className="flex items-center gap-3">
+              <div className="flex flex-col items-center border-2 border-[#00e5ff] bg-[#0a1829] px-3 py-2 shadow-[3px_3px_0_#e6002e]">
+                <img
+                  src={artUrl(ART_MANIFEST.uiKit.gachaIconCrystal)}
+                  alt="Gems"
+                  className="h-11 w-11 object-contain drop-shadow-[0_4px_10px_rgba(0,229,255,0.7)]"
+                />
+                <span className="ns-font-comic mt-1 text-[14px] leading-none font-black text-[#00e5ff]">
+                  +{TUTORIAL_COMPLETION_GEMS.toLocaleString('en-US')}
+                </span>
+              </div>
+              <div className="flex flex-col items-center border-2 border-[#f3e600] bg-[#1a1506] px-3 py-2 shadow-[3px_3px_0_#e6002e]">
+                <img
+                  src={artUrl(ART_MANIFEST.currencies.gold)}
+                  alt="Gold"
+                  className="h-11 w-11 object-contain drop-shadow-[0_4px_10px_rgba(243,230,0,0.65)]"
+                />
+                <span className="ns-font-comic mt-1 text-[14px] leading-none font-black text-[#f3e600]">
+                  +{TUTORIAL_COMPLETION_GOLD.toLocaleString('en-US')}
+                </span>
+              </div>
             </div>
 
-            <div className="ns-font-comic mt-3 text-[22px] leading-none font-black text-[#00e5ff] italic">
-              +{TUTORIAL_COMPLETION_GEMS} GEMS
-            </div>
-            <p className="mt-2 text-[10.5px] leading-relaxed text-slate-200">
+            <p className="mt-3 text-[10.5px] leading-relaxed text-slate-200">
               {isId
-                ? 'Kamu siap menaklukkan Megatower! Kembali ke Lobby dan gunakan Gems ini di tab GACHA untuk Summon pertamamu!'
-                : 'You are ready to conquer the Megatower! Return to Lobby and spend these Gems in the GACHA tab for your first Summon!'}
+                ? 'Langsung buka tab GACHA untuk Summon 10× dan bangun skuad terkuatmu!'
+                : 'Jump into the GACHA tab for instant 10× Summons and build your dream squad!'}
             </p>
 
             <button
@@ -514,7 +474,7 @@ export function TutorialOverlay({
               className="mt-4 inline-flex h-10 w-full -skew-x-8 items-center justify-center border-2 border-[#06070b] bg-[#f3e600] text-[#06070b] shadow-[3px_3px_0_#e6002e] transition hover:brightness-105 active:scale-95"
             >
               <span className="ns-font-comic skew-x-8 text-[12px] leading-none font-black tracking-wider italic uppercase">
-                {isId ? 'KEMBALI KE LOBBY ›' : 'RETURN TO LOBBY ›'}
+                {isId ? 'BUKA GACHA ›' : 'OPEN GACHA ›'}
               </span>
             </button>
           </div>

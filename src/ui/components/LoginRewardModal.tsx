@@ -143,7 +143,7 @@ export function LoginRewardModal({
             type="button"
             aria-label="Close 7-Day Login"
             onClick={onClose}
-            className="ctr-touch-expand relative flex h-8 w-8 shrink-0 items-center justify-center transition-transform duration-100 hover:scale-105 active:scale-90"
+            className="ctr-touch-expand relative flex h-8 w-8 shrink-0 items-center justify-center transition-[transform,filter] duration-100 hover:-translate-y-0.5 hover:brightness-115 active:scale-90"
           >
             <img
               src={artUrl(ART_MANIFEST.uiKit.loadoutBtnClose)}

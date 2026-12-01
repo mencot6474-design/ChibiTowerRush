@@ -467,7 +467,7 @@ export function ComboBookModal({ open, onClose }: ComboBookModalProps) {
                     <img
                       src={chibiIdleUrl(cid)}
                       alt={ch.name}
-                      className="h-[64px] w-[64px] translate-y-1 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] transition-transform group-hover:scale-105"
+                      className="h-[64px] w-[64px] translate-y-1 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] transition-[transform,filter] group-hover:-translate-y-0.5 group-hover:brightness-110"
                     />
                   </div>
                   <div className="border-t border-black/80 bg-[#07080e]/95 px-1.5 py-1 text-center">
@@ -608,7 +608,7 @@ export function ComboBookModal({ open, onClose }: ComboBookModalProps) {
             type="button"
             aria-label="Close Combo Book"
             onClick={onClose}
-            className="ctr-touch-expand relative flex h-8 w-8 shrink-0 items-center justify-center transition-transform duration-100 hover:scale-105 active:scale-90"
+            className="ctr-touch-expand relative flex h-8 w-8 shrink-0 items-center justify-center transition-[transform,filter] duration-100 hover:-translate-y-0.5 hover:brightness-115 active:scale-90"
           >
             <img
               src={artUrl(ART_MANIFEST.uiKit.loadoutBtnClose)}

@@ -445,10 +445,18 @@ export class GameController {
         artUrl(ART_MANIFEST.uiKit.runPlateShop),
         artUrl(ART_MANIFEST.uiKit.runPlateRest),
         artUrl(ART_MANIFEST.uiKit.runPlateTreasure),
+        artUrl(ART_MANIFEST.uiKit.runGateBattle),
+        artUrl(ART_MANIFEST.uiKit.runGateSafe),
+        artUrl(ART_MANIFEST.uiKit.runGateTreasure),
+        artUrl(ART_MANIFEST.uiKit.runGateMystery),
+        artUrl(ART_MANIFEST.uiKit.runGateBoss),
         artUrl(ART_MANIFEST.uiKit.runRoomEvent),
         artUrl(ART_MANIFEST.uiKit.runRoomShop),
         artUrl(ART_MANIFEST.uiKit.runRoomRest),
         artUrl(ART_MANIFEST.uiKit.runRoomTreasure),
+        artUrl(ART_MANIFEST.uiKit.runRoomShrine),
+        artUrl(ART_MANIFEST.uiKit.runPathBanner),
+        artUrl(ART_MANIFEST.uiKit.runPathSigil),
         artUrl(ART_MANIFEST.uiKit.runChoiceCard),
         artUrl(ART_MANIFEST.uiKit.runChoiceCardGold),
         artUrl(ART_MANIFEST.uiKit.runShopCard),
@@ -469,15 +477,29 @@ export class GameController {
     }
 
     soundFx.setBgm(this.run.phase === 'ascension' ? 'boss' : 'run');
-    // Only the Path Picker displays the living PixiJS Lead Hero on the open center path.
-    // All other non-combat phases (Shop, Rest, Reward, Event, Vault, Shrine, Route, Ascension, Summary)
-    // compose their own staged HTML focal art directly over the clean Tower backdrop.
-    if (this.run.phase !== 'picker') {
+    // Only the multi-path Floor Picker displays the living PixiJS Lead Hero + Crossroads Sigil.
+    // Boss Chamber (single oversized Boss Gate) and all other non-combat phases render cleanly over the world backdrop.
+    const isSingleBossGate = this.run.floor % 10 === 0 || this.run.roomChoices.length <= 1;
+    if (this.run.phase !== 'picker' || isSingleBossGate) {
       await this.stage.showLobbyPreview([], this.run.backdropId);
       this.stage.prefetchRunAssets(squadIds, sectorEnemyIds, upcomingBackdrops);
       return;
     }
-    await this.stage.showRunStage(this.run.slots[0].chibiId, this.run.backdropId);
+    const portalColors = this.run.roomChoices.map((choice) => {
+      if (choice.masked) return 0xc084fc;
+      if (choice.kind === 'boss') return 0xff1e5a;
+      if (choice.kind === 'elite') return 0xfbbf24;
+      if (choice.kind === 'combat') return 0x00e5ff;
+      if (choice.kind === 'treasure' || choice.kind === 'shop') return 0xf3e600;
+      if (choice.kind === 'rest' || choice.kind === 'shrine') return 0x34d399;
+      if (choice.kind === 'event') {
+        if (choice.signalTier === 'green') return 0x34d399;
+        if (choice.signalTier === 'crimson') return 0xff1e5a;
+        return 0xc084fc;
+      }
+      return 0x00e5ff;
+    });
+    await this.stage.showRunStage(this.run.slots[0].chibiId, this.run.backdropId, portalColors);
     this.stage.prefetchRunAssets(squadIds, sectorEnemyIds, upcomingBackdrops);
   }
 
@@ -834,6 +856,22 @@ export class GameController {
     }
 
     if (
+      this.run &&
+      this.run.phase === 'picker' &&
+      !this.combatResolving &&
+      this.getTopOverlay() === null &&
+      !hasOpenModalDialog() &&
+      (e.key === '1' || e.key === '2' || e.key === '3')
+    ) {
+      const idx = Number(e.key) - 1;
+      if (idx >= 0 && idx < this.run.roomChoices.length) {
+        e.preventDefault();
+        this.selectRoom(idx);
+        return;
+      }
+    }
+
+    if (
       !this.run ||
       this.run.phase !== 'combat' ||
       !this.run.combat ||
@@ -1064,7 +1102,27 @@ export class GameController {
     this.emit();
   };
 
+  claimStarterAndOpenGacha = (): void => {
+    const res = grantTutorialCompletionReward(this.save);
+    this.save = { ...res.save, tutorialStage: 'done' };
+    this.lobbyUi = {
+      ...this.lobbyUi,
+      tab: 'gacha',
+      gachaCategory: 'unit',
+      activeGachaBanner: 'premium',
+      newRunModalOpen: false,
+      lastPullResults: [],
+      lastEquipPullResults: [],
+      lastSkillPullResults: [],
+    };
+    soundFx.playVictory(0.03);
+    this.persistSave();
+    this.emit();
+  };
+
   startTutorialBattle = (): void => {
+    const res = grantTutorialCompletionReward(this.save);
+    this.save = { ...res.save, tutorialStage: 'combat_skill' };
     this.lobbyUi = {
       ...this.lobbyUi,
       tab: 'tower',
@@ -1732,10 +1790,7 @@ export class GameController {
     if (nextCombat === combat) return;
     const tone: ActionBannerTone = def.archetype === 'STR' ? 'crimson' : def.archetype === 'AGI' ? 'lime' : 'cyan';
     this.setActionBanner(def.name, def.archetype, tone);
-    if (this.save.tutorialStage === 'combat_skill') {
-      this.save = { ...this.save, tutorialStage: 'combat_combo' };
-      this.persistSave();
-    } else if (this.save.tutorialStage === 'combat_combo') {
+    if (this.save.tutorialStage === 'combat_skill' || this.save.tutorialStage === 'combat_combo') {
       this.save = { ...this.save, tutorialStage: 'combat_switch' };
       this.persistSave();
     }
@@ -1749,10 +1804,7 @@ export class GameController {
     const nextCombat = useBasicAttack(combat, this.getCombatActionRng());
     if (nextCombat === combat) return;
     this.setActionBanner('STRIKE', 'BASIC', 'lime');
-    if (this.save.tutorialStage === 'combat_skill') {
-      this.save = { ...this.save, tutorialStage: 'combat_combo' };
-      this.persistSave();
-    } else if (this.save.tutorialStage === 'combat_combo') {
+    if (this.save.tutorialStage === 'combat_skill' || this.save.tutorialStage === 'combat_combo') {
       this.save = { ...this.save, tutorialStage: 'combat_switch' };
       this.persistSave();
     }
@@ -1765,8 +1817,8 @@ export class GameController {
     const nextCombat = switchActiveChibi(combat, slotIndex, this.getCombatActionRng());
     if (nextCombat === combat) return;
     this.setActionBanner('UNIT SWITCH', 'TACTICAL', 'lime');
-    if (this.save.tutorialStage === 'combat_switch') {
-      this.save = { ...this.save, tutorialStage: 'combat_endturn' };
+    if (this.save.tutorialStage === 'combat_switch' || this.save.tutorialStage === 'combat_endturn') {
+      this.save = { ...this.save, tutorialStage: 'done' };
       this.persistSave();
     }
     this.handleCombatTransition(nextCombat);
