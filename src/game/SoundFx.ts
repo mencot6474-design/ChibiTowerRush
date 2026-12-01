@@ -550,15 +550,27 @@ class SoundFxEngine {
   }
 
   playCardCycle(): void {
-    // Button click "tok" SFX intentionally removed for cleaner UI feel.
+    if (this.playSample('card-cycle', { bus: 'ui', volume: 0.44, rate: 1.0, pitchVar: 0.03 })) return;
+    const v = this.varyPitch(0.03);
+    this.tone(680 * v, 920 * v, 0.06, 'sine', 0.04, 0, 'ui');
   }
 
-  playTabSwipe(_direction: 1 | -1 = 1): void {
-    // Tab click "tok" SFX intentionally removed for cleaner UI feel.
+  playTabSwipe(direction: 1 | -1 = 1): void {
+    const rate = direction > 0 ? 1.06 : 0.96;
+    if (this.playSample('card-cycle', { bus: 'ui', volume: 0.34, rate, pitchVar: 0.02 })) return;
+    this.tone(direction > 0 ? 640 : 760, direction > 0 ? 860 : 620, 0.06, 'sine', 0.035, 0, 'ui');
+  }
+
+  playPortalEnter(): void {
+    const playedSelect = this.playSample('card-cycle', { bus: 'ui', volume: 0.48, rate: 1.08, pitchVar: 0.02 });
+    const playedWhoosh = this.playSample('switch-tag', { bus: 'ui', volume: 0.32, rate: 1.18, pitchVar: 0.03, delay: 0.02 });
+    if (playedSelect || playedWhoosh) return;
+    const v = this.varyPitch(0.03);
+    this.tone(540 * v, 980 * v, 0.11, 'sine', 0.06, 0, 'ui');
   }
 
   playBurnAp(): void {
-    if (this.playSample('burn-ap', { bus: 'ui', volume: 0.55, rate: 1.12, pitchVar: 0.04 })) return;
+    if (this.playSample('burn-ap', { bus: 'ui', volume: 0.52, rate: 1.06, pitchVar: 0.03 })) return;
     const v = this.varyPitch(0.04);
     this.tone(330 * v, 660 * v, 0.11, 'sine', 0.09, 0, 'ui');
     this.tone(660 * v, 880 * v, 0.09, 'triangle', 0.07, 0.05, 'ui');

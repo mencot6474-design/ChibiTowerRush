@@ -1900,6 +1900,7 @@ export class GameController {
 
   selectRoom = (idx: number): void => {
     if (!this.run) return;
+    soundFx.playPortalEnter();
     this.skillPicker = null;
     this.battleUi = {
       ...this.battleUi,
@@ -1918,6 +1919,11 @@ export class GameController {
 
   pickRewardBoon = (boonId: string | null): void => {
     if (!this.run) return;
+    if (boonId) {
+      soundFx.playBurnAp();
+    } else {
+      soundFx.playCardCycle();
+    }
     this.run = pickRewardBoon(this.run, boonId);
     if (this.run.phase === 'ascension') {
       this.endingCutsceneStep = 0;
@@ -1947,6 +1953,7 @@ export class GameController {
 
   pickAscensionModifier = (modId: AscensionModifierId): void => {
     if (!this.run) return;
+    soundFx.playBurnAp();
     this.endingCutsceneStep = 0;
     this.run = chooseAscensionModifier(this.run, modId);
     this.persistRun();
@@ -1955,6 +1962,7 @@ export class GameController {
 
   claimTowerVictory = (): void => {
     if (!this.run) return;
+    soundFx.playBurnAp();
     this.endingCutsceneStep = 0;
     this.run = this.commitRunSummaryToMeta(claimTowerVictory(this.run));
     this.persistRun();
@@ -1964,8 +1972,14 @@ export class GameController {
 
   buyShopItem = (itemId: string): void => {
     if (!this.run) return;
-    soundFx.playCardCycle();
-    this.run = buyShopItem(this.run, itemId);
+    const prevRun = this.run;
+    const nextRun = buyShopItem(this.run, itemId);
+    if (nextRun !== prevRun) {
+      soundFx.playBurnAp();
+    } else {
+      soundFx.playCardCycle();
+    }
+    this.run = nextRun;
     this.persistRun();
     this.emit();
   };
@@ -1981,6 +1995,7 @@ export class GameController {
 
   leaveShop = (): void => {
     if (!this.run) return;
+    soundFx.playCardCycle();
     this.skillPicker = null;
     this.run = leaveShop(this.run);
     this.persistRun();
@@ -1989,6 +2004,11 @@ export class GameController {
 
   restAction = (action: 'heal' | 'deepRest' | 'temper' | 'overclock' | 'purify' | 'extract'): void => {
     if (!this.run) return;
+    if (action === 'heal' || action === 'deepRest') {
+      soundFx.playHeal();
+    } else {
+      soundFx.playBurnAp();
+    }
     this.skillPicker = null;
     const nextRun = resolveRestAction(this.run, action);
     this.run = nextRun.phase === 'summary' ? this.commitRunSummaryToMeta(nextRun) : nextRun;
@@ -1999,7 +2019,7 @@ export class GameController {
 
   resolveVault = (action: 'safe' | 'power' | 'salvage'): void => {
     if (!this.run) return;
-    soundFx.playCardCycle();
+    soundFx.playBurnAp();
     this.run = resolveVaultAction(this.run, action);
     this.persistRun();
     this.emit();
@@ -2007,7 +2027,11 @@ export class GameController {
 
   resolveShrine = (action: 'train' | 'forgeCd' | 'transmuteRelic' | 'purify' | 'embraceCurse' | 'leave'): void => {
     if (!this.run) return;
-    soundFx.playCardCycle();
+    if (action === 'leave') {
+      soundFx.playCardCycle();
+    } else {
+      soundFx.playBurnAp();
+    }
     this.run = resolveShrineAction(this.run, action);
     this.persistRun();
     this.emit();
@@ -2060,6 +2084,11 @@ export class GameController {
   resolveEventOption = (optIdx: number): void => {
     if (!this.run) return;
     const nextRun = resolveEventChoice(this.run, optIdx);
+    if (nextRun.phase === 'combat') {
+      soundFx.playPortalEnter();
+    } else {
+      soundFx.playCardCycle();
+    }
     this.run = nextRun.phase === 'summary' ? this.commitRunSummaryToMeta(nextRun) : nextRun;
     if (this.run.phase === 'summary') cgGameplayStop();
     this.persistRun();
