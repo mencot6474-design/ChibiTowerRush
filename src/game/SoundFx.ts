@@ -734,7 +734,7 @@ class SoundFxEngine {
 
   playVictory(delay = 0): void {
     this.duckMusic(0.22, 1.45, 0.65, delay);
-    if (this.playSample('gacha-5star', { bus: 'sfx', volume: 0.68, rate: 1.06, pitchVar: 0.02, delay, priority: true })) {
+    if (this.playSample('victory', { bus: 'sfx', volume: 0.72, rate: 1.0, pitchVar: 0.01, delay, priority: true })) {
       return;
     }
     const notes = [523, 659, 784, 1046];
@@ -745,7 +745,7 @@ class SoundFxEngine {
 
   playDefeat(delay = 0): void {
     this.duckMusic(0.25, 1.25, 0.6, delay);
-    if (this.playSample('defeat', { bus: 'sfx', volume: 0.68, rate: 0.78, pitchVar: 0.02, delay, priority: true })) return;
+    if (this.playSample('defeat', { bus: 'sfx', volume: 0.72, rate: 1.0, pitchVar: 0.02, delay, priority: true })) return;
     const notes = [330, 293, 246, 196];
     notes.forEach((n, idx) => {
       this.tone(n, n * 0.96, 0.18, 'sawtooth', 0.08, delay + idx * 0.09, 'sfx', true);
