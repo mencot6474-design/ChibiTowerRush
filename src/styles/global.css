@@ -215,7 +215,7 @@ canvas {
 }
 
 .ctr-hud-root img {
-  image-rendering: -webkit-optimize-contrast;
+  image-rendering: auto;
 }
 
 /* Crisp edge anti-aliasing for slanted (skewX) Neo-Shibuya UI elements without GPU layer text blur */

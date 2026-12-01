@@ -322,7 +322,8 @@ export class TowerPixiStage {
       preference: 'webgl',
       antialias: true,
       background: 0x080a0e,
-      resolution: Math.min(window.devicePixelRatio || 1, 3),
+      // Enforce >=2x supersampling on 1x DPR desktop monitors so sprites & outlines stay silky smooth like high-DPR mobile
+      resolution: Math.min(Math.max(window.devicePixelRatio || 1, 2), 3),
       autoDensity: true,
       resizeTo: host,
     });
@@ -665,6 +666,12 @@ export class TowerPixiStage {
         return null;
       }
       if (trackLru) {
+        if (!tex.source.autoGenerateMipmaps) {
+          tex.source.autoGenerateMipmaps = true;
+          tex.source.scaleMode = 'linear';
+          tex.source.maxAnisotropy = 4;
+          tex.source.updateMipmaps();
+        }
         this.touchTextureUrl(url);
       }
       return tex;
