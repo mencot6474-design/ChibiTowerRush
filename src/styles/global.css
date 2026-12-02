@@ -818,53 +818,71 @@ canvas {
 @keyframes ntCalloutSlide {
   0% {
     opacity: 0;
-    transform: translateY(8px) scale(0.92);
+    transform: translate3d(-34px, 0, 0) scale(1.06);
   }
-  16% {
+  14% {
     opacity: 1;
-    transform: translateY(0) scale(1.02);
+    transform: translate3d(2px, 0, 0) scale(1.02);
   }
-  26% {
+  24% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
-  78% {
+  80% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translateY(-10px) scale(0.96);
+    transform: translate3d(24px, -3px, 0) scale(0.97);
   }
 }
 
 @keyframes ntCalloutSheen {
   0% {
-    transform: translateX(-130%) skewX(-24deg);
+    transform: translate3d(-140%, 0, 0) skewX(-24deg);
   }
   100% {
-    transform: translateX(260%) skewX(-24deg);
+    transform: translate3d(280%, 0, 0) skewX(-24deg);
   }
 }
 
 .nt-callout {
   position: relative;
-  overflow: hidden;
-  animation: ntCalloutSlide 0.95s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
+  display: inline-flex;
+  --callout-accent: #00e5ff;
+  --callout-ink: #040509;
+  --callout-tag-bg: #00e5ff;
+  --callout-tag-fg: #05070c;
+  animation: ntCalloutSlide 0.92s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.nt-callout[data-tone='epic'] {
+  --callout-accent: #f3e600;
+  --callout-tag-bg: #f3e600;
+  --callout-tag-fg: #05070c;
+}
+
+.nt-callout[data-tone='crimson'] {
+  --callout-accent: #ff1e6e;
+  --callout-tag-bg: #ff1e6e;
+  --callout-tag-fg: #ffffff;
+}
+
+.nt-callout[data-tone='lime'] {
+  --callout-accent: #4ade80;
+  --callout-tag-bg: #4ade80;
+  --callout-tag-fg: #05070c;
+}
+
+.nt-callout[data-tone='cyan'] {
+  --callout-accent: #00e5ff;
+  --callout-tag-bg: #00e5ff;
+  --callout-tag-fg: #05070c;
 }
 
 .nt-callout-epic {
-  animation: ntCalloutSlide 1.3s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
-}
-
-.nt-callout::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 42%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
-  animation: ntCalloutSheen 0.55s cubic-bezier(0.2, 0.9, 0.2, 1) 0.08s both;
-  pointer-events: none;
+  animation: ntCalloutSlide 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes ntModalIn {
@@ -1586,15 +1604,64 @@ canvas {
   transform: skewX(7deg);
 }
 
-.ns-battle-callout {
-  transform: skewX(-7deg);
-  border: 2px solid #ffffff;
-  background: #090b10;
-  box-shadow: 3px 3px 0 #ff1e6e;
+.ns-battle-callout-shadow {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(3px, 3px, 0);
+  background: var(--callout-accent);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  opacity: 0.9;
+  pointer-events: none;
 }
 
-.ns-battle-callout > * {
-  transform: skewX(7deg);
+.ns-battle-callout {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(115deg, #0b0e18 0%, #05070c 100%);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.88);
+}
+
+.ns-battle-callout::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 38%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  animation: ntCalloutSheen 0.52s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
+  pointer-events: none;
+}
+
+.ns-battle-callout-wedge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 14px;
+  background: var(--callout-accent);
+  clip-path: polygon(0 0, 100% 0, 6px 100%, 0 100%);
+  pointer-events: none;
+}
+
+.ns-battle-callout-tag {
+  padding: 2px 5px;
+  background: var(--callout-tag-bg);
+  color: var(--callout-tag-fg);
+  font-size: 7.5px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1;
+  transform: skewX(-8deg);
+}
+
+.ns-battle-callout-title {
+  color: #ffffff;
+  font-size: 12.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  text-shadow: 1.5px 1.5px 0 #040509;
+  line-height: 1;
 }
 
 .ns-run-notif-pill {

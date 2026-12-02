@@ -615,14 +615,7 @@ export function BattleHudScreen({
   const lowHp = playerHpPct <= 25 && shownPlayerHp > 0;
 
   const isNuke = enemy.intent.kind === 'nuke' || enemy.intent.kind === 'charge';
-  const bannerBorder =
-    battleUi.lastActionTone === 'epic'
-      ? 'shadow-[3px_3px_0_#f3e600] text-[#f3e600]'
-      : battleUi.lastActionTone === 'crimson'
-        ? 'shadow-[3px_3px_0_#ff1e6e] text-rose-300'
-        : battleUi.lastActionTone === 'lime'
-          ? 'shadow-[3px_3px_0_#f3e600] text-[#f3e600]'
-          : 'shadow-[3px_3px_0_#00e5ff] text-sky-300';
+  const bannerTone = battleUi.lastActionTone;
 
   const activeDef = getChibiById(combat.slots[combat.activeSlotIndex].chibiId);
   const canBasic = combat.ap >= 1;
@@ -1141,19 +1134,27 @@ export function BattleHudScreen({
         )}
       </div>
 
-      {/* ── Action Callout Banner (centered out-of-flow) ── */}
+      {/* ── Razor Cut-In Action Banner (centered out-of-flow, ZZZ / P5R kinetic ribbon) ── */}
       {battleUi.lastActionLabel && (
-        <div className="pointer-events-none absolute inset-x-0 top-[148px] z-30 flex justify-center">
-          <div className={`nt-callout ${bannerBorder}`}>
-            <div className="ns-battle-callout flex flex-col items-center px-5 py-1 leading-none">
-              {battleUi.lastActionTag && (
-                <span className="text-[8px] font-extrabold tracking-[0.22em] uppercase opacity-85">
-                  {battleUi.lastActionTag}
+        <div className="pointer-events-none absolute inset-x-0 top-[146px] z-30 flex justify-center px-3">
+          <div
+            key={`${battleUi.lastActionTag ?? ''}-${battleUi.lastActionLabel}`}
+            data-tone={bannerTone}
+            className="nt-callout"
+          >
+            <span aria-hidden="true" className="ns-battle-callout-shadow" />
+            <div className="ns-battle-callout">
+              <span aria-hidden="true" className="ns-battle-callout-wedge" />
+              <div className="relative z-10 flex items-center gap-2 pr-3.5 pl-4 py-1 leading-none">
+                {battleUi.lastActionTag && (
+                  <span className="ns-battle-callout-tag ctr-font-mono">
+                    {battleUi.lastActionTag}
+                  </span>
+                )}
+                <span className="ns-battle-callout-title ns-font-comic">
+                  {battleUi.lastActionLabel}
                 </span>
-              )}
-              <span className="ns-font-comic mt-0.5 text-[13px] tracking-[0.08em] text-white uppercase">
-                {battleUi.lastActionLabel}
-              </span>
+              </div>
             </div>
           </div>
         </div>
