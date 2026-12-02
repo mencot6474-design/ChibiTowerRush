@@ -15,10 +15,14 @@ import {
   autoEquipBestTeam,
   awakenChibi,
   buyShopMaterial,
+  claimAllDailyMissionRewards,
+  claimCodexMilestone,
+  claimDailyMissionReward,
   claimSevenDayLoginReward,
   computeMetaTeamStats,
   craftSixStarChibi,
   createInitialMetaSave,
+  encodeLoadoutPresetCode,
   enhanceGearItem,
   equipGearItem,
   equipSkillSlot,
@@ -27,12 +31,16 @@ import {
   fuseSevenStarChibi,
   getArtifactForgeCost,
   getAwakenCost,
+  getCodexMilestoneStatuses,
+  getDailyMissionsStatus,
   getEquippedGearBySlot,
   getEquippedGearItems,
   getSevenDayLoginStatus,
   getSlotEnhance,
   getSoulInheritCost,
   grantTutorialCompletionReward,
+  importLoadoutPresetCode,
+  recordDailyMissionProgress,
   levelUpSkill,
   loadMetaSave,
   loadMetaSaveSafe,
@@ -654,5 +662,80 @@ describe('MetaEngine (Equipment, Skill Loadout, Gacha & Save Migration)', () => 
     const autoTeamSave = autoEquipBestTeam(fused.save);
     expect(autoTeamSave.teamIds).toContain(SEVEN_STAR_CHIBI_IDS[0]);
     expect(autoTeamSave.presets[autoTeamSave.activePresetIndex].teamIds).toEqual(autoTeamSave.teamIds);
+  });
+
+  it('tracks and claims Codex collection milestones idempotently across save reload', () => {
+    let save = { ...createInitialMetaSave(), gems: 10000, gold: 50000 };
+    let seq = 0;
+    const variedRng = () => {
+      seq = (seq + 0.137) % 1;
+      return seq;
+    };
+    for (let i = 0; i < 4; i++) {
+      save = pullGacha(save, 'premium', 10, variedRng).save;
+    }
+
+    const statuses = getCodexMilestoneStatuses(save);
+    const chibi10 = statuses.find((m) => m.id === 'chibi_10')!;
+    expect(chibi10.claimable).toBe(true);
+
+    const claimed = claimCodexMilestone(save, 'chibi_10');
+    expect(claimed.claimed).toBe(true);
+    expect(claimed.gemsGained).toBe(150);
+    expect(claimed.save.gems).toBe(save.gems + 150);
+
+    // Duplicate claim is blocked
+    const dup = claimCodexMilestone(claimed.save, 'chibi_10');
+    expect(dup.claimed).toBe(false);
+
+    const reloaded = loadMetaSaveSafe(serializeMetaSave(claimed.save));
+    expect(reloaded.status).toBe('ok');
+    expect(reloaded.save.claimedCodexMilestones).toContain('chibi_10');
+  });
+
+  it('tracks UTC daily missions, resets on new UTC date, and claims rewards cleanly', () => {
+    let save = createInitialMetaSave();
+    save = recordDailyMissionProgress(save, 'clear_floors', 10, '2026-12-02');
+    save = recordDailyMissionProgress(save, 'defeat_boss', 1, '2026-12-02');
+    save = recordDailyMissionProgress(save, 'upgrade_or_summon', 1, '2026-12-02');
+
+    const dayStatus = getDailyMissionsStatus(save, '2026-12-02');
+    expect(dayStatus.find((m) => m.id === 'clear_floors')?.claimable).toBe(true);
+    expect(dayStatus.find((m) => m.id === 'defeat_boss')?.claimable).toBe(true);
+
+    const one = claimDailyMissionReward(save, 'clear_floors', '2026-12-02');
+    expect(one.claimed).toBe(true);
+    expect(one.gemsGained).toBe(250);
+
+    const all = claimAllDailyMissionRewards(one.save, '2026-12-02');
+    expect(all.claimedCount).toBe(2);
+    expect(all.gemsGained).toBe(300);
+    expect(all.goldGained).toBe(1500);
+    expect(all.essenceGained).toBe(35);
+
+    // Reload preserves progress for same UTC date, resets cleanly next UTC day
+    const reloaded = loadMetaSaveSafe(serializeMetaSave(all.save));
+    expect(getDailyMissionsStatus(reloaded.save, '2026-12-02').find((m) => m.id === 'clear_floors')?.claimed).toBe(true);
+    const nextDay = getDailyMissionsStatus(reloaded.save, '2026-12-03');
+    expect(nextDay.every((m) => m.progress === 0 && !m.claimed)).toBe(true);
+  });
+
+  it('encodes and imports LoadoutPreset share codes safely with unowned-item fallback', () => {
+    let richSave = { ...createInitialMetaSave(), gems: 5000, gold: 20000 };
+    richSave = pullGacha(richSave, 'premium', 10, () => 0.15).save;
+    richSave = autoEquipBestTeam(richSave);
+    const code = encodeLoadoutPresetCode(richSave, 0);
+    expect(code.startsWith('CTR1:')).toBe(true);
+
+    // Fresh account imports rich preset cleanly without unowned leakage
+    const fresh = createInitialMetaSave();
+    const imported = importLoadoutPresetCode(fresh, code, 1);
+    expect(imported.ok).toBe(true);
+    expect(imported.save.activePresetIndex).toBe(1);
+    expect(imported.save.teamIds.every((id) => Boolean(imported.save.owned[id]))).toBe(true);
+
+    // Rejects invalid code
+    const bad = importLoadoutPresetCode(fresh, 'INVALID:123', 0);
+    expect(bad.ok).toBe(false);
   });
 });

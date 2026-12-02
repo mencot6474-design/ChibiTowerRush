@@ -4043,27 +4043,18 @@ export interface CombatEventSchedule {
  */
 export function computeCombatEventSchedule(
   events: readonly CombatVisualEvent[],
-  reducedMotion = false,
-  speedMultiplier: 1 | 1.5 = 1,
+  _reducedMotion = false,
+  speedMultiplier: 1 | 1.5 | 2 = 1,
 ): CombatEventSchedule {
-  const speedDiv = !reducedMotion && speedMultiplier > 1 ? speedMultiplier : 1;
+  // Calm Mode (reducedMotion) softens camera shake/flashes/arcs visually,
+  // never skipping combat pacing or action lockouts (prevents auto-farm speed exploits).
+  const speedDiv = speedMultiplier > 1 ? speedMultiplier : 1;
   const n = events.length;
   if (n === 0) {
     return {
       delays: [],
       playerHitStepSec: 0,
-      lockDurationSec: reducedMotion
-        ? COMBAT_REDUCED_MOTION_PACING_SEC
-        : Math.max(COMBAT_REDUCED_MOTION_PACING_SEC, COMBAT_ACTION_PACING_SEC / speedDiv),
-      outcomeDelaySec: 0,
-    };
-  }
-
-  if (reducedMotion) {
-    return {
-      delays: new Array<number>(n).fill(0),
-      playerHitStepSec: 0,
-      lockDurationSec: COMBAT_REDUCED_MOTION_PACING_SEC,
+      lockDurationSec: Math.max(COMBAT_REDUCED_MOTION_PACING_SEC, COMBAT_ACTION_PACING_SEC / speedDiv),
       outcomeDelaySec: 0,
     };
   }
@@ -4201,10 +4192,24 @@ export type AutoCombatAction =
   | { kind: 'basic' }
   | { kind: 'endTurn' };
 
+const TIME_TRAVEL_EOT_TRIGGERS: ReadonlySet<PassiveDef['trigger']> = new Set([
+  'eotDamage',
+  'eotBuffBarrage',
+  'eotGuard',
+  'eotHeal',
+  'eotBleed',
+  'eotCurse',
+]);
+
+function hasTimeTravelEotPassive(passives: readonly PassiveDef[]): boolean {
+  return passives.some((p) => TIME_TRAVEL_EOT_TRIGGERS.has(p.trigger));
+}
+
 /**
  * Selects the next high-value tactical action for AUTO-battle mode using live combat previews:
  * - Builds Combo streaks cleanly toward Minor / Major / x10 milestones instead of breaking at x1
  * - Triggers Cross-Combo Switches at Major+ Guard Break, Prismatic Shift, x5+ CD Haste, or 5+ Sigil Shatter
+ * - Triggers Time Travel ONLY when active Chibi has an EoT passive (and tags into bench EoT Chibis when ready)
  * - Prioritizes Sigil detonations, Action Buff Barrages, comboBlend extensions, and defensive Guard vs lethal intents
  * - Respects Boss Counter-Passives (Temporal Tax, Obsidian Thorns, Solar Phase Gate, Astral Siphon, Permafrost Lock)
  */
@@ -4238,6 +4243,17 @@ export function chooseAutoCombatAction(state: CombatState): AutoCombatAction {
   const needCounterShield = hasCounterThreat && state.playerGuard === 0;
   const needDefense = needCounterShield || incomingThreat || (lowHp && state.playerGuard < Math.max(20, intent.totalDamage));
   const activeUnitArch = getChibiById(state.slots[state.activeSlotIndex].chibiId).archetype;
+  const activeHasEot = hasTimeTravelEotPassive(getEffectivePassives(state));
+  const timeTravelReady = state.skills.some((slot) => {
+    if (slot.currentCooldown > 0 || (slot.lockedTurns ?? 0) > 0) return false;
+    return getSkillById(slot.skillId).effects.some((e) => e.kind === 'timeTravel') && state.ap >= 1;
+  });
+  const hasFreeNonTimeTravelSkill = state.skills.some((slot) => {
+    if (slot.currentCooldown > 0 || (slot.lockedTurns ?? 0) > 0) return false;
+    const sDef = getSkillById(slot.skillId);
+    if (sDef.effects.some((e) => e.kind === 'timeTravel')) return false;
+    return sDef.cooldown > 0 && getEffectiveSkillApCost(state, sDef.apCost, slot) === 0;
+  });
 
   // Evaluate usable skills first so Switch logic knows whether the streak can still be extended
   interface ScoredSkill {
@@ -4254,6 +4270,8 @@ export function chooseAutoCombatAction(state: CombatState): AutoCombatAction {
     const slot = state.skills[i];
     if (slot.currentCooldown > 0 || (slot.lockedTurns ?? 0) > 0) continue;
     const def = getSkillById(slot.skillId);
+    const hasTimeTravel = def.effects.some((e) => e.kind === 'timeTravel');
+    if (hasTimeTravel && !activeHasEot) continue;
     const apCost = getEffectiveSkillApCost(state, def.apCost, slot);
     if (def.consumeAllAp) {
       if (state.ap <= 0) continue;
@@ -4269,7 +4287,6 @@ export function chooseAutoCombatAction(state: CombatState): AutoCombatAction {
     const isSustain = def.effects.some((e) => e.kind === 'heal' || e.kind === 'guard');
     const isGuard = def.effects.some((e) => e.kind === 'guard');
     const isDamage = def.effects.some((e) => e.kind === 'damage' || e.kind === 'buffScaleDamage');
-    const hasTimeTravel = def.effects.some((e) => e.kind === 'timeTravel');
     const totalHits = def.effects.reduce((acc, e) => (e.kind === 'damage' ? acc + (e.hits ?? 1) : acc), 0);
 
     // 1. Combo streak alignment & Milestone sniping
@@ -4307,7 +4324,7 @@ export function chooseAutoCombatAction(state: CombatState): AutoCombatAction {
 
     // 3. Balanced Survival vs Offense (defend when low HP / lethal / 0 Guard vs Counter; otherwise press damage!)
     if (needDefense && isSustain) score += incomingThreat || needCounterShield ? 42 : 28;
-    else if (!needDefense && isGuard && !isDamage) score -= 18;
+    else if (!needDefense && isGuard && !isDamage && apCost > 0) score -= 18;
     if (needCounterShield) {
       if (isGuard) score += 46;
       else if (isDamage) score -= totalHits >= 2 ? 38 : 22;
@@ -4322,11 +4339,17 @@ export function chooseAutoCombatAction(state: CombatState): AutoCombatAction {
       if (isSustain || apCost === 0) score += 16;
     }
 
-    // 4. Special skills (Time Travel, ConsumeAllAp)
+    // 4. Special skills (Time Travel for EoT-passive Chibis, ConsumeAllAp finishers)
     if (hasTimeTravel) {
-      score += isTemporalTax ? -20 : state.ap >= 4 ? 32 : -12;
-    }
-    if (def.consumeAllAp) {
+      if (isTemporalTax) {
+        score = -20;
+      } else {
+        score = state.ap >= 3 ? 130 : state.ap === 2 ? 96 : 34;
+        if (hasFreeNonTimeTravelSkill) {
+          score -= 95; // fire free 0-AP setup/buff skills first before spending remaining AP on Time Travel
+        }
+      }
+    } else if (def.consumeAllAp) {
       score += comboCount >= 5 || !hasCheaperSetup ? 26 : -24;
     }
     if (isDamage) score += 8;
@@ -4341,6 +4364,12 @@ export function chooseAutoCombatAction(state: CombatState): AutoCombatAction {
   let bestSwitchSlot: (0 | 1 | 2) | null = null;
   let bestSwitchScore = 0;
 
+  const anyBenchHasEot =
+    timeTravelReady &&
+    !activeHasEot &&
+    state.slots.some(
+      (_s, i) => i !== state.activeSlotIndex && hasTimeTravelEotPassive(getEffectivePassives({ slots: state.slots, activeSlotIndex: i as 0 | 1 | 2 })),
+    );
   if (state.slots.length > 1 && state.ap >= state.switchCost && (!isTemporalTax || actionsTaken < 4)) {
     const canAffordFreeOrForced =
       state.switchCost === 0 ||
@@ -4348,7 +4377,8 @@ export function chooseAutoCombatAction(state: CombatState): AutoCombatAction {
         ((adaptedStat !== null && adaptedStat === activeComboStat) ||
           (isBossInvuln && comboCount === 10) ||
           needCounterShield ||
-          incomingThreat));
+          incomingThreat ||
+          (anyBenchHasEot && !isTemporalTax && state.ap >= 3)));
 
     if (canAffordFreeOrForced) {
       const hasOnSwitchGuardRelic = state.relicIds.some((rid) => getRelicById(rid).effect.kind === 'onSwitchGuard');
@@ -4359,6 +4389,10 @@ export function chooseAutoCombatAction(state: CombatState): AutoCombatAction {
         const switchArch = switchDef.archetype;
         const switchAbility = getSwitchAbilityById(switchDef.switchAbilityId);
         const switchPassives = getEffectivePassives({ slots: state.slots, activeSlotIndex: slotIdx });
+        const switchHasEot = hasTimeTravelEotPassive(switchPassives);
+        const apAfterSwitch = state.ap - state.switchCost;
+        const eotTagReady =
+          timeTravelReady && !activeHasEot && switchHasEot && !isTemporalTax && apAfterSwitch >= 2;
         const grantsSwitchGuard =
           hasOnSwitchGuardRelic ||
           switchAbility.effects.some((e) => e.kind === 'guard') ||
@@ -4377,8 +4411,15 @@ export function chooseAutoCombatAction(state: CombatState): AutoCombatAction {
           if (switchArch === 'MHP') swScore += 14;
         }
 
-        // 2. Offense handoff: when safe (!needDefense) and currently on MHP, switch back to a DPS unit (STR/AGI/INT)!
-        if (!needDefense && activeUnitArch === 'MHP' && isDpsUnit && state.switchCost === 0) {
+        // 2. Offense handoff: when safe (!needDefense) and currently on MHP, switch back to a DPS unit (STR/AGI/INT),
+        // unless the active MHP unit is about to fire Time Travel with its own EoT passive!
+        if (
+          !needDefense &&
+          activeUnitArch === 'MHP' &&
+          isDpsUnit &&
+          state.switchCost === 0 &&
+          !(activeHasEot && timeTravelReady && !isTemporalTax && state.ap >= 2)
+        ) {
           if (activeComboStat === switchArch) {
             swScore += 108; // extends existing DPS combo with DPS unit passives!
           } else if (activeComboStat === 'MHP' && comboCount >= 2) {
@@ -4386,6 +4427,15 @@ export function chooseAutoCombatAction(state: CombatState): AutoCombatAction {
           } else if (state.ap > 0) {
             swScore += 90; // tag into DPS unit while AP remains!
           }
+        }
+
+        // 3. Time Travel + EoT Passive synergy: tag into a bench EoT Chibi when Time Travel is ready
+        if (
+          eotTagReady &&
+          (!needDefense || grantsSwitchGuard) &&
+          (comboCount === 0 || !thresholds || comboCount >= thresholds.minor || !hasUsableContinue)
+        ) {
+          swScore += apAfterSwitch >= 3 ? 76 : 60;
         }
 
         if (activeComboStat !== null && switchArch !== activeComboStat) {
@@ -4402,7 +4452,8 @@ export function chooseAutoCombatAction(state: CombatState): AutoCombatAction {
             adaptedStat !== activeComboStat &&
             shatter.stacks < 5 &&
             !(grantsSwitchGuard && needDefense) &&
-            !(activeUnitArch === 'MHP' && isDpsUnit && !needDefense)
+            !(activeUnitArch === 'MHP' && isDpsUnit && !needDefense) &&
+            !eotTagReady
           ) {
             swScore -= 40;
           }
@@ -4411,8 +4462,8 @@ export function chooseAutoCombatAction(state: CombatState): AutoCombatAction {
           if (grantsSwitchGuard && needDefense) swScore += 55;
         }
 
-        // When safe (!needDefense), never randomly tag into MHP over DPS units unless breaking invuln or 5+ Sigils
-        if (!needDefense && switchArch === 'MHP' && shatter.stacks < 5 && !(isBossInvuln && comboCount === 10)) {
+        // When safe (!needDefense), never randomly tag into MHP over DPS units unless breaking invuln, 5+ Sigils, or EoT Time Travel tag
+        if (!needDefense && switchArch === 'MHP' && shatter.stacks < 5 && !(isBossInvuln && comboCount === 10) && !eotTagReady) {
           swScore -= 35;
         }
 

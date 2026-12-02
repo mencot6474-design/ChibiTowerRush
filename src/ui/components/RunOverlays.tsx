@@ -385,7 +385,7 @@ export function RunTopBar({
         );
       })()}
 
-      {/* Row 4: Slim Docked Event Toast (never floating aimlessly in the middle of the stage) */}
+      {/* Row 4: Slim Docked Event Toast & Save Notice Alert */}
       {eventNotice && (
         <div className="shb-toast pointer-events-none flex items-center gap-1.5 px-2.5 py-1">
           <img
@@ -529,7 +529,7 @@ export function LoadoutModal({
   const tabs: Array<{ id: BackpackTab; label: string; count: number | string }> = [
     { id: 'gear', label: 'GEAR', count: run.equippedGear.length },
     { id: 'skills', label: 'SKILLS', count: run.equippedSkills.length },
-    { id: 'relics', label: `RELICS`, count: `${run.relicIds.length}/${MAX_ACTIVE_RELICS}` },
+    { id: 'relics', label: 'RELICS', count: `${run.relicIds.length}/${MAX_ACTIVE_RELICS}` },
     { id: 'status', label: 'RUN', count: statusCount },
   ];
   const safeTab: BackpackTab = tabs.some((t) => t.id === activeTab) ? activeTab : 'gear';

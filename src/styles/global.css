@@ -4834,3 +4834,64 @@ canvas {
 .ctr-reduced-motion .lb-modal-crisp {
   animation: none !important;
 }
+
+/* === SHIBUYA ARMORED HUD CHIPS === */
+.shb-hud-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transform: skewX(-9deg);
+  border: 2px solid rgba(255, 255, 255, 0.65);
+  background: linear-gradient(180deg, #1a2136 0%, #0d111d 55%, #070910 100%);
+  color: #e2e8f0;
+  box-shadow:
+    2.5px 2.5px 0 #06070b,
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.22);
+  transition: filter 0.12s ease, border-color 0.12s ease, box-shadow 0.1s ease, transform 0.08s ease;
+}
+
+.shb-hud-chip::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 7px;
+  height: 7px;
+  background: rgba(6, 7, 11, 0.5);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  pointer-events: none;
+}
+
+.shb-hud-chip > * {
+  transform: skewX(9deg);
+}
+
+.shb-hud-chip:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.shb-hud-chip:active:not(:disabled) {
+  transform: skewX(-9deg) translate(1px, 1px);
+  box-shadow: 1px 1px 0 #06070b;
+}
+
+.shb-hud-chip-yellow {
+  border-color: #06070b;
+  background: linear-gradient(180deg, #fff34f 0%, #f3e600 58%, #d4a600 100%);
+  color: #06070b;
+  box-shadow:
+    2.5px 2.5px 0 #ff1e5a,
+    4px 4px 0 #06070b,
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.65);
+}
+
+.shb-hud-chip-cyan {
+  border-color: #06070b;
+  background: linear-gradient(180deg, #67f5ff 0%, #00e5ff 58%, #009fb8 100%);
+  color: #06070b;
+  box-shadow:
+    2.5px 2.5px 0 #06070b,
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.6);
+}

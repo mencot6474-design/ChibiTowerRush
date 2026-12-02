@@ -36,6 +36,8 @@ import {
   EQUIPMENT_SLOTS,
   type CombatSkillSlot,
   type CoreStats,
+  type DailyMissionId,
+  type DailyMissionState,
   type EquipGachaPullResult,
   type EquipmentSlot,
   type EquippedChibiSlot,
@@ -564,6 +566,33 @@ function parseMetaSaveStrict(rawJson: string): ParseMetaSaveOutcome {
               ),
             )
           : [],
+        claimedCodexMilestones: Array.isArray(parsed.claimedCodexMilestones)
+          ? Array.from(
+              new Set(parsed.claimedCodexMilestones.filter((id): id is string => typeof id === 'string')),
+            )
+          : [],
+        dailyMissions:
+          parsed.dailyMissions &&
+          typeof parsed.dailyMissions === 'object' &&
+          typeof (parsed.dailyMissions as DailyMissionState).dateKey === 'string'
+            ? {
+                dateKey: (parsed.dailyMissions as DailyMissionState).dateKey,
+                progress:
+                  (parsed.dailyMissions as DailyMissionState).progress &&
+                  typeof (parsed.dailyMissions as DailyMissionState).progress === 'object'
+                    ? { ...(parsed.dailyMissions as DailyMissionState).progress }
+                    : {},
+                claimed: Array.isArray((parsed.dailyMissions as DailyMissionState).claimed)
+                  ? (parsed.dailyMissions as DailyMissionState).claimed.filter(
+                      (id): id is DailyMissionId =>
+                        id === 'clear_floors' ||
+                        id === 'defeat_boss' ||
+                        id === 'combat_actions' ||
+                        id === 'upgrade_or_summon',
+                    )
+                  : [],
+              }
+            : undefined,
         lastDailyDateKey: typeof parsed.lastDailyDateKey === 'string' ? parsed.lastDailyDateKey : null,
         dailyBestFloor: Math.max(0, Math.floor(Number(parsed.dailyBestFloor) || 0)),
         totalRuns,
@@ -1811,5 +1840,435 @@ export function grantTutorialCompletionReward(save: MetaSaveState): {
     },
     grantedGems: TUTORIAL_COMPLETION_GEMS,
     grantedGold: TUTORIAL_COMPLETION_GOLD,
+  };
+}
+
+// === CODEX COLLECTION MILESTONES ===
+export type CodexMilestoneCategory = 'chibis' | 'gear' | 'skills';
+
+export interface CodexMilestoneDef {
+  id: string;
+  category: CodexMilestoneCategory;
+  threshold: number;
+  gemReward: number;
+}
+
+export interface CodexMilestoneStatus extends CodexMilestoneDef {
+  current: number;
+  claimed: boolean;
+  claimable: boolean;
+}
+
+export const CODEX_MILESTONES: readonly CodexMilestoneDef[] = [
+  { id: 'chibi_10', category: 'chibis', threshold: 10, gemReward: 150 },
+  { id: 'chibi_25', category: 'chibis', threshold: 25, gemReward: 300 },
+  { id: 'chibi_50', category: 'chibis', threshold: 50, gemReward: 600 },
+  { id: 'chibi_75', category: 'chibis', threshold: 75, gemReward: 1000 },
+  { id: 'chibi_92', category: 'chibis', threshold: 92, gemReward: 2000 },
+  { id: 'gear_6', category: 'gear', threshold: 6, gemReward: 100 },
+  { id: 'gear_12', category: 'gear', threshold: 12, gemReward: 200 },
+  { id: 'gear_24', category: 'gear', threshold: 24, gemReward: 400 },
+  { id: 'gear_36', category: 'gear', threshold: 36, gemReward: 800 },
+  { id: 'skill_10', category: 'skills', threshold: 10, gemReward: 100 },
+  { id: 'skill_25', category: 'skills', threshold: 25, gemReward: 250 },
+  { id: 'skill_45', category: 'skills', threshold: 45, gemReward: 500 },
+  { id: 'skill_61', category: 'skills', threshold: 61, gemReward: 1000 },
+];
+
+export function getCodexOwnedCounts(
+  save: Pick<MetaSaveState, 'owned' | 'equipmentInventory' | 'ownedSkills'>,
+): Record<CodexMilestoneCategory, number> {
+  const uniqueGear = new Set(save.equipmentInventory.map((it) => it.defId));
+  return {
+    chibis: CHIBI_CATALOG.filter((c) => Boolean(save.owned[c.id])).length,
+    gear: EQUIPMENT_CATALOG.filter((e) => uniqueGear.has(e.id)).length,
+    skills: SKILL_CATALOG.filter((s) => Boolean(save.ownedSkills[s.id])).length,
+  };
+}
+
+export function getCodexMilestoneStatuses(save: MetaSaveState): CodexMilestoneStatus[] {
+  const counts = getCodexOwnedCounts(save);
+  const claimedSet = new Set(save.claimedCodexMilestones ?? []);
+  return CODEX_MILESTONES.map((def) => {
+    const current = counts[def.category];
+    const claimed = claimedSet.has(def.id);
+    return {
+      ...def,
+      current,
+      claimed,
+      claimable: !claimed && current >= def.threshold,
+    };
+  });
+}
+
+export function hasClaimableCodexMilestone(save: MetaSaveState): boolean {
+  return getCodexMilestoneStatuses(save).some((m) => m.claimable);
+}
+
+export function claimCodexMilestone(
+  save: MetaSaveState,
+  milestoneId: string,
+): { save: MetaSaveState; claimed: boolean; gemsGained: number } {
+  const status = getCodexMilestoneStatuses(save).find((m) => m.id === milestoneId);
+  if (!status || !status.claimable) {
+    return { save, claimed: false, gemsGained: 0 };
+  }
+  const prevClaimed = save.claimedCodexMilestones ?? [];
+  return {
+    save: {
+      ...save,
+      gems: save.gems + status.gemReward,
+      claimedCodexMilestones: [...prevClaimed, status.id],
+    },
+    claimed: true,
+    gemsGained: status.gemReward,
+  };
+}
+
+// === DAILY MISSIONS (UTC RESET) ===
+export interface DailyMissionDef {
+  id: DailyMissionId;
+  target: number;
+  titleEn: string;
+  titleId: string;
+  goldReward: number;
+  gemsReward: number;
+  essenceReward: number;
+}
+
+export interface DailyMissionStatus extends DailyMissionDef {
+  progress: number;
+  completed: boolean;
+  claimed: boolean;
+  claimable: boolean;
+}
+
+export const DAILY_MISSION_DEFS: readonly DailyMissionDef[] = [
+  {
+    id: 'clear_floors',
+    target: 10,
+    titleEn: 'Clear 10 Tower Floors',
+    titleId: 'Selesaikan 10 Lantai Tower',
+    goldReward: 0,
+    gemsReward: 250,
+    essenceReward: 0,
+  },
+  {
+    id: 'defeat_boss',
+    target: 1,
+    titleEn: 'Defeat 1 Sector Boss',
+    titleId: 'Kalahkan 1 Boss Sektor',
+    goldReward: 0,
+    gemsReward: 300,
+    essenceReward: 20,
+  },
+  {
+    id: 'combat_actions',
+    target: 15,
+    titleEn: 'Use 15 Skills or Tag Switches',
+    titleId: 'Gunakan 15 Skill atau Tag Switch',
+    goldReward: 1500,
+    gemsReward: 0,
+    essenceReward: 0,
+  },
+  {
+    id: 'upgrade_or_summon',
+    target: 1,
+    titleEn: 'Enhance Gear, Level Skill, or Summon',
+    titleId: 'Enhance Gear, Upgrade Skill, atau Gacha',
+    goldReward: 1500,
+    gemsReward: 0,
+    essenceReward: 15,
+  },
+];
+
+function resolveDailyMissionState(
+  save: Pick<MetaSaveState, 'dailyMissions'>,
+  todayUtc: string = getUtcLoginDateKey(),
+): DailyMissionState {
+  const existing = save.dailyMissions;
+  if (existing && existing.dateKey === todayUtc) {
+    return {
+      dateKey: todayUtc,
+      progress: { ...existing.progress },
+      claimed: [...existing.claimed],
+    };
+  }
+  return {
+    dateKey: todayUtc,
+    progress: {},
+    claimed: [],
+  };
+}
+
+export function getDailyMissionsStatus(
+  save: Pick<MetaSaveState, 'dailyMissions'>,
+  todayUtc: string = getUtcLoginDateKey(),
+): DailyMissionStatus[] {
+  const state = resolveDailyMissionState(save, todayUtc);
+  const claimedSet = new Set(state.claimed);
+  return DAILY_MISSION_DEFS.map((def) => {
+    const raw = Math.max(0, Math.floor(state.progress[def.id] ?? 0));
+    const progress = Math.min(def.target, raw);
+    const completed = progress >= def.target;
+    const claimed = claimedSet.has(def.id);
+    return {
+      ...def,
+      progress,
+      completed,
+      claimed,
+      claimable: completed && !claimed,
+    };
+  });
+}
+
+export function hasClaimableDailyMission(
+  save: Pick<MetaSaveState, 'dailyMissions'>,
+  todayUtc: string = getUtcLoginDateKey(),
+): boolean {
+  return getDailyMissionsStatus(save, todayUtc).some((m) => m.claimable);
+}
+
+export function recordDailyMissionProgress(
+  save: MetaSaveState,
+  missionId: DailyMissionId,
+  amount = 1,
+  todayUtc: string = getUtcLoginDateKey(),
+): MetaSaveState {
+  const delta = Math.max(0, Math.floor(amount));
+  if (delta === 0) return save;
+  const def = DAILY_MISSION_DEFS.find((m) => m.id === missionId);
+  if (!def) return save;
+  const state = resolveDailyMissionState(save, todayUtc);
+  const prev = Math.max(0, Math.floor(state.progress[missionId] ?? 0));
+  const next = Math.min(def.target, prev + delta);
+  if (next === prev && save.dailyMissions?.dateKey === todayUtc) return save;
+  return {
+    ...save,
+    dailyMissions: {
+      dateKey: todayUtc,
+      progress: { ...state.progress, [missionId]: next },
+      claimed: state.claimed,
+    },
+  };
+}
+
+export function claimDailyMissionReward(
+  save: MetaSaveState,
+  missionId: DailyMissionId,
+  todayUtc: string = getUtcLoginDateKey(),
+): {
+  save: MetaSaveState;
+  claimed: boolean;
+  goldGained: number;
+  gemsGained: number;
+  essenceGained: number;
+} {
+  const status = getDailyMissionsStatus(save, todayUtc).find((m) => m.id === missionId);
+  if (!status || !status.claimable) {
+    return { save, claimed: false, goldGained: 0, gemsGained: 0, essenceGained: 0 };
+  }
+  const state = resolveDailyMissionState(save, todayUtc);
+  return {
+    save: {
+      ...save,
+      gold: save.gold + status.goldReward,
+      gems: save.gems + status.gemsReward,
+      essence: save.essence + status.essenceReward,
+      dailyMissions: {
+        dateKey: todayUtc,
+        progress: state.progress,
+        claimed: [...state.claimed, status.id],
+      },
+    },
+    claimed: true,
+    goldGained: status.goldReward,
+    gemsGained: status.gemsReward,
+    essenceGained: status.essenceReward,
+  };
+}
+
+export function claimAllDailyMissionRewards(
+  save: MetaSaveState,
+  todayUtc: string = getUtcLoginDateKey(),
+): {
+  save: MetaSaveState;
+  claimedCount: number;
+  goldGained: number;
+  gemsGained: number;
+  essenceGained: number;
+} {
+  let nextSave = save;
+  let claimedCount = 0;
+  let goldGained = 0;
+  let gemsGained = 0;
+  let essenceGained = 0;
+  for (const m of getDailyMissionsStatus(save, todayUtc)) {
+    if (!m.claimable) continue;
+    const res = claimDailyMissionReward(nextSave, m.id, todayUtc);
+    if (res.claimed) {
+      nextSave = res.save;
+      claimedCount += 1;
+      goldGained += res.goldGained;
+      gemsGained += res.gemsGained;
+      essenceGained += res.essenceGained;
+    }
+  }
+  return { save: nextSave, claimedCount, goldGained, gemsGained, essenceGained };
+}
+
+// === LOADOUT PRESET SHARE / IMPORT CODE ===
+const PRESET_CODE_PREFIX = 'CTR1:';
+
+interface SharedPresetPayload {
+  t: [string, string, string];
+  a: string | null;
+  g: Partial<Record<EquipmentSlot, string | null>>;
+  s: [string | null, string | null, string | null, string | null];
+}
+
+function encodeUtf8Base64Url(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeUtf8Base64Url(b64url: string): string {
+  const padded = b64url.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64url.length + 3) % 4);
+  const bin = atob(padded);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+export function encodeLoadoutPresetCode(save: MetaSaveState, presetIndex: 0 | 1 | 2 = save.activePresetIndex): string {
+  const preset = save.presets[presetIndex] ?? save.presets[0];
+  const gearDefIds: Partial<Record<EquipmentSlot, string | null>> = {};
+  for (const slot of EQUIPMENT_SLOTS) {
+    const uid = preset.gear?.[slot] ?? null;
+    if (!uid) {
+      gearDefIds[slot] = null;
+      continue;
+    }
+    const found = save.equipmentInventory.find((it) => it.uid === uid);
+    gearDefIds[slot] = found ? found.defId : null;
+  }
+  const payload: SharedPresetPayload = {
+    t: [...preset.teamIds] as [string, string, string],
+    a: preset.artifactId ?? null,
+    g: gearDefIds,
+    s: [...preset.skills] as [string | null, string | null, string | null, string | null],
+  };
+  return PRESET_CODE_PREFIX + encodeUtf8Base64Url(JSON.stringify(payload));
+}
+
+export function importLoadoutPresetCode(
+  save: MetaSaveState,
+  rawCode: string,
+  targetPresetIndex: 0 | 1 | 2 = save.activePresetIndex,
+): { save: MetaSaveState; ok: boolean; message: string; missingCount: number } {
+  const trimmed = rawCode.trim();
+  if (!trimmed.startsWith(PRESET_CODE_PREFIX)) {
+    return { save, ok: false, message: 'Invalid code format (must start with CTR1:).', missingCount: 0 };
+  }
+
+  let parsed: SharedPresetPayload;
+  try {
+    parsed = JSON.parse(decodeUtf8Base64Url(trimmed.slice(PRESET_CODE_PREFIX.length))) as SharedPresetPayload;
+  } catch {
+    return { save, ok: false, message: 'Corrupted or unreadable preset code.', missingCount: 0 };
+  }
+
+  if (!parsed || !Array.isArray(parsed.t) || parsed.t.length < 3 || !Array.isArray(parsed.s)) {
+    return { save, ok: false, message: 'Incomplete preset payload.', missingCount: 0 };
+  }
+
+  let missingCount = 0;
+  const ownedChibiIds = Object.keys(save.owned);
+  const nextTeam: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const cid = parsed.t[i];
+    if (typeof cid === 'string' && save.owned[cid] && !nextTeam.includes(cid)) {
+      nextTeam.push(cid);
+    } else {
+      missingCount += 1;
+      const fallback = ownedChibiIds.find((id) => !nextTeam.includes(id)) ?? save.teamIds[i] ?? STARTER_CHIBI_IDS[i];
+      nextTeam.push(fallback);
+    }
+  }
+
+  let nextArtifact: string | null = null;
+  if (typeof parsed.a === 'string') {
+    if (save.unlockedArtifactIds.includes(parsed.a)) {
+      nextArtifact = parsed.a;
+    } else {
+      missingCount += 1;
+      nextArtifact = save.equippedArtifactId;
+    }
+  }
+
+  const nextGear: Partial<Record<EquipmentSlot, string | null>> = {};
+  for (const slot of EQUIPMENT_SLOTS) {
+    const defId = parsed.g?.[slot] ?? null;
+    if (!defId) {
+      nextGear[slot] = null;
+      continue;
+    }
+    const matching = save.equipmentInventory
+      .filter((it) => it.defId === defId)
+      .sort((a, b) => computeEquipmentPower(b) - computeEquipmentPower(a));
+    if (matching.length > 0) {
+      nextGear[slot] = matching[0].uid;
+    } else {
+      missingCount += 1;
+      nextGear[slot] = save.presets[targetPresetIndex]?.gear?.[slot] ?? null;
+    }
+  }
+
+  const nextSkills: [string | null, string | null, string | null, string | null] = [null, null, null, null];
+  const usedSkills = new Set<string>();
+  for (let i = 0; i < 4; i++) {
+    const sid = parsed.s[i];
+    if (typeof sid === 'string' && save.ownedSkills[sid] && !usedSkills.has(sid)) {
+      nextSkills[i] = sid;
+      usedSkills.add(sid);
+    } else if (sid) {
+      missingCount += 1;
+    }
+  }
+
+  const nextPresets: [LoadoutPreset, LoadoutPreset, LoadoutPreset] = [
+    save.presets[0],
+    save.presets[1],
+    save.presets[2],
+  ];
+  nextPresets[targetPresetIndex] = {
+    teamIds: nextTeam as [string, string, string],
+    artifactId: nextArtifact,
+    gear: nextGear,
+    skills: nextSkills,
+  };
+
+  const nextSave: MetaSaveState = {
+    ...save,
+    activePresetIndex: targetPresetIndex,
+    teamIds: nextTeam as [string, string, string],
+    equippedArtifactId: nextArtifact,
+    presets: nextPresets,
+  };
+
+  return {
+    save: nextSave,
+    ok: true,
+    message:
+      missingCount === 0
+        ? `Imported build into Preset P${targetPresetIndex + 1}!`
+        : `Imported P${targetPresetIndex + 1} (${missingCount} unowned item(s) substituted).`,
+    missingCount,
   };
 }

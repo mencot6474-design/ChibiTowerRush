@@ -117,6 +117,8 @@ export const ART_MANIFEST = {
     towerSquadStage: 'ui-kit/tower-squad-stage.webp',
     towerMissionTicket: 'ui-kit/tower-mission-ticket.webp',
     towerBtnCombo: 'ui-kit/tower-btn-combo.webp',
+    towerBtnCodex: 'ui-kit/tower-btn-codex.webp',
+    towerBtnDaily: 'ui-kit/tower-btn-daily.webp',
     towerBtnLogin: 'ui-kit/tower-btn-login.webp',
     towerBtnRank: 'ui-kit/tower-btn-rank.webp',
     rankCrownGold: 'ui-kit/rank-crown-gold.webp',

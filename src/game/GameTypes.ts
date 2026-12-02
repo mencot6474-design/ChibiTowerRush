@@ -1035,6 +1035,14 @@ export type TutorialStage =
   | 'lobby_gacha'
   | 'done';
 
+export type DailyMissionId = 'clear_floors' | 'defeat_boss' | 'combat_actions' | 'upgrade_or_summon';
+
+export interface DailyMissionState {
+  dateKey: string;
+  progress: Partial<Record<DailyMissionId, number>>;
+  claimed: DailyMissionId[];
+}
+
 export interface MetaSaveState {
   version: number;
   gold: number;
@@ -1049,6 +1057,8 @@ export interface MetaSaveState {
   nightmareBestFloor?: number;
   claimedFloorMilestones?: number[];
   claimedNightmareMilestones?: number[];
+  claimedCodexMilestones?: string[];
+  dailyMissions?: DailyMissionState;
   lastDailyDateKey?: string | null;
   dailyBestFloor?: number;
   loginDaysClaimed?: number;

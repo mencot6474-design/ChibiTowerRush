@@ -2142,11 +2142,119 @@ describe('CombatEngine (Skill Bar + Equipment Modifiers)', () => {
       { type: 'playerAttack' as const, chibiId: 'solar-striker', damage: 20, pierced: false, crit: false, stat: 'AGI' as const },
       { type: 'playerAttack' as const, chibiId: 'solar-striker', damage: 20, pierced: false, crit: false, stat: 'AGI' as const },
       { type: 'playerAttack' as const, chibiId: 'solar-striker', damage: 20, pierced: false, crit: false, stat: 'AGI' as const },
+      { type: 'victory' as const },
     ];
     const sched1x = computeCombatEventSchedule(multiEvents, false, 1);
     const sched15x = computeCombatEventSchedule(multiEvents, false, 1.5);
     expect(sched15x.playerHitStepSec).toBeCloseTo(sched1x.playerHitStepSec / 1.5, 4);
     expect(sched15x.delays[2]).toBeCloseTo(sched1x.delays[2] / 1.5, 4);
     expect(sched15x.lockDurationSec).toBeLessThan(sched1x.lockDurationSec);
+
+    // 7. Calm Mode (reducedMotion=true) preserves exact pacing & outcome deferral (no instant-hit auto-farm exploit)
+    const calm1x = computeCombatEventSchedule(multiEvents, true, 1);
+    const calm15x = computeCombatEventSchedule(multiEvents, true, 1.5);
+    const sched2x = computeCombatEventSchedule(multiEvents, false, 2);
+    const calm2x = computeCombatEventSchedule(multiEvents, true, 2);
+    expect(calm1x).toEqual(sched1x);
+    expect(calm15x).toEqual(sched15x);
+    expect(calm2x).toEqual(sched2x);
+    expect(sched2x.playerHitStepSec).toBeCloseTo(sched1x.playerHitStepSec / 2, 4);
+    expect(sched2x.lockDurationSec).toBeLessThan(sched15x.lockDurationSec);
+    expect(calm1x.outcomeDelaySec).toBeGreaterThan(0);
+    expect(calm1x.delays[2]).toBeGreaterThan(0);
+  });
+
+  it('AUTO restricts Time Travel to EoT-passive Chibis and tags into an EoT unit when Time Travel is ready', () => {
+    const nonEotSlots: [EquippedChibiSlot, EquippedChibiSlot, EquippedChibiSlot] = [
+      { chibiId: 'frost-vanguard', stars: 1, inheritedPassiveId: null },
+      { chibiId: 'azure-esper', stars: 1, inheritedPassiveId: null },
+      { chibiId: 'frost-vanguard', stars: 1, inheritedPassiveId: null },
+    ];
+    const nonEotSkills = makeSkills(['slash-strike', 'iron-guard', 'arcane-bolt', 'time-travel']);
+    const nonEotCombat = createCombatState({
+      floor: 1,
+      slots: nonEotSlots,
+      skills: nonEotSkills,
+      runLevel: 2,
+      currentHp: 300,
+      relicIds: [],
+      enemyChibiId: 'bramble-cat',
+      isBoss: false,
+      isElite: false,
+      rng: () => 0.5,
+    });
+
+    // 1. Even with 4 AP and all other skills on CD, a non-EoT Chibi never casts Time Travel in AUTO
+    const onlyTimeTravelReady = nonEotCombat.skills.map((s, idx) =>
+      idx === 3 ? s : { ...s, currentCooldown: 2 },
+    );
+    expect(chooseAutoCombatAction({ ...nonEotCombat, ap: 4, switchCost: 1, skills: onlyTimeTravelReady })).toEqual({
+      kind: 'basic',
+    });
+    expect(chooseAutoCombatAction({ ...nonEotCombat, activeSlotIndex: 1, ap: 4, skills: onlyTimeTravelReady })).toEqual({
+      kind: 'basic',
+    });
+    expect(chooseAutoCombatAction({ ...nonEotCombat, ap: 4 })).not.toEqual({ kind: 'skill', skillIndex: 3 });
+
+    // 2. When the active Chibi HAS an EoT passive (solar-striker), AUTO triggers Time Travel once 0-AP setup is done
+    const eotCombat = createCombatState({
+      floor: 1,
+      slots: makeSlots(),
+      skills: makeSkills(['slash-strike', 'overdrive-stance', 'arcane-bolt', 'time-travel']),
+      runLevel: 2,
+      currentHp: 300,
+      relicIds: [],
+      enemyChibiId: 'bramble-cat',
+      isBoss: false,
+      isElite: false,
+      rng: () => 0.5,
+    });
+    // 0-AP Overdrive Stance fires first (preserves AP), then Time Travel fires with full 3 AP
+    expect(chooseAutoCombatAction({ ...eotCombat, ap: 3 })).toEqual({ kind: 'skill', skillIndex: 1 });
+    const afterSetupSkills = eotCombat.skills.map((s, idx) =>
+      idx === 1 ? { ...s, currentCooldown: 2 } : s,
+    );
+    expect(chooseAutoCombatAction({ ...eotCombat, ap: 3, skills: afterSetupSkills })).toEqual({
+      kind: 'skill',
+      skillIndex: 3,
+    });
+
+    // 3. Echo-inherited EoT passive also unlocks Auto Time Travel
+    const echoEotSlots: [EquippedChibiSlot, EquippedChibiSlot, EquippedChibiSlot] = [
+      { chibiId: 'frost-vanguard', stars: 1, inheritedPassiveId: 'passive-eot-mend' },
+      { chibiId: 'azure-esper', stars: 1, inheritedPassiveId: null },
+      { chibiId: 'azure-esper', stars: 1, inheritedPassiveId: null },
+    ];
+    const echoState = { ...nonEotCombat, slots: echoEotSlots, ap: 3 };
+    expect(chooseAutoCombatAction(echoState)).toEqual({ kind: 'skill', skillIndex: 3 });
+
+    // 4. Starting on a non-EoT unit (slot 2 azure-esper) with EoT Chibi (slot 0 solar-striker) on bench & Time Travel ready:
+    // AUTO tags into the EoT unit first, then fires Time Travel
+    const benchEotState = {
+      ...eotCombat,
+      activeSlotIndex: 2 as const,
+      switchCost: 0,
+      ap: 3,
+      skills: afterSetupSkills,
+    };
+    const tagAction = chooseAutoCombatAction(benchEotState);
+    expect(tagAction).toEqual({ kind: 'switch', slotIndex: 0 });
+    const afterSwitch = switchActiveChibi(benchEotState, 0, () => 0.5);
+    expect(chooseAutoCombatAction(afterSwitch)).toEqual({ kind: 'skill', skillIndex: 3 });
+
+    // 5. Against Chrono Sovereign (Temporal Tax caps Time Travel to 1 cycle), EoT Chibi avoids wasting 4 AP on Time Travel
+    const chronoBoss = createCombatState({
+      floor: 60,
+      slots: makeSlots(),
+      skills: makeSkills(['slash-strike', 'iron-guard', 'arcane-bolt', 'time-travel']),
+      runLevel: 20,
+      currentHp: 800,
+      relicIds: [],
+      enemyChibiId: 'chrono-sovereign',
+      isBoss: true,
+      isElite: false,
+      rng: () => 0.5,
+    });
+    expect(chooseAutoCombatAction({ ...chronoBoss, ap: 4 })).not.toEqual({ kind: 'skill', skillIndex: 3 });
   });
 });

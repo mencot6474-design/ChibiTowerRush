@@ -516,8 +516,8 @@ export function SettingsModal({ settings, save, controller }: SettingsModalProps
                   </div>
                   <p className="text-[9px] leading-[1.35] font-medium text-slate-200">
                     {isId
-                      ? 'Screen shake penuh, hit-stop impact, kilat slash & video cutscene.'
-                      : 'Full screen shake, hit-stop punch, slash flash & video cutscenes.'}
+                      ? 'Kamera stabil, hit-stop impact, kilat slash & video cutscene.'
+                      : 'Steady camera, hit-stop punch, slash flash & video cutscenes.'}
                   </p>
                 </button>
 

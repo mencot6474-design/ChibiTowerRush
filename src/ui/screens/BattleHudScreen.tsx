@@ -1181,31 +1181,44 @@ export function BattleHudScreen({
               aria-label="Toggle Auto Battle"
               aria-pressed={battleUi.autoBattle}
               onClick={controller.toggleAutoBattle}
-              className={`ctr-touch-expand ctr-font-mono inline-flex h-[24px] -skew-x-10 items-center justify-center gap-1 border-2 px-2 text-[8.5px] leading-none font-black uppercase shadow-[2.5px_2.5px_0_#06070b] transition active:scale-95 ${
-                battleUi.autoBattle
-                  ? 'border-[#06070b] bg-[#f3e600] text-[#06070b]'
-                  : 'border-white/45 bg-[#090c14]/90 text-slate-200 hover:border-[#f3e600]'
+              className={`shb-hud-chip ctr-touch-expand h-[25px] px-2.5 ${
+                battleUi.autoBattle ? 'shb-hud-chip-yellow' : 'hover:border-[#f3e600]'
               }`}
             >
-              <span className="inline-flex skew-x-10 items-center gap-1">
-                {battleUi.autoBattle && (
+              <span className="inline-flex items-center gap-1">
+                {battleUi.autoBattle ? (
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#ff1e5a]" aria-hidden="true" />
+                ) : (
+                  <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 shrink-0" fill="currentColor" aria-hidden="true">
+                    <path d="M7 1L2.5 7h3L5 11l4.5-6h-3L7 1z" />
+                  </svg>
                 )}
-                <span>AUTO</span>
+                <span className="ns-font-comic text-[9.5px] leading-none tracking-[0.05em] uppercase italic">
+                  AUTO
+                </span>
               </span>
             </button>
             <button
               type="button"
               aria-label="Toggle Battle Speed"
-              aria-pressed={battleUi.battleSpeed === 1.5}
+              aria-pressed={battleUi.battleSpeed > 1}
               onClick={controller.toggleBattleSpeed}
-              className={`ctr-touch-expand ctr-font-mono inline-flex h-[24px] min-w-[34px] -skew-x-10 items-center justify-center border-2 px-1.5 text-[8.5px] leading-none font-black uppercase shadow-[2.5px_2.5px_0_#06070b] transition active:scale-95 ${
-                battleUi.battleSpeed === 1.5
-                  ? 'border-[#06070b] bg-[#00e5ff] text-[#06070b]'
-                  : 'border-white/45 bg-[#090c14]/90 text-slate-200 hover:border-[#00e5ff]'
+              className={`shb-hud-chip ctr-touch-expand h-[25px] min-w-[38px] px-2 ${
+                battleUi.battleSpeed === 2
+                  ? 'shb-hud-chip-yellow'
+                  : battleUi.battleSpeed === 1.5
+                    ? 'shb-hud-chip-cyan'
+                    : 'hover:border-[#00e5ff]'
               }`}
             >
-              <span className="skew-x-10">{battleUi.battleSpeed}×</span>
+              <span className="inline-flex items-center gap-0.5">
+                <svg viewBox="0 0 12 12" className="h-2.5 w-2.5 shrink-0" fill="currentColor" aria-hidden="true">
+                  <path d="M1.5 2.5L6 6l-4.5 3.5V2.5zm5 0L11 6l-4.5 3.5V2.5z" />
+                </svg>
+                <span className="ns-font-comic text-[9.5px] leading-none tracking-tight uppercase italic">
+                  {battleUi.battleSpeed}×
+                </span>
+              </span>
             </button>
           </div>
 

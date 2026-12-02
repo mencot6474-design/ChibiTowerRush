@@ -4,7 +4,13 @@ import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
 import { computeSquadResonance, getChibiById } from '../../game/ChibiCatalog';
 import { formatPowerNumber } from '../../game/EquipmentCatalog';
 import type { MetaSaveState, TowerDifficulty, TowerRunState } from '../../game/GameTypes';
-import { computeMetaCombatPower, getArtifactForgeCost, getSevenDayLoginStatus } from '../../game/MetaEngine';
+import {
+  computeMetaCombatPower,
+  getArtifactForgeCost,
+  getSevenDayLoginStatus,
+  hasClaimableCodexMilestone,
+  hasClaimableDailyMission,
+} from '../../game/MetaEngine';
 import { RELIC_CATALOG, getRelicById } from '../../game/RelicCatalog';
 import { CHECKPOINT_FLOORS, type CheckpointFloor } from '../../game/TowerRunEngine';
 import {
@@ -29,6 +35,12 @@ const GuideModal = lazy(() =>
 const LeaderboardModal = lazy(() =>
   import('../components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal })),
 );
+const CodexModal = lazy(() =>
+  import('../components/CodexModal').then((m) => ({ default: m.CodexModal })),
+);
+const MissionsModal = lazy(() =>
+  import('../components/MissionsModal').then((m) => ({ default: m.MissionsModal })),
+);
 
 const LOADOUT_STAT_FILTERS: readonly RosterStatFilter[] = ['ALL', 'STR', 'AGI', 'INT', 'MHP'];
 
@@ -52,6 +64,13 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
   const [leadPassiveExpanded, setLeadPassiveExpanded] = useState(false);
   const [comboBookOpen, setComboBookOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const [codexOpen, setCodexOpen] = useState(false);
+  const [missionsOpen, setMissionsOpen] = useState(false);
+  const [presetCodeOpen, setPresetCodeOpen] = useState(false);
+  const [presetCodeInput, setPresetCodeInput] = useState('');
+  const [presetCodeNotice, setPresetCodeNotice] = useState<string | null>(null);
+  const codexHasClaimable = hasClaimableCodexMilestone(save);
+  const missionsHasClaimable = hasClaimableDailyMission(save);
   const combatPower = computeMetaCombatPower(save);
   const ownedIds = Object.keys(save.owned).sort((a, b) => {
     const ca = getChibiById(a);
@@ -190,26 +209,78 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
           </div>
         )}
 
-        {/* Floating Left/Right HUD Emblems: RANK (Left) + COMBO BOOK & 7-DAY LOGIN (Right) */}
+        {/* Floating Left/Right HUD Emblems: RANK & CODEX (Left) + COMBO BOOK & 7-DAY LOGIN (Right) */}
         <div className="mt-2.5 flex items-start justify-between px-0.5">
-          <button
-            type="button"
-            aria-label="Open Global Tower Leaderboard"
-            onClick={() => setLeaderboardOpen(true)}
-            className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center hover:opacity-90"
-          >
-            <img
-              src={artUrl(ART_MANIFEST.uiKit.towerBtnRank)}
-              alt=""
-              aria-hidden="true"
-              className="h-full w-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.92)]"
-            />
-            <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#f3e600] italic uppercase">
-              RANK
-            </span>
-          </button>
+          <div className="flex flex-col items-start gap-2.5">
+            <button
+              type="button"
+              aria-label="Open Global Tower Leaderboard"
+              onClick={() => setLeaderboardOpen(true)}
+              className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center hover:opacity-90"
+            >
+              <img
+                src={artUrl(ART_MANIFEST.uiKit.towerBtnRank)}
+                alt=""
+                aria-hidden="true"
+                className="h-full w-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.92)]"
+              />
+              <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#f3e600] italic uppercase">
+                RANK
+              </span>
+            </button>
 
-          <div className="flex flex-col items-end gap-3">
+            <button
+              type="button"
+              aria-label="Open Shibuya Codex Archive"
+              onClick={() => setCodexOpen(true)}
+              className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 hover:brightness-110 active:scale-92"
+            >
+              <img
+                src={artUrl(ART_MANIFEST.uiKit.towerBtnCodex)}
+                alt=""
+                aria-hidden="true"
+                className="h-full w-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.92)]"
+              />
+              {codexHasClaimable && (
+                <span
+                  aria-hidden="true"
+                  className="ctr-font-mono absolute -top-0.5 -right-0.5 z-20 inline-flex h-[17px] min-w-[17px] animate-bounce items-center justify-center rounded-full border-2 border-[#06070b] bg-[#ff1e5a] px-1 text-[9px] leading-none font-black text-[#f3e600] shadow-[0_0_8px_#ff1e5a]"
+                >
+                  !
+                </span>
+              )}
+              <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#00e5ff] italic uppercase">
+                CODEX
+              </span>
+            </button>
+
+            <button
+              type="button"
+              aria-label="Open Daily Missions"
+              onClick={() => setMissionsOpen(true)}
+              className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 hover:brightness-110 active:scale-92"
+            >
+              <img
+                src={artUrl(ART_MANIFEST.uiKit.towerBtnDaily)}
+                alt=""
+                aria-hidden="true"
+                className="h-full w-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.92)]"
+              />
+              {missionsHasClaimable && (
+                <span
+                  aria-hidden="true"
+                  className="ctr-font-mono absolute -top-0.5 -right-0.5 z-20 inline-flex h-[17px] min-w-[17px] animate-bounce items-center justify-center rounded-full border-2 border-[#06070b] bg-[#ff1e5a] px-1 text-[9px] leading-none font-black text-[#f3e600] shadow-[0_0_8px_#ff1e5a]"
+                >
+                  !
+                </span>
+              )}
+              <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#f3e600] italic uppercase">
+                DAILY
+              </span>
+            </button>
+          </div>
+
+          <div className="flex flex-col items-end gap-2.5">
           <button
             type="button"
             aria-label="Open Combo Book Guide"
@@ -557,8 +628,64 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  aria-label="Share or Import Build Code"
+                  aria-pressed={presetCodeOpen}
+                  onClick={() => {
+                    setPresetCodeOpen((v) => !v);
+                    setPresetCodeNotice(null);
+                  }}
+                  className={`ctr-font-mono inline-flex h-[24px] -skew-x-10 items-center justify-center border-2 px-1.5 text-[7.5px] font-black leading-none shadow-[2px_2px_0_#050608] transition active:scale-92 ${
+                    presetCodeOpen
+                      ? 'border-black bg-[#00e5ff] text-[#070709]'
+                      : 'border-white/70 bg-[#0b0f19]/90 text-[#00e5ff] hover:border-[#00e5ff]'
+                  }`}
+                >
+                  <span className="skew-x-10">CODE</span>
+                </button>
               </div>
             </div>
+
+            {presetCodeOpen && (
+              <div className="mb-1.5 flex flex-col gap-1 border-2 border-[#00e5ff]/70 bg-[#070b14]/95 p-1.5 shadow-[2px_2px_0_#050608]">
+                <div className="flex items-center gap-1">
+                  <input
+                    type="text"
+                    value={presetCodeInput}
+                    onChange={(e) => setPresetCodeInput(e.target.value)}
+                    placeholder="Paste CTR1:... build code"
+                    aria-label="Build Preset Code"
+                    className="ctr-font-mono h-6 min-w-0 flex-1 border border-white/30 bg-black/80 px-1.5 text-[8px] text-white placeholder:text-slate-400 focus:border-[#00e5ff] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const code = controller.exportActivePresetCode();
+                      setPresetCodeInput(code);
+                      navigator.clipboard?.writeText(code).catch(() => {});
+                      setPresetCodeNotice(`Copied P${save.activePresetIndex + 1} build code!`);
+                    }}
+                    className="ctr-font-mono h-6 shrink-0 border border-[#f3e600] bg-[#f3e600] px-2 text-[7.5px] font-black text-black uppercase active:scale-95"
+                  >
+                    COPY
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const res = controller.importPresetCode(presetCodeInput);
+                      setPresetCodeNotice(res.message);
+                    }}
+                    className="ctr-font-mono h-6 shrink-0 border border-[#00e5ff] bg-[#00e5ff] px-2 text-[7.5px] font-black text-black uppercase active:scale-95"
+                  >
+                    LOAD
+                  </button>
+                </div>
+                {presetCodeNotice && (
+                  <div className="ctr-font-mono text-[7.5px] font-bold text-[#f3e600]">{presetCodeNotice}</div>
+                )}
+              </div>
+            )}
 
             {/* Row 2: Illustrated Difficulty Plates (NORMAL / NIGHTMARE) + Live Threat Status Pill */}
             <div className="flex items-center gap-1.5">
@@ -1430,6 +1557,27 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
       {comboBookOpen && (
         <Suspense fallback={null}>
           <ComboBookModal open={comboBookOpen} onClose={() => setComboBookOpen(false)} />
+        </Suspense>
+      )}
+      {codexOpen && (
+        <Suspense fallback={null}>
+          <CodexModal
+            open={codexOpen}
+            save={save}
+            onClaimMilestone={controller.claimCodexMilestone}
+            onClose={() => setCodexOpen(false)}
+          />
+        </Suspense>
+      )}
+      {missionsOpen && (
+        <Suspense fallback={null}>
+          <MissionsModal
+            open={missionsOpen}
+            save={save}
+            onClaimMission={controller.claimDailyMission}
+            onClaimAll={controller.claimAllDailyMissions}
+            onClose={() => setMissionsOpen(false)}
+          />
         </Suspense>
       )}
       {leaderboardOpen && (

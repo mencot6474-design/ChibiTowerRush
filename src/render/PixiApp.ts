@@ -293,9 +293,9 @@ export class TowerPixiStage {
   private contextRestoredHandler: (() => void) | null = null;
   private reducedMotion = false;
   private lastPlayedEventsRef: readonly CombatVisualEvent[] | null = null;
-  private battleSpeed: 1 | 1.5 = 1;
+  private battleSpeed: 1 | 1.5 | 2 = 1;
 
-  setBattleSpeed(speed: 1 | 1.5): void {
+  setBattleSpeed(speed: 1 | 1.5 | 2): void {
     this.battleSpeed = speed;
   }
 
@@ -1327,7 +1327,7 @@ export class TowerPixiStage {
     let playerAttackCount = 0;
     let enemyAttackCount = 0;
     const scheduleOrRun = (delaySec: number, run: () => void): void => {
-      if (delaySec <= 0 || this.reducedMotion) {
+      if (delaySec <= 0) {
         run();
       } else {
         this.scheduledImpacts.push({ delay: delaySec, run });
@@ -1776,9 +1776,9 @@ export class TowerPixiStage {
     });
   }
 
-  private addTrauma(amount: number): void {
-    if (this.reducedMotion) return;
-    this.trauma = Math.min(1, this.trauma + amount);
+  private addTrauma(_amount: number): void {
+    // Camera shake disabled globally (matches Calm Mode steady camera for eye comfort).
+    this.trauma = 0;
   }
 
   private triggerHitStop(duration: number): void {
@@ -1786,9 +1786,9 @@ export class TowerPixiStage {
     this.hitStopTimer = Math.max(this.hitStopTimer, duration);
   }
 
-  private triggerZoomPunch(amount: number): void {
-    if (this.reducedMotion) return;
-    this.zoomPunch = Math.min(0.06, Math.max(this.zoomPunch, amount));
+  private triggerZoomPunch(_amount: number): void {
+    // Camera zoom punch disabled globally to prevent motion sickness during multi-hit barrages.
+    this.zoomPunch = 0;
   }
 
   private triggerSquash(target: 'player' | 'enemy', sx: number, sy: number): void {

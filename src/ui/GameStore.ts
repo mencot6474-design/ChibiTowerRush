@@ -13,6 +13,7 @@ import {
 } from '../game/CombatEngine';
 import type {
   AscensionModifierId,
+  DailyMissionId,
   EquipmentSlot,
   GachaBannerKind,
   GachaCategory,
@@ -40,10 +41,14 @@ import {
   awakenChibi,
   buildEquippedSlots,
   buyShopMaterial,
+  claimAllDailyMissionRewards,
+  claimCodexMilestone,
+  claimDailyMissionReward,
   claimSevenDayLoginReward,
   computeMetaCombatPower,
   craftSixStarChibi,
   createInitialMetaSave,
+  encodeLoadoutPresetCode,
   enhanceGearItem,
   equipGearItem,
   equipSkillSlot,
@@ -53,12 +58,14 @@ import {
   getEquippedCombatSkills,
   getEquippedGearItems,
   grantTutorialCompletionReward,
+  importLoadoutPresetCode,
   levelUpSkill,
   loadMetaSaveSafe,
   previewRunMilestoneGems,
   pullEquipmentGacha,
   pullGacha,
   pullSkillGacha,
+  recordDailyMissionProgress,
   salvageGearItem,
   serializeMetaSave,
   setActivePreset,
@@ -187,7 +194,7 @@ export interface BattleUiState {
   lastActionTone: ActionBannerTone;
   actionLocked: boolean;
   autoBattle: boolean;
-  battleSpeed: 1 | 1.5;
+  battleSpeed: 1 | 1.5 | 2;
   muted: boolean;
   reducedMotion: boolean;
   saveNotice: string | null;
@@ -630,11 +637,13 @@ export class GameController {
     return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   }
 
-  private readBattleSpeedPref(): 1 | 1.5 {
+  private readBattleSpeedPref(): 1 | 1.5 | 2 {
     if (typeof window === 'undefined') return 1;
     try {
       const val = window.localStorage.getItem(BATTLE_SPEED_STORAGE_KEY);
-      return val === '1.5' || val === '2' ? 1.5 : 1;
+      if (val === '2') return 2;
+      if (val === '1.5') return 1.5;
+      return 1;
     } catch {
       return 1;
     }
@@ -1631,7 +1640,10 @@ export class GameController {
     if (!item) return;
     const prevGold = this.save.gold;
     this.save = enhanceGearItem(this.save, uid);
-    if (this.save.gold < prevGold) soundFx.playBurnAp();
+    if (this.save.gold < prevGold) {
+      soundFx.playBurnAp();
+      this.save = recordDailyMissionProgress(this.save, 'upgrade_or_summon', 1);
+    }
     this.persistSave();
     this.emit();
   };
@@ -1656,6 +1668,55 @@ export class GameController {
     soundFx.playCardCycle();
     this.persistSave();
     this.lobbyUi = { ...this.lobbyUi, selectedEquipUid: null, selectedSkillId: null, inspectedChibiId: null };
+    this.emit();
+  };
+
+  exportActivePresetCode = (): string => encodeLoadoutPresetCode(this.save, this.save.activePresetIndex);
+
+  importPresetCode = (rawCode: string): { ok: boolean; message: string } => {
+    const res = importLoadoutPresetCode(this.save, rawCode, this.save.activePresetIndex);
+    if (!res.ok) {
+      soundFx.playCardCycle();
+      return { ok: false, message: res.message };
+    }
+    this.save = res.save;
+    soundFx.playBurnAp();
+    this.persistSave();
+    this.lobbyUi = {
+      ...this.lobbyUi,
+      selectedEquipUid: null,
+      selectedSkillId: null,
+      inspectedChibiId: null,
+      saveNotice: res.message,
+    };
+    this.emit();
+    return { ok: true, message: res.message };
+  };
+
+  claimCodexMilestone = (milestoneId: string): void => {
+    const res = claimCodexMilestone(this.save, milestoneId);
+    if (!res.claimed) return;
+    this.save = res.save;
+    soundFx.playBurnAp();
+    this.persistSave();
+    this.emit();
+  };
+
+  claimDailyMission = (missionId: DailyMissionId): void => {
+    const res = claimDailyMissionReward(this.save, missionId);
+    if (!res.claimed) return;
+    this.save = res.save;
+    soundFx.playBurnAp();
+    this.persistSave();
+    this.emit();
+  };
+
+  claimAllDailyMissions = (): void => {
+    const res = claimAllDailyMissionRewards(this.save);
+    if (res.claimedCount === 0) return;
+    this.save = res.save;
+    soundFx.playBurnAp();
+    this.persistSave();
     this.emit();
   };
 
@@ -1695,7 +1756,10 @@ export class GameController {
   levelUpSkill = (skillId: string): void => {
     const prevLv = this.save.ownedSkills[skillId]?.level ?? 0;
     this.save = levelUpSkill(this.save, skillId);
-    if ((this.save.ownedSkills[skillId]?.level ?? 0) > prevLv) soundFx.playBurnAp();
+    if ((this.save.ownedSkills[skillId]?.level ?? 0) > prevLv) {
+      soundFx.playBurnAp();
+      this.save = recordDailyMissionProgress(this.save, 'upgrade_or_summon', 1);
+    }
     this.persistSave();
     this.emit();
   };
@@ -1764,7 +1828,7 @@ export class GameController {
   pullUnitGacha = (banner: GachaBannerKind, count: 1 | 10): void => {
     const res = pullGacha(this.save, banner, count);
     if (res.results.length === 0) return;
-    this.save = res.save;
+    this.save = recordDailyMissionProgress(res.save, 'upgrade_or_summon', 1);
     this.persistSave();
     this.lobbyUi = { ...this.lobbyUi, lastPullResults: res.results };
     this.triggerGachaPortal(res.results.reduce((m, r) => Math.max(m, r.rarity), 1));
@@ -1773,7 +1837,7 @@ export class GameController {
   pullEquipGacha = (currency: 'gold' | 'gems', count: 1 | 10): void => {
     const res = pullEquipmentGacha(this.save, currency, count);
     if (res.results.length === 0) return;
-    this.save = res.save;
+    this.save = recordDailyMissionProgress(res.save, 'upgrade_or_summon', 1);
     this.persistSave();
     this.lobbyUi = { ...this.lobbyUi, lastEquipPullResults: res.results };
     this.triggerGachaPortal(res.results.reduce((m, r) => Math.max(m, r.rarity), 1));
@@ -1782,7 +1846,7 @@ export class GameController {
   pullSkillGacha = (currency: 'gold' | 'gems', count: 1 | 10): void => {
     const res = pullSkillGacha(this.save, currency, count);
     if (res.results.length === 0) return;
-    this.save = res.save;
+    this.save = recordDailyMissionProgress(res.save, 'upgrade_or_summon', 1);
     this.persistSave();
     this.lobbyUi = { ...this.lobbyUi, lastSkillPullResults: res.results };
     this.triggerGachaPortal(res.results.reduce((m, r) => Math.max(m, r.rarity), 1));
@@ -1942,8 +2006,9 @@ export class GameController {
     this.setActionBanner(def.name, def.archetype, tone);
     if (this.save.tutorialStage === 'combat_skill' || this.save.tutorialStage === 'combat_combo') {
       this.save = { ...this.save, tutorialStage: 'combat_switch' };
-      this.persistSave();
     }
+    this.save = recordDailyMissionProgress(this.save, 'combat_actions', 1);
+    this.persistSave();
     this.handleCombatTransition(nextCombat);
   };
 
@@ -1969,8 +2034,9 @@ export class GameController {
     this.setActionBanner('UNIT SWITCH', 'TACTICAL', 'lime');
     if (this.save.tutorialStage === 'combat_switch' || this.save.tutorialStage === 'combat_endturn') {
       this.save = { ...this.save, tutorialStage: 'done' };
-      this.persistSave();
     }
+    this.save = recordDailyMissionProgress(this.save, 'combat_actions', 1);
+    this.persistSave();
     this.handleCombatTransition(nextCombat);
   };
 
@@ -2014,7 +2080,8 @@ export class GameController {
   };
 
   toggleBattleSpeed = (): void => {
-    const next: 1 | 1.5 = this.battleUi.battleSpeed === 1.5 ? 1 : 1.5;
+    const next: 1 | 1.5 | 2 =
+      this.battleUi.battleSpeed === 1 ? 1.5 : this.battleUi.battleSpeed === 1.5 ? 2 : 1;
     this.battleUi = { ...this.battleUi, battleSpeed: next };
     this.stage.setBattleSpeed(next);
     soundFx.playCardCycle();
@@ -2053,7 +2120,8 @@ export class GameController {
       return;
     }
 
-    const delayMs = this.battleUi.battleSpeed === 1.5 ? 105 : 140;
+    const delayMs =
+      this.battleUi.battleSpeed === 2 ? 75 : this.battleUi.battleSpeed === 1.5 ? 105 : 140;
     this.autoBattleTimeoutId = window.setTimeout(() => {
       this.autoBattleTimeoutId = null;
       if (
@@ -2494,6 +2562,11 @@ export class GameController {
       let resolvedRun = isVictory ? resolveCombatVictory(this.run, nextCombat) : resolveCombatDefeat(this.run);
 
       if (isVictory) {
+        this.save = recordDailyMissionProgress(this.save, 'clear_floors', 1);
+        if (nextCombat.enemy.isBoss) {
+          this.save = recordDailyMissionProgress(this.save, 'defeat_boss', 1);
+        }
+        this.persistSave();
         this.persistRun(resolvedRun);
       } else {
         resolvedRun = this.commitRunSummaryToMeta(resolvedRun);
@@ -2503,10 +2576,13 @@ export class GameController {
       this.run = { ...this.run, combat: nextCombat, hp: nextCombat.playerHp, maxHp: nextCombat.playerMaxHp };
 
       const outcomeDelayMs = Math.round(schedule.outcomeDelaySec * 1000);
-      const baseSettleMs = this.battleUi.reducedMotion ? 650 : 960;
-      const settleMs = this.battleUi.battleSpeed === 1.5 && !this.battleUi.reducedMotion
-        ? Math.round(baseSettleMs * 0.72)
-        : baseSettleMs;
+      const baseSettleMs = 960;
+      const settleMs =
+        this.battleUi.battleSpeed === 2
+          ? Math.round(baseSettleMs * 0.56)
+          : this.battleUi.battleSpeed === 1.5
+            ? Math.round(baseSettleMs * 0.72)
+            : baseSettleMs;
       const totalOutcomeMs = outcomeDelayMs + settleMs;
 
       if (showedSpecialBanner && outcomeDelayMs > 320 && typeof window !== 'undefined') {
