@@ -86,47 +86,49 @@ interface AttackMotion {
   scaleX: number;
   scaleY: number;
   skewX: number;
+  rotation: number;
 }
 
 /**
- * 3-Phase Anime Attack Choreography (animator-2d-game-fx):
- * 0.00 - 0.18: Anticipation (pullback + crouch squash)
- * 0.18 - 0.38: Snap Strike (fast lunge + forward stretch + hop arc)
- * 0.38 - 1.00: Follow-Through & Ease-Out Settle (smooth return + landing settle)
+ * 3-Phase Crisp Anime Dash Choreography (Opsi A):
+ * 0.00 - 0.16: Anticipation (compact pullback + lean back)
+ * 0.16 - 0.36: Snap Dash Strike (fast lunge + forward lean + sleek stretch + hop arc)
+ * 0.36 - 1.00: Follow-Through & Ease-Out Settle (smooth return without pancake squash)
  * Allocation-free: writes directly into caller-provided `out` buffer.
  */
 function computeAttackMotion(progress: number, dir: 1 | -1, out: AttackMotion): AttackMotion {
   const p = Math.max(0, Math.min(1, progress));
-  if (p < 0.18) {
-    const u = p / 0.18;
+  if (p < 0.16) {
+    const u = p / 0.16;
     const easeIn = u * u;
-    out.dx = -dir * 11 * easeIn;
-    out.dy = 2 * easeIn;
-    out.scaleX = 1 + 0.11 * easeIn;
-    out.scaleY = 1 - 0.11 * easeIn;
-    out.skewX = dir * 0.09 * easeIn;
+    out.dx = -dir * 13 * easeIn;
+    out.dy = 1 * easeIn;
+    out.scaleX = 1 + 0.04 * easeIn;
+    out.scaleY = 1 - 0.04 * easeIn;
+    out.skewX = dir * 0.08 * easeIn;
+    out.rotation = -dir * 0.06 * easeIn;
     return out;
   }
-  if (p < 0.38) {
-    const u = (p - 0.18) / 0.2;
+  if (p < 0.36) {
+    const u = (p - 0.16) / 0.2;
     const easeOut = 1 - Math.pow(1 - u, 3);
     const arc = Math.sin(u * Math.PI);
-    out.dx = dir * (-11 + 88 * easeOut);
-    out.dy = -dir * 34 * easeOut - arc * 12;
-    out.scaleX = 1.11 + 0.06 * easeOut;
-    out.scaleY = 0.89 + 0.03 * easeOut;
-    out.skewX = dir * (0.09 - 0.23 * easeOut);
+    out.dx = dir * (-13 + 96 * easeOut);
+    out.dy = -dir * 22 * easeOut - arc * 14;
+    out.scaleX = 1 - 0.04 * easeOut;
+    out.scaleY = 1 + 0.05 * easeOut;
+    out.skewX = dir * (0.08 - 0.22 * easeOut);
+    out.rotation = dir * (-0.06 + 0.15 * easeOut);
     return out;
   }
-  const u = (p - 0.38) / 0.62;
-  const easeOut = 1 - Math.pow(1 - u, 3);
-  const settle = 1 - easeOut;
-  const landingSquash = Math.sin(u * Math.PI) * (1 - u) * 0.08;
-  out.dx = dir * 77 * settle;
-  out.dy = -dir * 34 * settle;
-  out.scaleX = 1 + 0.17 * settle + landingSquash;
-  out.scaleY = 1 - 0.08 * settle - landingSquash;
+  const u = (p - 0.36) / 0.64;
+  const settle = Math.pow(1 - u, 2.6);
+  out.dx = dir * 83 * settle;
+  out.dy = -dir * 22 * settle;
+  out.scaleX = 1 - 0.04 * settle;
+  out.scaleY = 1 + 0.05 * settle;
   out.skewX = -dir * 0.14 * settle;
+  out.rotation = dir * 0.09 * settle;
   return out;
 }
 const COMBAT_ENEMY_X = 304;
@@ -200,6 +202,12 @@ interface ActiveSpriteVfx {
   fps: number;
 }
 
+interface ActiveAfterimage {
+  sprite: Sprite;
+  life: number;
+  maxLife: number;
+}
+
 export class TowerPixiStage {
   private app: Application | null = null;
   private worldLayer: Container | null = null;
@@ -250,6 +258,16 @@ export class TowerPixiStage {
   private enemySquashY = 1;
   private enemySquashVx = 0;
   private enemySquashVy = 0;
+  private playerKnockX = 0;
+  private playerKnockVx = 0;
+  private playerTilt = 0;
+  private playerTiltV = 0;
+  private enemyKnockX = 0;
+  private enemyKnockVx = 0;
+  private enemyTilt = 0;
+  private enemyTiltV = 0;
+  private playerLastGhostAt = -1;
+  private enemyLastGhostAt = -1;
   private trauma = 0;
   private zoomPunch = 0;
   private shakeTime = 0;
@@ -260,7 +278,7 @@ export class TowerPixiStage {
   private elapsed = 0;
   private scheduledImpacts: Array<{ delay: number; run: () => void }> = [];
   private readonly idlePoseBuf: IdlePose = { scaleX: 1, scaleY: 1, skewX: 0 };
-  private readonly attackMotionBuf: AttackMotion = { dx: 0, dy: 0, scaleX: 1, scaleY: 1, skewX: 0 };
+  private readonly attackMotionBuf: AttackMotion = { dx: 0, dy: 0, scaleX: 1, scaleY: 1, skewX: 0, rotation: 0 };
   private mounted = false;
 
   private static popupFontInstalled = false;
@@ -268,10 +286,12 @@ export class TowerPixiStage {
   private buffBadges: FloatingBuffBadge[] = [];
   private sparks: SparkParticle[] = [];
   private spriteVfxs: ActiveSpriteVfx[] = [];
+  private afterimages: ActiveAfterimage[] = [];
   private popupPool: BitmapText[] = [];
   private buffBadgePool: FloatingBuffBadge[] = [];
   private sparkPool: Sprite[] = [];
   private spriteVfxPool: Sprite[] = [];
+  private afterimagePool: Sprite[] = [];
   private vfxFrameCache = new Map<VfxSheetId, Texture[]>();
   private vfxLoadPromises = new Map<VfxSheetId, Promise<Texture[] | null>>();
   private vfxPreloadStarted = false;
@@ -309,8 +329,23 @@ export class TowerPixiStage {
       this.enemyShakeTimer = 0;
       this.playerFlashTimer = 0;
       this.enemyFlashTimer = 0;
-      if (this.playerSprite) this.playerSprite.tint = 0xffffff;
-      if (this.enemySprite) this.enemySprite.tint = 0xffffff;
+      this.playerKnockX = 0;
+      this.playerKnockVx = 0;
+      this.playerTilt = 0;
+      this.playerTiltV = 0;
+      this.enemyKnockX = 0;
+      this.enemyKnockVx = 0;
+      this.enemyTilt = 0;
+      this.enemyTiltV = 0;
+      this.clearAfterimages();
+      if (this.playerSprite) {
+        this.playerSprite.tint = 0xffffff;
+        this.playerSprite.rotation = 0;
+      }
+      if (this.enemySprite) {
+        this.enemySprite.tint = 0xffffff;
+        this.enemySprite.rotation = 0;
+      }
       if (this.worldLayer) {
         this.worldLayer.scale.set(this.baseWorldScale);
         this.worldLayer.x = this.baseWorldX;
@@ -554,6 +589,25 @@ export class TowerPixiStage {
     for (const child of removed) {
       child.destroy();
     }
+  }
+
+  private clearAfterimages(): void {
+    for (const ghost of this.afterimages) {
+      if (this.afterimagePool.length < 12 && !ghost.sprite.destroyed) {
+        ghost.sprite.visible = false;
+        this.afterimagePool.push(ghost.sprite);
+      } else if (!ghost.sprite.destroyed) {
+        ghost.sprite.destroy();
+      }
+    }
+    this.afterimages = [];
+  }
+
+  private clearEntityLayer(): void {
+    if (!this.entityLayer) return;
+    this.afterimages = [];
+    this.afterimagePool = [];
+    this.clearContainer(this.entityLayer);
   }
 
   private clearFloatingCombatUi(): void {
@@ -1053,12 +1107,20 @@ export class TowerPixiStage {
       this.drawArenaPads(desiredMode);
     }
 
-    this.clearContainer(this.entityLayer);
+    this.clearEntityLayer();
     this.lobbySprites = [];
     this.playerSprite = null;
     this.enemySprite = null;
     this.activePlayerId = '';
     this.activeEnemyId = '';
+    this.playerKnockX = 0;
+    this.playerKnockVx = 0;
+    this.playerTilt = 0;
+    this.playerTiltV = 0;
+    this.enemyKnockX = 0;
+    this.enemyKnockVx = 0;
+    this.enemyTilt = 0;
+    this.enemyTiltV = 0;
     this.loadedPlayerUrls.clear();
     this.loadedEnemyUrls = [];
     this.enemyDeathTimer = 0;
@@ -1144,13 +1206,22 @@ export class TowerPixiStage {
     }
 
     if (this.lobbySprites.length > 0 || this.enemySprite) {
-      this.clearContainer(this.entityLayer);
+      this.clearEntityLayer();
       this.lobbySprites = [];
       this.enemySprite = null;
       this.playerSprite = null;
       this.activeEnemyId = '';
       this.activePlayerId = '';
     }
+    this.clearAfterimages();
+    this.playerKnockX = 0;
+    this.playerKnockVx = 0;
+    this.playerTilt = 0;
+    this.playerTiltV = 0;
+    this.enemyKnockX = 0;
+    this.enemyKnockVx = 0;
+    this.enemyTilt = 0;
+    this.enemyTiltV = 0;
     this.loadedEnemyUrls = [];
     this.enemyDeathTimer = 0;
     this.playerDeathTimer = 0;
@@ -1213,7 +1284,7 @@ export class TowerPixiStage {
     }
 
     if (clearLobbyFirst) {
-      this.clearContainer(this.entityLayer);
+      this.clearEntityLayer();
       this.lobbySprites = [];
       this.playerSprite = null;
       this.enemySprite = null;
@@ -1241,6 +1312,7 @@ export class TowerPixiStage {
     }
 
     if (needEnemy) {
+      this.clearAfterimages();
       this.enemyDead = false;
       this.enemyDeathTimer = 0;
       this.activeEnemyId = enemyId;
@@ -1265,6 +1337,10 @@ export class TowerPixiStage {
         this.enemySquashY = 1;
         this.enemySquashVx = 0;
         this.enemySquashVy = 0;
+        this.enemyKnockX = 0;
+        this.enemyKnockVx = 0;
+        this.enemyTilt = 0;
+        this.enemyTiltV = 0;
         spr.x = COMBAT_ENEMY_X;
         spr.y = COMBAT_ENEMY_Y;
         this.entityLayer.addChildAt(spr, 0);
@@ -1292,6 +1368,10 @@ export class TowerPixiStage {
         this.playerSquashY = 1;
         this.playerSquashVx = 0;
         this.playerSquashVy = 0;
+        this.playerKnockX = 0;
+        this.playerKnockVx = 0;
+        this.playerTilt = 0;
+        this.playerTiltV = 0;
         spr.x = COMBAT_PLAYER_X;
         spr.y = COMBAT_PLAYER_Y;
         this.entityLayer.addChild(spr);
@@ -1360,10 +1440,10 @@ export class TowerPixiStage {
                   ? 'mhp-bash'
                   : 'str-slash';
           this.triggerPlayerAttackPose(hitIdx === 0 ? baseAttackDuration : hitPoseDuration);
-          this.triggerSquash('player', hitIdx === 0 ? 1.18 : 1.12, hitIdx === 0 ? 0.86 : 0.9);
-          this.enemyShakeTimer = 0.24;
-          this.enemyFlashTimer = 0.12;
-          this.triggerSquash('enemy', hitIdx === 0 || isOverkill ? 1.24 : 1.18, hitIdx === 0 || isOverkill ? 0.78 : 0.84);
+          this.enemyShakeTimer = 0.14;
+          this.enemyFlashTimer = 0.09;
+          this.triggerSquash('enemy', hitIdx === 0 || isOverkill ? 1.07 : 1.05, hitIdx === 0 || isOverkill ? 0.94 : 0.96);
+          this.triggerKnockback('enemy', ev.crit || isOverkill ? 22 : 17, ev.crit || isOverkill ? 0.18 : 0.13);
           const fanX = ((spreadIdx % 3) - 1) * 14;
           const fanY = ((spreadIdx % 2) - 0.5) * 14;
           this.spawnSpriteVfx(
@@ -1376,13 +1456,13 @@ export class TowerPixiStage {
             COMBAT_ENEMY_X + fanX * 0.5,
             COMBAT_ENEMY_Y - 58 + fanY * 0.5,
             vfxColor,
-            ev.crit || isOverkill ? 10 : 6,
+            ev.crit || isOverkill ? 14 : 9,
           );
           const traumaAmt =
             hitIdx === 0 ? (ev.crit ? 0.56 : 0.3) : isOverkill ? 0.22 : ev.crit ? 0.2 : 0.14;
           this.addTrauma(traumaAmt);
-          if ((ev.crit || isOverkill) && this.hitStopTimer <= 0) {
-            this.triggerHitStop(ev.crit ? 0.05 : 0.032);
+          if (this.hitStopTimer <= 0 && (ev.crit || isOverkill || hitIdx === 0)) {
+            this.triggerHitStop(ev.crit ? 0.065 : isOverkill ? 0.045 : 0.028);
             this.triggerZoomPunch(ev.crit ? 0.026 : 0.018);
           }
           const kicker = isOverkill
@@ -1393,14 +1473,15 @@ export class TowerPixiStage {
                 ? 'PIERCE'
                 : undefined;
           const kickerColor = isOverkill ? 0xf3e600 : ev.crit ? 0xff4d2e : 0x00f0ff;
+          const dmgDir = spreadIdx % 2 === 0 ? 1 : -1;
           this.spawnDamageNumber({
             valueText: `${ev.damage}`,
             kicker,
             kickerColor,
-            x: COMBAT_ENEMY_X - 4 + ((spreadIdx % 3) - 1) * 18,
-            y: COMBAT_ENEMY_Y - 102 - (spreadIdx % 4) * 14,
+            x: COMBAT_ENEMY_X - 10 + dmgDir * (12 + (spreadIdx % 3) * 12),
+            y: COMBAT_ENEMY_Y - 94 - (spreadIdx % 3) * 22,
             color: ev.crit ? 0xffe600 : isOverkill ? 0xff2e7a : ev.pierced ? 0xffd166 : 0xffffff,
-            fontSize: ev.crit ? 28 : isOverkill ? 26 : ev.pierced ? 23 : 21,
+            fontSize: ev.crit ? 25 : isOverkill ? 24 : ev.pierced ? 21 : 19,
             isBig: Boolean(ev.crit || isOverkill),
             spreadIdx,
           });
@@ -1424,13 +1505,13 @@ export class TowerPixiStage {
         scheduleOrRun(delaySec, () => {
           if (!isBuffOnlySwitch) {
             this.triggerPlayerAttackPose();
-            this.triggerSquash('player', 1.2, 0.84);
           } else {
-            this.triggerSquash('player', 0.88, 1.16);
+            this.triggerSquash('player', 0.94, 1.07);
           }
-          this.enemyShakeTimer = 0.3;
-          this.enemyFlashTimer = 0.2;
-          this.triggerSquash('enemy', 1.3, 0.74);
+          this.enemyShakeTimer = 0.18;
+          this.enemyFlashTimer = 0.12;
+          this.triggerSquash('enemy', 1.08, 0.93);
+          this.triggerKnockback('enemy', ev.guardBroken ? 26 : 20, ev.guardBroken ? 0.2 : 0.15);
           this.addTrauma(ev.guardBroken ? 0.85 : 0.65);
           this.triggerHitStop(ev.guardBroken ? 0.095 : 0.075);
           this.triggerZoomPunch(ev.guardBroken ? 0.05 : 0.036);
@@ -1461,10 +1542,10 @@ export class TowerPixiStage {
         scheduleOrRun(delaySec, () => {
           const c = STAT_VFX_COLOR[ev.stat];
           this.triggerPlayerAttackPose();
-          this.triggerSquash('player', 1.24, 0.82);
-          this.enemyShakeTimer = 0.28;
-          this.enemyFlashTimer = 0.18;
-          this.triggerSquash('enemy', 1.28, 0.76);
+          this.enemyShakeTimer = 0.16;
+          this.enemyFlashTimer = 0.11;
+          this.triggerSquash('enemy', 1.08, 0.93);
+          this.triggerKnockback('enemy', ev.maxOverbreak ? 24 : 18, ev.maxOverbreak ? 0.19 : 0.14);
           this.addTrauma(ev.maxOverbreak ? 0.78 : 0.48);
           this.triggerHitStop(ev.maxOverbreak ? 0.085 : 0.055);
           this.triggerZoomPunch(ev.maxOverbreak ? 0.045 : 0.028);
@@ -1487,7 +1568,7 @@ export class TowerPixiStage {
             this.playerAttackTimer = 0;
           }
           this.playerSwitchTimer = SWITCH_DURATION;
-          this.triggerSquash('player', 1.22, 0.8);
+          this.triggerSquash('player', 1.08, 0.93);
           this.spawnSpriteVfx('buff-surge', COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 54, 1.0);
           this.spawnSparks(COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 52, 0x00f0ff, 8);
           this.spawnBuffBadge({
@@ -1527,8 +1608,7 @@ export class TowerPixiStage {
           const fanX = ((hitIdx % 3) - 1) * 16;
           const fanY = (hitIdx % 3) * 14;
           this.triggerEnemyAttackPose(hitIdx === 0 ? ATTACK_DURATION : 0.26);
-          this.playerShakeTimer = 0.26;
-          this.triggerSquash('enemy', 1.15, 0.88);
+          this.playerShakeTimer = 0.15;
           if (ev.missed) {
             this.spawnBuffBadge({
               label: 'EVADED!',
@@ -1538,7 +1618,8 @@ export class TowerPixiStage {
               textColor: 0xffffff,
             });
           } else if (ev.damage === 0 && ev.blocked > 0) {
-            this.triggerSquash('player', 1.12, 0.9);
+            this.triggerSquash('player', 1.05, 0.96);
+            this.triggerKnockback('player', -8, -0.06);
             this.addTrauma(hitIdx === 0 ? 0.22 : 0.14);
             this.spawnSpriteVfx('guard-aegis', COMBAT_PLAYER_X + fanX * 0.4, COMBAT_PLAYER_Y - 56 - fanY * 0.3, 1.05);
             this.spawnBuffBadge({
@@ -1549,8 +1630,9 @@ export class TowerPixiStage {
               textColor: 0xe0f2fe,
             });
           } else {
-            this.playerFlashTimer = 0.16;
-            this.triggerSquash('player', 1.24, 0.8);
+            this.playerFlashTimer = 0.09;
+            this.triggerSquash('player', 1.07, 0.94);
+            this.triggerKnockback('player', -16, -0.13);
             this.addTrauma(hitIdx === 0 ? 0.45 : 0.24);
             if (this.hitStopTimer <= 0) {
               this.triggerHitStop(0.045);
@@ -1596,9 +1678,10 @@ export class TowerPixiStage {
         });
       } else if (ev.type === 'offensiveHeal') {
         scheduleOrRun(delaySec, () => {
-          this.enemyShakeTimer = 0.2;
-          this.enemyFlashTimer = 0.14;
-          this.triggerSquash('enemy', 1.18, 0.84);
+          this.enemyShakeTimer = 0.14;
+          this.enemyFlashTimer = 0.09;
+          this.triggerSquash('enemy', 1.06, 0.95);
+          this.triggerKnockback('enemy', 14, 0.11);
           this.addTrauma(0.32);
           this.spawnSpriteVfx('heal-mend', COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 50, 1.0);
           this.spawnSpriteVfx('int-plasma', COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 62, 1.2);
@@ -1634,20 +1717,15 @@ export class TowerPixiStage {
       } else if (ev.type === 'buffBarrage') {
         scheduleOrRun(delaySec, () => {
           const c = STAT_VFX_COLOR[ev.stat];
-          this.enemyShakeTimer = 0.3;
-          this.enemyFlashTimer = 0.18;
+          this.enemyShakeTimer = 0.18;
+          this.enemyFlashTimer = 0.11;
+          this.triggerSquash('enemy', 1.07, 0.94);
+          this.triggerKnockback('enemy', 18, 0.14);
           this.addTrauma(0.62);
           this.triggerHitStop(0.06);
           this.triggerZoomPunch(0.042);
           this.spawnSpriteVfx('cross-combo', COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 62, 1.38, 17);
           this.spawnSparks(COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 60, c, 14);
-          this.spawnBuffBadge({
-            label: ev.isOvertime ? `OVERTIME BARRAGE ×${ev.hits}` : `BUFF BARRAGE ×${ev.hits}`,
-            lane: 'center',
-            icon: 'combo',
-            accentColor: c,
-            textColor: 0xf3e600,
-          });
           if (ev.totalDamage > 0) {
             this.spawnDamageNumber({
               valueText: `${ev.totalDamage}`,
@@ -1656,9 +1734,17 @@ export class TowerPixiStage {
               x: COMBAT_ENEMY_X + 6,
               y: COMBAT_ENEMY_Y - 106,
               color: 0xffe600,
-              fontSize: 27,
+              fontSize: 25,
               isBig: true,
               spreadIdx: evOffset + 1,
+            });
+          } else {
+            this.spawnBuffBadge({
+              label: ev.isOvertime ? `OVERTIME BARRAGE ×${ev.hits}` : `BUFF BARRAGE ×${ev.hits}`,
+              lane: 'center',
+              icon: 'combo',
+              accentColor: c,
+              textColor: 0xf3e600,
             });
           }
         });
@@ -1686,7 +1772,7 @@ export class TowerPixiStage {
         });
       } else if (ev.type === 'bossPassive') {
         scheduleOrRun(delaySec, () => {
-          this.triggerSquash('enemy', 1.12, 0.9);
+          this.triggerSquash('enemy', 1.06, 0.95);
           this.spawnSpriteVfx('void-curse', COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 66, 1.15);
           this.spawnSparks(COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 62, 0xff1e6e, 10);
           this.spawnBuffBadge({
@@ -1727,6 +1813,7 @@ export class TowerPixiStage {
   private triggerPlayerAttackPose(duration = ATTACK_DURATION): void {
     this.playerAttackDuration = Math.max(0.18, duration);
     this.playerAttackTimer = this.playerAttackDuration;
+    this.playerLastGhostAt = -1;
     if (!this.playerSprite || !this.activePlayerId) return;
     const id = this.activePlayerId;
     const url = chibiAttackUrl(id);
@@ -1747,6 +1834,7 @@ export class TowerPixiStage {
   private triggerEnemyAttackPose(duration = ATTACK_DURATION): void {
     this.enemyAttackDuration = Math.max(0.18, duration);
     this.enemyAttackTimer = this.enemyAttackDuration;
+    this.enemyLastGhostAt = -1;
     if (!this.enemySprite || !this.activeEnemyId) return;
     const id = this.activeEnemyId;
     const url = chibiAttackUrl(id);
@@ -1805,6 +1893,49 @@ export class TowerPixiStage {
     }
   }
 
+  private triggerKnockback(target: 'player' | 'enemy', dx: number, tilt: number): void {
+    if (this.reducedMotion) return;
+    if (target === 'player') {
+      this.playerKnockX = Math.max(-28, Math.min(28, this.playerKnockX + dx));
+      this.playerTilt = Math.max(-0.22, Math.min(0.22, tilt));
+      this.playerKnockVx = 0;
+      this.playerTiltV = 0;
+    } else {
+      this.enemyKnockX = Math.max(-28, Math.min(28, this.enemyKnockX + dx));
+      this.enemyTilt = Math.max(-0.22, Math.min(0.22, tilt));
+      this.enemyKnockVx = 0;
+      this.enemyTiltV = 0;
+    }
+  }
+
+  private spawnAfterimage(source: Sprite, tintColor: number): void {
+    if (this.reducedMotion || !this.entityLayer || !this.isUsableTexture(source.texture)) return;
+    let ghost = this.afterimagePool.pop();
+    while (ghost && ghost.destroyed) {
+      ghost = this.afterimagePool.pop();
+    }
+    if (!ghost) {
+      ghost = new Sprite(source.texture);
+    } else {
+      ghost.texture = source.texture;
+    }
+    ghost.anchor.set(0.5, 0.92);
+    ghost.scale.set(source.scale.x, source.scale.y);
+    ghost.skew.set(source.skew.x, source.skew.y);
+    ghost.rotation = source.rotation;
+    ghost.x = source.x;
+    ghost.y = source.y;
+    ghost.tint = tintColor;
+    ghost.alpha = 0.34;
+    ghost.visible = true;
+    if (ghost.parent !== this.entityLayer) {
+      this.entityLayer.addChildAt(ghost, 0);
+    } else {
+      this.entityLayer.setChildIndex(ghost, 0);
+    }
+    this.afterimages.push({ sprite: ghost, life: 0.15, maxLife: 0.15 });
+  }
+
   private spawnDamageNumber(opts: {
     valueText: string;
     kicker?: string;
@@ -1818,12 +1949,13 @@ export class TowerPixiStage {
   }): void {
     if (!this.vfxLayer) return;
     const dir = opts.spreadIdx % 2 === 0 ? 1 : -1;
-    const lateral = this.reducedMotion ? 0 : dir * (34 + (opts.spreadIdx % 3) * 18);
+    const lateral = this.reducedMotion ? 0 : dir * (38 + (opts.spreadIdx % 3) * 18);
     const arcVy = this.reducedMotion ? -26 : -(145 + (opts.isBig ? 34 : 0) + (opts.spreadIdx % 3) * 12);
     const gravity = this.reducedMotion ? 0 : 440;
     const tilt = this.reducedMotion ? 0 : dir * (opts.isBig ? 0.08 : 0.055);
     const clampedX = Math.max(60, Math.min(LOGICAL_WIDTH - 60, opts.x));
     const clampedY = Math.max(150, Math.min(340, opts.y));
+    const speedDiv = this.battleSpeed >= 2 ? 1.32 : this.battleSpeed >= 1.5 ? 1.16 : 1;
 
     if (opts.kicker) {
       this.spawnRawPopup({
@@ -1831,16 +1963,16 @@ export class TowerPixiStage {
         x: clampedX + dir * 4,
         y: clampedY - Math.round(opts.fontSize * 0.72),
         color: opts.kickerColor ?? 0xf3e600,
-        fontSize: opts.isBig ? 13 : 11,
+        fontSize: opts.isBig ? 12.5 : 10.5,
         useBadgeFont: true,
         vx: lateral * 0.65,
         vy: arcVy * 0.85,
         gravity: gravity * 0.65,
-        startScale: opts.isBig ? 1.5 : 1.32,
+        startScale: opts.isBig ? 1.45 : 1.28,
         rotation: -tilt * 0.6,
         flashWhiteUntil: opts.isBig ? 0.035 : 0,
         isBig: opts.isBig,
-        life: opts.isBig ? 0.82 : 0.68,
+        life: (opts.isBig ? 0.7 : 0.58) / speedDiv,
       });
     }
 
@@ -1854,11 +1986,11 @@ export class TowerPixiStage {
       vx: lateral,
       vy: arcVy,
       gravity,
-      startScale: opts.isBig ? 2.25 : 1.78,
+      startScale: opts.isBig ? 2.15 : 1.7,
       rotation: tilt,
       flashWhiteUntil: opts.isBig ? 0.055 : 0.025,
       isBig: opts.isBig,
-      life: opts.isBig ? 0.92 : 0.78,
+      life: (opts.isBig ? 0.8 : 0.66) / speedDiv,
     });
   }
 
@@ -1926,16 +2058,18 @@ export class TowerPixiStage {
   }): void {
     if (!this.vfxLayer) return;
 
-    // Stagger existing badges in same lane upward so stacked buffs never overlap
+    // Opsi 3: Mini Combat Ticker docked top-left below AUTO/2x; max 2 visible rows so center arena stays 100% clear
     for (const existing of this.buffBadges) {
-      if (existing.lane === opts.lane && existing.life > 0.14) {
-        existing.targetStackOffsetY -= 25;
-      }
+      existing.targetStackOffsetY += 21;
     }
-    // Trim excess badges in the same lane (>4) gracefully
-    const sameLane = this.buffBadges.filter((b) => b.lane === opts.lane);
-    if (sameLane.length >= 4) {
-      sameLane[0].life = Math.min(sameLane[0].life, 0.15);
+    while (this.buffBadges.length >= 2) {
+      const oldest = this.buffBadges.shift()!;
+      if (this.buffBadgePool.length < 10) {
+        oldest.root.visible = false;
+        this.buffBadgePool.push(oldest);
+      } else {
+        oldest.root.destroy({ children: true });
+      }
     }
 
     let badge = this.buffBadgePool.pop();
@@ -1955,112 +2089,108 @@ export class TowerPixiStage {
         plateGfx,
         labelText,
         lane: opts.lane,
-        anchorX: LOGICAL_WIDTH / 2,
-        baseY: 220,
+        anchorX: 100,
+        baseY: 182,
         stackOffsetY: 0,
         targetStackOffsetY: 0,
         slideDir: 1,
         age: 0,
-        life: 1.05,
-        maxLife: 1.05,
+        life: 1.0,
+        maxLife: 1.0,
       };
     }
 
     badge.labelText.style = { fontFamily: BADGE_FONT_NAME, fontSize: BADGE_FONT_BASE_SIZE };
     badge.labelText.text = opts.label;
-    const textScale = opts.lane === 'center' ? 11.5 / BADGE_FONT_BASE_SIZE : 10.5 / BADGE_FONT_BASE_SIZE;
+    const textScale = 9.5 / BADGE_FONT_BASE_SIZE;
     badge.labelText.scale.set(textScale);
     badge.labelText.tint = opts.textColor ?? 0xffffff;
 
     const textW = Math.ceil(badge.labelText.width);
-    const tabW = 20;
-    const padRight = 11;
-    const pw = Math.max(88, Math.min(256, tabW + textW + padRight + 8));
-    const ph = 22;
+    const tabW = 16;
+    const padRight = 10;
+    const pw = Math.max(82, Math.min(184, tabW + textW + padRight + 6));
+    const ph = 18;
     const halfW = pw / 2;
     const halfH = ph / 2;
-    const sk = 5.5;
+    const sk = 4.5;
     const fill = opts.fillColor ?? 0x090d16;
 
     // Hard comic ink drop shadow
     badge.shadowGfx.clear();
     badge.shadowGfx
       .poly([
-        -halfW + sk + 2.5,
-        -halfH + 2.5,
-        halfW + sk + 2.5,
-        -halfH + 2.5,
-        halfW - sk + 2.5,
-        halfH + 2.5,
-        -halfW - sk + 2.5,
-        halfH + 2.5,
+        -halfW + sk + 2,
+        -halfH + 2,
+        halfW + sk + 2,
+        -halfH + 2,
+        halfW - sk + 2,
+        halfH + 2,
+        -halfW - sk + 2,
+        halfH + 2,
       ])
-      .fill({ color: 0x040508, alpha: 0.94 });
+      .fill({ color: 0x040508, alpha: 0.9 });
 
-    // Razor angled armor plate + diagonal neon left tab + geometric emblem
+    // Compact slanted ticker plate + diagonal neon left tab + crisp icon
     badge.plateGfx.clear();
     badge.plateGfx
       .poly([-halfW + sk, -halfH, halfW + sk, -halfH, halfW - sk, halfH, -halfW - sk, halfH])
-      .fill({ color: fill, alpha: 0.96 })
-      .stroke({ color: opts.accentColor, width: 1.75 });
+      .fill({ color: fill, alpha: 0.92 })
+      .stroke({ color: opts.accentColor, width: 1.5 });
 
     // Left neon diagonal tab
     badge.plateGfx
       .poly([-halfW + sk, -halfH, -halfW + tabW + sk, -halfH, -halfW + tabW - sk, halfH, -halfW - sk, halfH])
-      .fill({ color: opts.accentColor, alpha: 0.98 });
+      .fill({ color: opts.accentColor, alpha: 0.96 });
 
     // Crisp vector icon inside the left tab (x centered around -halfW + tabW / 2)
     const ix = -halfW + tabW * 0.5;
     const ink = 0x06080f;
     if (opts.icon === 'guard') {
       badge.plateGfx
-        .poly([ix, -6, ix + 5, -3.5, ix + 4, 2.5, ix, 6.2, ix - 4, 2.5, ix - 5, -3.5])
+        .poly([ix, -5, ix + 4.2, -3, ix + 3.4, 2, ix, 5.2, ix - 3.4, 2, ix - 4.2, -3])
         .fill({ color: ink });
     } else if (opts.icon === 'heal') {
-      badge.plateGfx.rect(ix - 1.6, -5.2, 3.2, 10.4).fill({ color: ink });
-      badge.plateGfx.rect(ix - 5.2, -1.6, 10.4, 3.2).fill({ color: ink });
+      badge.plateGfx.rect(ix - 1.4, -4.4, 2.8, 8.8).fill({ color: ink });
+      badge.plateGfx.rect(ix - 4.4, -1.4, 8.8, 2.8).fill({ color: ink });
     } else if (opts.icon === 'switch') {
-      badge.plateGfx.poly([ix - 5, -5, ix - 1, 0, ix - 5, 5, ix - 2.2, 5, ix + 1.8, 0, ix - 2.2, -5]).fill({ color: ink });
-      badge.plateGfx.poly([ix + 0.5, -5, ix + 4.5, 0, ix + 0.5, 5, ix + 3.2, 5, ix + 6.5, 0, ix + 3.2, -5]).fill({ color: ink });
+      badge.plateGfx.poly([ix - 4.2, -4.2, ix - 0.8, 0, ix - 4.2, 4.2, ix - 1.8, 4.2, ix + 1.5, 0, ix - 1.8, -4.2]).fill({ color: ink });
+      badge.plateGfx.poly([ix + 0.4, -4.2, ix + 3.8, 0, ix + 0.4, 4.2, ix + 2.6, 4.2, ix + 5.4, 0, ix + 2.6, -4.2]).fill({ color: ink });
     } else if (opts.icon === 'sigil') {
-      badge.plateGfx.poly([ix, -6.2, ix + 5.5, 0, ix, 6.2, ix - 5.5, 0]).fill({ color: ink });
-      badge.plateGfx.poly([ix, -2.6, ix + 2.3, 0, ix, 2.6, ix - 2.3, 0]).fill({ color: 0xffffff });
+      badge.plateGfx.poly([ix, -5.2, ix + 4.6, 0, ix, 5.2, ix - 4.6, 0]).fill({ color: ink });
+      badge.plateGfx.poly([ix, -2.2, ix + 1.9, 0, ix, 2.2, ix - 1.9, 0]).fill({ color: 0xffffff });
     } else if (opts.icon === 'warn') {
-      badge.plateGfx.poly([ix, -6, ix + 5.6, 5.2, ix - 5.6, 5.2]).fill({ color: ink });
-      badge.plateGfx.rect(ix - 1, -2.5, 2, 4.2).fill({ color: opts.accentColor });
-      badge.plateGfx.rect(ix - 1, 2.6, 2, 1.8).fill({ color: opts.accentColor });
+      badge.plateGfx.poly([ix, -5, ix + 4.6, 4.4, ix - 4.6, 4.4]).fill({ color: ink });
+      badge.plateGfx.rect(ix - 0.9, -2.1, 1.8, 3.6).fill({ color: opts.accentColor });
+      badge.plateGfx.rect(ix - 0.9, 2.2, 1.8, 1.5).fill({ color: opts.accentColor });
     } else {
       // 'combo' 4-point arcade star
       badge.plateGfx
-        .poly([ix, -6.4, ix + 1.9, -1.9, ix + 6.4, 0, ix + 1.9, 1.9, ix, 6.4, ix - 1.9, 1.9, ix - 6.4, 0, ix - 1.9, -1.9])
+        .poly([ix, -5.4, ix + 1.6, -1.6, ix + 5.4, 0, ix + 1.6, 1.6, ix, 5.4, ix - 1.6, 1.6, ix - 5.4, 0, ix - 1.6, -1.6])
         .fill({ color: ink });
     }
 
     badge.labelText.x = tabW * 0.5 - 1;
     badge.labelText.y = 0;
 
-    const anchorX =
-      opts.lane === 'player'
-        ? Math.max(halfW + 10, COMBAT_PLAYER_X + 18)
-        : opts.lane === 'enemy'
-          ? Math.min(LOGICAL_WIDTH - halfW - 10, COMBAT_ENEMY_X - 6)
-          : LOGICAL_WIDTH / 2;
-    const baseY = opts.lane === 'player' ? 236 : opts.lane === 'enemy' ? 204 : 218;
-    const life = opts.lane === 'center' ? 1.12 : 0.96;
+    const anchorX = 10 + halfW;
+    const baseY = 182;
+    const speedDiv = this.battleSpeed >= 2 ? 1.35 : this.battleSpeed >= 1.5 ? 1.18 : 1;
+    const life = (opts.lane === 'center' ? 1.15 : 0.95) / speedDiv;
 
     badge.lane = opts.lane;
     badge.anchorX = anchorX;
     badge.baseY = baseY;
     badge.stackOffsetY = 0;
     badge.targetStackOffsetY = 0;
-    badge.slideDir = opts.lane === 'enemy' ? -1 : 1;
+    badge.slideDir = 1;
     badge.age = 0;
     badge.life = life;
     badge.maxLife = life;
 
-    badge.root.x = anchorX - (this.reducedMotion ? 0 : badge.slideDir * 22);
+    badge.root.x = anchorX - (this.reducedMotion ? 0 : 16);
     badge.root.y = baseY;
-    badge.root.scale.set(this.reducedMotion ? 1 : 0.84);
+    badge.root.scale.set(1);
     badge.root.alpha = 1;
     badge.root.visible = true;
     if (badge.root.parent !== this.vfxLayer) {
@@ -2173,6 +2303,72 @@ export class TowerPixiStage {
       }
     }
 
+    const knockStiffness = 210;
+    const knockDamping = 17;
+    if (this.playerKnockX !== 0 || this.playerKnockVx !== 0) {
+      const nv = this.playerKnockVx + (-this.playerKnockX * knockStiffness - this.playerKnockVx * knockDamping) * dt;
+      const nx = this.playerKnockX + nv * dt;
+      if (Math.abs(nx) < 0.12 && Math.abs(nv) < 0.5) {
+        this.playerKnockX = 0;
+        this.playerKnockVx = 0;
+      } else {
+        this.playerKnockX = nx;
+        this.playerKnockVx = nv;
+      }
+    }
+    if (this.enemyKnockX !== 0 || this.enemyKnockVx !== 0) {
+      const nv = this.enemyKnockVx + (-this.enemyKnockX * knockStiffness - this.enemyKnockVx * knockDamping) * dt;
+      const nx = this.enemyKnockX + nv * dt;
+      if (Math.abs(nx) < 0.12 && Math.abs(nv) < 0.5) {
+        this.enemyKnockX = 0;
+        this.enemyKnockVx = 0;
+      } else {
+        this.enemyKnockX = nx;
+        this.enemyKnockVx = nv;
+      }
+    }
+
+    const tiltStiffness = 220;
+    const tiltDamping = 16;
+    if (this.playerTilt !== 0 || this.playerTiltV !== 0) {
+      const nv = this.playerTiltV + (-this.playerTilt * tiltStiffness - this.playerTiltV * tiltDamping) * dt;
+      const nt = this.playerTilt + nv * dt;
+      if (Math.abs(nt) < 0.002 && Math.abs(nv) < 0.02) {
+        this.playerTilt = 0;
+        this.playerTiltV = 0;
+      } else {
+        this.playerTilt = nt;
+        this.playerTiltV = nv;
+      }
+    }
+    if (this.enemyTilt !== 0 || this.enemyTiltV !== 0) {
+      const nv = this.enemyTiltV + (-this.enemyTilt * tiltStiffness - this.enemyTiltV * tiltDamping) * dt;
+      const nt = this.enemyTilt + nv * dt;
+      if (Math.abs(nt) < 0.002 && Math.abs(nv) < 0.02) {
+        this.enemyTilt = 0;
+        this.enemyTiltV = 0;
+      } else {
+        this.enemyTilt = nt;
+        this.enemyTiltV = nv;
+      }
+    }
+
+    for (let i = this.afterimages.length - 1; i >= 0; i--) {
+      const g = this.afterimages[i];
+      g.life -= realDt;
+      if (g.life <= 0) {
+        if (this.afterimagePool.length < 12 && !g.sprite.destroyed) {
+          g.sprite.visible = false;
+          this.afterimagePool.push(g.sprite);
+        } else if (!g.sprite.destroyed) {
+          g.sprite.destroy();
+        }
+        this.afterimages.splice(i, 1);
+      } else {
+        g.sprite.alpha = (g.life / g.maxLife) * 0.34;
+      }
+    }
+
     // Lobby Chibis: grounded breathing + gentle weight sway (feet stay planted on ground shadow)
     for (let i = 0; i < this.lobbySprites.length; i++) {
       const item = this.lobbySprites[i];
@@ -2209,11 +2405,13 @@ export class TowerPixiStage {
 
     if (this.playerSprite) {
       const idle = computeGroundedIdle(this.elapsed, 0, 2.55, 1.0, this.idlePoseBuf);
-      let px = this.currentMode === 'combat' ? COMBAT_PLAYER_X : RUN_PLAYER_X;
+      let px = (this.currentMode === 'combat' ? COMBAT_PLAYER_X : RUN_PLAYER_X) + this.playerKnockX;
       let py = this.currentMode === 'combat' ? COMBAT_PLAYER_Y : RUN_PLAYER_Y;
       let sx = this.playerSquashX * idle.scaleX;
       let sy = this.playerSquashY * idle.scaleY;
       let skewX = idle.skewX;
+      let rot = this.playerTilt;
+      let spawnGhost = false;
 
       if (this.playerSwitchTimer > 0) {
         this.playerSwitchTimer = Math.max(0, this.playerSwitchTimer - dt);
@@ -2233,6 +2431,11 @@ export class TowerPixiStage {
         sx = this.playerSquashX * atk.scaleX;
         sy = this.playerSquashY * atk.scaleY;
         skewX = atk.skewX;
+        rot += atk.rotation;
+        if (progress >= 0.16 && progress <= 0.42 && progress - this.playerLastGhostAt >= 0.055) {
+          this.playerLastGhostAt = progress;
+          spawnGhost = true;
+        }
         if (this.playerAttackTimer <= 0 && this.activePlayerId) {
           const id = this.activePlayerId;
           const url = chibiIdleUrl(id);
@@ -2253,9 +2456,9 @@ export class TowerPixiStage {
       if (this.playerShakeTimer > 0) {
         this.playerShakeTimer -= dt;
         if (!this.reducedMotion) {
-          const decay = Math.max(0, this.playerShakeTimer / 0.24);
-          px += Math.sin(this.elapsed * 65) * 6 * decay;
-          skewX += Math.sin(this.elapsed * 65) * 0.08 * decay;
+          const decay = Math.max(0, this.playerShakeTimer / 0.15);
+          px += Math.sin(this.elapsed * 65) * 3.5 * decay;
+          skewX += Math.sin(this.elapsed * 65) * 0.045 * decay;
         }
       }
       if (this.playerFlashTimer > 0) {
@@ -2280,17 +2483,23 @@ export class TowerPixiStage {
       }
       this.playerSprite.scale.set(this.playerBaseScale * sx, this.playerBaseScale * sy);
       this.playerSprite.skew.set(skewX, 0);
+      this.playerSprite.rotation = rot;
       this.playerSprite.x = px;
       this.playerSprite.y = py;
+      if (spawnGhost) {
+        this.spawnAfterimage(this.playerSprite, 0x00f0ff);
+      }
     }
 
     if (this.enemySprite) {
       const idle = computeGroundedIdle(this.elapsed, 1.35, 2.15, 1.05, this.idlePoseBuf);
-      let ex = COMBAT_ENEMY_X;
+      let ex = COMBAT_ENEMY_X + this.enemyKnockX;
       let ey = COMBAT_ENEMY_Y;
       let sx = this.enemySquashX * idle.scaleX;
       let sy = this.enemySquashY * idle.scaleY;
       let skewX = -idle.skewX;
+      let rot = this.enemyTilt;
+      let spawnGhost = false;
 
       if (this.enemyAttackTimer > 0) {
         this.enemyAttackTimer -= dt;
@@ -2301,6 +2510,11 @@ export class TowerPixiStage {
         sx = this.enemySquashX * atk.scaleX;
         sy = this.enemySquashY * atk.scaleY;
         skewX = atk.skewX;
+        rot += atk.rotation;
+        if (progress >= 0.16 && progress <= 0.42 && progress - this.enemyLastGhostAt >= 0.055) {
+          this.enemyLastGhostAt = progress;
+          spawnGhost = true;
+        }
         if (this.enemyAttackTimer <= 0 && this.activeEnemyId) {
           const id = this.activeEnemyId;
           const url = chibiIdleUrl(id);
@@ -2333,14 +2547,14 @@ export class TowerPixiStage {
       if (this.enemyShakeTimer > 0) {
         this.enemyShakeTimer -= dt;
         if (!this.reducedMotion) {
-          const decay = Math.max(0, this.enemyShakeTimer / 0.24);
-          ex += Math.sin(this.elapsed * 65) * 7 * decay;
-          skewX += Math.sin(this.elapsed * 65) * 0.09 * decay;
+          const decay = Math.max(0, this.enemyShakeTimer / 0.14);
+          ex += Math.sin(this.elapsed * 65) * 3.5 * decay;
+          skewX += Math.sin(this.elapsed * 65) * 0.045 * decay;
         }
       }
       if (this.enemyFlashTimer > 0) {
         this.enemyFlashTimer -= dt;
-        this.enemySprite.tint = !this.reducedMotion && this.enemyFlashTimer > 0 ? 0xffd1d1 : 0xffffff;
+        this.enemySprite.tint = !this.reducedMotion && this.enemyFlashTimer > 0 ? 0xffb8c6 : 0xffffff;
       }
       if (this.enemyDead) {
         if (this.enemyDeathTimer > 0) {
@@ -2360,8 +2574,12 @@ export class TowerPixiStage {
       }
       this.enemySprite.scale.set(-this.enemyBaseScale * sx, this.enemyBaseScale * sy);
       this.enemySprite.skew.set(skewX, 0);
+      this.enemySprite.rotation = rot;
       this.enemySprite.x = ex;
       this.enemySprite.y = ey;
+      if (spawnGhost) {
+        this.spawnAfterimage(this.enemySprite, 0xff3358);
+      }
     }
 
     if (this.worldLayer) {
@@ -2439,36 +2657,28 @@ export class TowerPixiStage {
 
     for (let i = this.buffBadges.length - 1; i >= 0; i--) {
       const b = this.buffBadges[i];
-      b.age += dt;
-      b.life -= dt;
-      b.stackOffsetY += (b.targetStackOffsetY - b.stackOffsetY) * Math.min(1, dt * 16);
+      b.age += realDt;
+      b.life -= realDt;
+      b.stackOffsetY += (b.targetStackOffsetY - b.stackOffsetY) * Math.min(1, realDt * 18);
       b.root.y = b.baseY + b.stackOffsetY;
 
       if (!this.reducedMotion) {
-        if (b.age < 0.085) {
-          const u = b.age / 0.085;
+        if (b.age < 0.075) {
+          const u = b.age / 0.075;
           const easeOut = 1 - Math.pow(1 - u, 3);
-          b.root.x = b.anchorX - b.slideDir * 22 * (1 - easeOut);
-          b.root.scale.set(0.84 + (1.14 - 0.84) * easeOut);
-        } else if (b.age < 0.16) {
-          const u = (b.age - 0.085) / 0.075;
-          b.root.x = b.anchorX;
-          b.root.scale.set(1.14 - 0.14 * u);
-        } else if (b.life < 0.22) {
-          const outU = 1 - Math.max(0, b.life / 0.22);
-          b.root.x = b.anchorX + b.slideDir * 16 * outU;
-          b.root.y = b.baseY + b.stackOffsetY - 6 * outU;
-          b.root.scale.set(1);
+          b.root.x = b.anchorX - 16 * (1 - easeOut);
+        } else if (b.life < 0.18) {
+          const outU = 1 - Math.max(0, b.life / 0.18);
+          b.root.x = b.anchorX - 10 * outU;
         } else {
           b.root.x = b.anchorX;
-          b.root.scale.set(1);
         }
       } else {
         b.root.x = b.anchorX;
-        b.root.scale.set(1);
       }
+      b.root.scale.set(1);
 
-      const fadeOut = 0.22;
+      const fadeOut = 0.18;
       b.root.alpha = b.life < fadeOut ? Math.max(0, b.life / fadeOut) : 1;
       if (b.life <= 0) {
         if (this.buffBadgePool.length < 10) {
@@ -2614,11 +2824,13 @@ export class TowerPixiStage {
     this.buffBadges = [];
     this.sparks = [];
     this.spriteVfxs = [];
+    this.afterimages = [];
     this.scheduledImpacts = [];
     this.popupPool = [];
     this.buffBadgePool = [];
     this.sparkPool = [];
     this.spriteVfxPool = [];
+    this.afterimagePool = [];
     this.loadedBackdropUrl = null;
     this.loadedEnemyUrls = [];
     this.loadedLobbyUrls = [];

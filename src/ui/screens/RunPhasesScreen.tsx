@@ -41,12 +41,11 @@ import {
 } from '../components/RunOverlays';
 import {
   type GateIconKind,
-  ShibuyaChoiceRow,
   ShibuyaCtaButton,
   ShibuyaDeck,
   ShibuyaEncounterCard,
-  ShibuyaMerchCard,
   ShibuyaRibbon,
+  ShibuyaZineRibbonChoice,
 } from '../components/ShibuyaUiKit';
 import { SlantedPlate } from '../components/SlantedPlate';
 
@@ -606,7 +605,7 @@ export function RunPhasesScreen({
     );
   }
 
-  // === SHOP (TOP VITALS · RESPONSIVE SCROLL-SAFE SHIBUYA MERCH GRID · COMPACT ACTION DECK) ===
+  // === SHOP (KONSEP 3: P5R ZINE STAGGERED RIBBONS + SCARLET DEALER HOST) ===
   if (run.phase === 'shop') {
     const rerollCost = run.shopRerollCost ?? 35;
     const canReroll = run.gold >= rerollCost;
@@ -624,110 +623,106 @@ export function RunPhasesScreen({
           controller={controller}
         />
 
-        <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center gap-1.5 overflow-hidden px-2.5 pt-0.5 pb-1.5">
+        <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden px-2.5 pt-0.5 pb-2">
           <ShibuyaRibbon
             variant="yellow"
             size="sm"
             className="shrink-0"
             title={`BLACK MARKET · B${run.floor}F`}
-            subtitle={`RATE ×${priceScale.toFixed(1)} · RELICS ${run.relicIds.length}/${MAX_ACTIVE_RELICS} · TAP ITEM`}
+            subtitle={`RATE ×${priceScale.toFixed(1)} · RELICS ${run.relicIds.length}/${MAX_ACTIVE_RELICS}`}
           />
 
-          <div className="ctr-scroll-region pointer-events-auto min-h-0 w-full max-w-[366px] flex-1 overflow-y-auto px-0.5 pb-1">
-            <div className="grid grid-cols-2 gap-1.5">
-              {run.shopItems.map((it) => {
-                const isEmpower = it.kind === 'empowerSkill';
-                const canBuy = !it.sold && run.gold >= it.cost;
-                const relicDef = it.kind === 'relic' && it.refId ? getRelicById(it.refId) : null;
-                const catMeta =
-                  it.kind === 'relic'
-                    ? {
-                        tag: `RELIC ${relicDef ? '★'.repeat(relicDef.rarity) : ''}`,
-                        accent: '#f3e600',
-                        icon: ART_MANIFEST.relicDefault,
-                      }
-                    : it.kind === 'heal' || it.kind === 'purifyCurse'
-                      ? {
-                          tag: it.kind === 'purifyCurse' ? 'CLEANSE' : 'HEAL HP',
-                          accent: '#34d399',
-                          icon: ART_MANIFEST.rooms.rest,
-                        }
-                      : it.kind === 'blessing'
-                        ? { tag: 'TEMP BUFF', accent: '#c084fc', icon: ART_MANIFEST.soulInherit }
-                        : it.kind === 'draftSkill'
-                          ? {
-                              tag: run.equippedSkills.some((sk) => sk.skillId === it.skillId) ? 'SKILL +3 LV' : 'NEW SKILL',
-                              accent: '#c084fc',
-                              icon: ART_MANIFEST.stats.SKILL,
-                            }
-                          : it.kind === 'levelUp'
-                            ? { tag: 'LEVEL UP', accent: '#00e5ff', icon: ART_MANIFEST.stats.AGI }
-                            : {
-                                tag: isEmpower ? 'BOOST SKILL' : 'STAT UP',
-                                accent: '#38bdf8',
-                                icon: isEmpower ? ART_MANIFEST.stats.SKILL : ART_MANIFEST.stats.STR,
-                              };
-
-                const artSizeCls = isCompactShop ? 'h-9 w-9' : 'h-11 w-11';
-                return (
-                  <ShibuyaMerchCard
-                    key={it.id}
-                    cost={it.cost}
-                    canBuy={canBuy}
-                    sold={it.sold}
-                    compact={isCompactShop}
-                    categoryTag={catMeta.tag}
-                    accentHex={catMeta.accent}
-                    name={it.name}
-                    description={it.description}
-                    artwork={
-                      it.kind === 'relic' && it.refId ? (
-                        <RelicIcon
-                          relicId={it.refId}
-                          className={`${artSizeCls} object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.95)]`}
-                        />
-                      ) : it.kind === 'draftSkill' && it.skillId ? (
-                        <SkillIcon
-                          skillId={it.skillId}
-                          className={`${artSizeCls} object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.95)]`}
-                        />
-                      ) : (
-                        <img
-                          src={artUrl(catMeta.icon)}
-                          className={`${artSizeCls} object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.95)]`}
-                          alt=""
-                        />
-                      )
-                    }
-                    onClick={() =>
-                      isEmpower
-                        ? controller.openSkillPicker({ kind: 'shop-empower', itemId: it.id, cost: it.cost })
-                        : controller.buyShopItem(it.id)
-                    }
-                  />
-                );
-              })}
+          <div
+            className="pop-comic-speech flex w-full max-w-[380px] shrink-0 items-center gap-2.5 px-2.5 py-1.5"
+            style={{ boxShadow: '3.5px 3.5px 0 #f3e600' }}
+          >
+            <img
+              src={chibiIdleUrl('scarlet-dealer')}
+              alt=""
+              className="h-12 w-12 shrink-0 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.9)]"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="ns-font-comic text-[10.5px] leading-none text-[#f3e600] uppercase">
+                  SCARLET DEALER
+                </span>
+                <span className="ctr-font-mono text-[9.5px] leading-none font-black text-[#00e5ff]">
+                  {run.gold.toLocaleString('en-US')}G
+                </span>
+              </div>
+              <p className="mt-1 text-[9.5px] leading-snug text-slate-100">
+                Tap any offer to equip or boost your squad before leaving.
+              </p>
             </div>
           </div>
-        </div>
 
-        <ShibuyaDeck
-          accentColor="#f3e600"
-          headerLeft={
-            <span className="inline-flex items-center gap-1.5">
-              <img src={artUrl(ART_MANIFEST.uiKit.runRoomShop)} className="h-4 w-4 shrink-0 object-contain" alt="" />
-              <span className="ctr-font-mono text-[10.5px] leading-none font-black text-[#f3e600]">
-                {run.gold.toLocaleString('en-US')}G AVAILABLE
-              </span>
-            </span>
-          }
-          headerRight={
-            <span className="ctr-font-mono text-[8.5px] leading-none font-black text-slate-300 uppercase">
-              RELICS {run.relicIds.length}/{MAX_ACTIVE_RELICS}
-            </span>
-          }
-        >
-          <div className="grid grid-cols-[1fr_1.2fr] gap-2">
+          <div className="ctr-scroll-region pointer-events-auto flex min-h-0 w-full max-w-[380px] flex-1 flex-col gap-1.5 overflow-y-auto px-0.5 py-0.5">
+            {run.shopItems.map((it, idx) => {
+              const isEmpower = it.kind === 'empowerSkill';
+              const canBuy = !it.sold && run.gold >= it.cost;
+              const relicDef = it.kind === 'relic' && it.refId ? getRelicById(it.refId) : null;
+              const catMeta =
+                it.kind === 'relic'
+                  ? {
+                      tag: `RELIC ${relicDef ? '★'.repeat(relicDef.rarity) : ''}`,
+                      accent: '#f3e600',
+                      icon: ART_MANIFEST.relicDefault,
+                    }
+                  : it.kind === 'heal' || it.kind === 'purifyCurse'
+                    ? {
+                        tag: it.kind === 'purifyCurse' ? 'CLEANSE' : 'HEAL HP',
+                        accent: '#34d399',
+                        icon: ART_MANIFEST.rooms.rest,
+                      }
+                    : it.kind === 'blessing'
+                      ? { tag: 'TEMP BUFF', accent: '#c084fc', icon: ART_MANIFEST.soulInherit }
+                      : it.kind === 'draftSkill'
+                        ? {
+                            tag: run.equippedSkills.some((sk) => sk.skillId === it.skillId) ? 'SKILL +3 LV' : 'NEW SKILL',
+                            accent: '#c084fc',
+                            icon: ART_MANIFEST.stats.SKILL,
+                          }
+                        : it.kind === 'levelUp'
+                          ? { tag: 'LEVEL UP', accent: '#00e5ff', icon: ART_MANIFEST.stats.AGI }
+                          : {
+                              tag: isEmpower ? 'BOOST SKILL' : 'STAT UP',
+                              accent: '#38bdf8',
+                              icon: isEmpower ? ART_MANIFEST.stats.SKILL : ART_MANIFEST.stats.STR,
+                            };
+
+              return (
+                <ShibuyaZineRibbonChoice
+                  key={it.id}
+                  index={idx}
+                  compact={isCompactShop}
+                  accentHex={catMeta.accent}
+                  categoryTag={catMeta.tag}
+                  title={it.name}
+                  description={it.description}
+                  sold={it.sold}
+                  disabled={!canBuy}
+                  badge={it.sold ? 'SOLD OUT' : !canBuy ? `NEED ${it.cost}G` : `${it.cost}G`}
+                  badgeTone={it.sold ? 'muted' : canBuy ? 'yellow' : 'danger'}
+                  icon={
+                    it.kind === 'relic' && it.refId ? (
+                      <RelicIcon relicId={it.refId} className="h-full w-full object-contain" />
+                    ) : it.kind === 'draftSkill' && it.skillId ? (
+                      <SkillIcon skillId={it.skillId} className="h-full w-full object-contain" />
+                    ) : (
+                      <img src={artUrl(catMeta.icon)} className="h-full w-full object-contain" alt="" />
+                    )
+                  }
+                  onClick={() =>
+                    isEmpower
+                      ? controller.openSkillPicker({ kind: 'shop-empower', itemId: it.id, cost: it.cost })
+                      : controller.buyShopItem(it.id)
+                  }
+                />
+              );
+            })}
+          </div>
+
+          <div className="pointer-events-auto grid w-full max-w-[380px] shrink-0 grid-cols-[1fr_1.2fr] gap-2 pt-0.5">
             <ShibuyaCtaButton
               variant={canReroll ? 'cyan' : 'dark'}
               disabled={!canReroll}
@@ -748,7 +743,7 @@ export function RunPhasesScreen({
               </span>
             </ShibuyaCtaButton>
           </div>
-        </ShibuyaDeck>
+        </div>
         {overlays}
       </>
     );
@@ -775,23 +770,21 @@ export function RunPhasesScreen({
         const hasLoot = run.lastBossArtifactShards > 0 || matEntries.length > 0 || Boolean(rewardRelic);
 
         return (
-          <>
-            {/* Open Living Victory Stage over Full-Bleed Arena */}
-            <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center justify-end px-3 pb-2 text-white">
-              <div className="mb-auto mt-1">
-                <ShibuyaRibbon
-                  variant={isBossVictory ? 'pink' : 'yellow'}
-                  size="md"
-                  title={isBossVictory ? 'BOSS CLEARED' : 'VICTORY'}
-                  subtitle={`B${run.floor}F CLEARED · PICK 1 COMBAT BOON`}
-                />
-              </div>
+          <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden px-2.5 pt-0.5 pb-2 text-white">
+            <ShibuyaRibbon
+              variant={isBossVictory ? 'pink' : 'yellow'}
+              size="sm"
+              className="shrink-0"
+              title={isBossVictory ? 'BOSS CLEARED' : 'VICTORY'}
+              subtitle={`B${run.floor}F CLEARED · PICK 1 COMBAT BOON`}
+            />
 
-              {/* Squad Victory Pose on Open Arena (Lead centered & heroic, Subs flanking) */}
-              <div className="relative mb-1.5 flex items-end justify-center -space-x-2">
+            {/* Squad Victory Pose + Floating Loot Drops */}
+            <div className="flex w-full max-w-[380px] shrink-0 flex-col items-center gap-1.5">
+              <div className="relative flex items-end justify-center -space-x-2">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -inset-x-8 -bottom-2 h-18 rounded-full opacity-80 blur-xl"
+                  className="pointer-events-none absolute -inset-x-8 -bottom-2 h-16 rounded-full opacity-80 blur-xl"
                   style={{
                     background: isBossVictory
                       ? 'radial-gradient(circle, rgba(255,30,110,0.44) 0%, transparent 72%)'
@@ -803,13 +796,13 @@ export function RunPhasesScreen({
                   .map((slotIdx) => {
                     const slot = run.slots[slotIdx];
                     const isLead = slotIdx === 0;
-                    const sizeCls = rewardRelic
+                    const sizeCls = hasLoot
                       ? isLead
-                        ? 'h-[112px] w-[112px]'
-                        : 'h-[90px] w-[90px] opacity-95'
+                        ? 'h-[98px] w-[98px]'
+                        : 'h-[78px] w-[78px] opacity-95'
                       : isLead
-                        ? 'h-[132px] w-[132px]'
-                        : 'h-[106px] w-[106px] opacity-95';
+                        ? 'h-[118px] w-[118px]'
+                        : 'h-[94px] w-[94px] opacity-95';
                     return (
                       <div
                         key={`${slotIdx}-${slot.chibiId}`}
@@ -818,8 +811,8 @@ export function RunPhasesScreen({
                         }`}
                       >
                         <span
-                          className={`jm-ground-shadow absolute -bottom-1 h-3 ${
-                            isLead ? 'w-20' : 'w-15'
+                          className={`jm-ground-shadow absolute -bottom-1 h-2.5 ${
+                            isLead ? 'w-18' : 'w-14'
                           }`}
                         />
                         <img
@@ -832,14 +825,13 @@ export function RunPhasesScreen({
                   })}
               </div>
 
-              {/* Floating Loot Drops (Shards, Materials & Relic) */}
               {hasLoot && (
-                <div className="pointer-events-auto flex w-full max-w-[356px] flex-col items-center gap-1.5">
+                <div className="pointer-events-auto flex w-full flex-col items-center gap-1">
                   {(run.lastBossArtifactShards > 0 || matEntries.length > 0) && (
                     <div className="flex flex-wrap items-center justify-center gap-1.5">
                       {run.lastBossArtifactShards > 0 && (
-                        <div className="pop-comic-speech inline-flex items-center gap-1.5 px-2.5 py-1 text-[9.5px] leading-none font-bold text-sky-200 shadow-[3px_3px_0_#00e5ff]">
-                          <img src={artUrl(ART_MANIFEST.soulInherit)} className="h-3.5 w-3.5 shrink-0 object-contain" alt="" />
+                        <div className="pop-comic-speech inline-flex items-center gap-1.5 px-2 py-0.5 text-[9px] leading-none font-bold text-sky-200 shadow-[2.5px_2.5px_0_#00e5ff]">
+                          <img src={artUrl(ART_MANIFEST.soulInherit)} className="h-3 w-3 shrink-0 object-contain" alt="" />
                           <span>SHARDS</span>
                           <span className="ctr-font-mono font-extrabold text-[#f3e600]">
                             +{run.lastBossArtifactShards}
@@ -851,9 +843,9 @@ export function RunPhasesScreen({
                         return (
                           <div
                             key={mid}
-                            className="pop-comic-speech inline-flex items-center gap-1.5 px-2.5 py-1 text-[9.5px] leading-none font-bold text-slate-100 shadow-[3px_3px_0_#f3e600]"
+                            className="pop-comic-speech inline-flex items-center gap-1.5 px-2 py-0.5 text-[9px] leading-none font-bold text-slate-100 shadow-[2.5px_2.5px_0_#f3e600]"
                           >
-                            <MaterialIcon materialId={mid} className="h-3.5 w-3.5 shrink-0 object-contain" />
+                            <MaterialIcon materialId={mid} className="h-3 w-3 shrink-0 object-contain" />
                             <span>{mat.name}</span>
                             <span className="ctr-font-mono font-extrabold text-[#f3e600]">+{qty}</span>
                           </div>
@@ -863,20 +855,20 @@ export function RunPhasesScreen({
                   )}
 
                   {rewardRelic && rewardRelicCls && (
-                    <div className="pop-comic-speech flex w-full items-center gap-2.5 px-3 py-2 shadow-[4px_4px_0_#f3e600]">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center border-2 border-[#f3e600] bg-[#090b10] p-1">
+                    <div className="pop-comic-speech flex w-full items-center gap-2 px-2.5 py-1.5 shadow-[3.5px_3.5px_0_#f3e600]">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center border-2 border-[#f3e600] bg-[#090b10] p-1">
                         <RelicIcon relicId={rewardRelic.id} className="h-full w-full object-contain" />
                       </span>
                       <div className="min-w-0 flex-1 text-left">
                         <div className="flex items-baseline gap-2">
-                          <span className="ns-font-comic truncate text-[11.5px] text-[#f3e600] uppercase">
+                          <span className="ns-font-comic truncate text-[11px] text-[#f3e600] uppercase">
                             {rewardRelic.name}
                           </span>
                           <span className={`ctr-font-mono shrink-0 text-[8.5px] font-bold ${rewardRelicCls.star}`}>
                             {'★'.repeat(rewardRelic.rarity)}
                           </span>
                         </div>
-                        <div className="mt-0.5 line-clamp-2 text-[8.5px] leading-snug text-slate-200">
+                        <div className="mt-0.5 line-clamp-1 text-[8.5px] leading-snug text-slate-200">
                           {rewardRelic.description}
                         </div>
                       </div>
@@ -886,65 +878,48 @@ export function RunPhasesScreen({
               )}
             </div>
 
-            {/* Shibuya Neo-Pop Bottom Boon Deck */}
-            <ShibuyaDeck
-              accentColor={isBossVictory ? '#ff1e5a' : '#f3e600'}
-              className="max-h-[46dvh]"
-              headerLeft={
-                <span className="ns-font-comic text-[11.5px] leading-none tracking-wider text-[#f3e600] uppercase">
-                  CHOOSE 1 BOON
-                </span>
-              }
-              headerRight={
-                <span className="ctr-font-mono text-[8.5px] leading-none font-black text-[#00e5ff] uppercase">
-                  B{run.floor}F SPOILS
-                </span>
-              }
-            >
-              <div className="ctr-scroll-region flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-0.5">
-                {run.rewardBoons.map((boon) => {
-                  const targetSkill =
-                    (boon.kind === 'empowerSkill' || boon.kind === 'skillCd') && typeof boon.skillIndex === 'number'
-                      ? run.equippedSkills[boon.skillIndex] ?? null
-                      : null;
-                  const targetSkillDef = targetSkill ? getSkillById(targetSkill.skillId) : null;
-                  const isGoldCard =
-                    boon.kind === 'statBoost' ||
-                    boon.kind === 'empowerSkill' ||
-                    boon.kind === 'skillCd' ||
-                    boon.kind === 'runLevel' ||
-                    boon.kind === 'cursePower';
+            {/* Staggered P5R Zine Boon Ribbons */}
+            <div className="ctr-scroll-region pointer-events-auto mt-auto min-h-0 w-full max-w-[380px] overflow-y-auto px-0.5 py-0.5">
+              <div className="flex flex-col gap-1.5">
+              {run.rewardBoons.map((boon, idx) => {
+                const targetSkill =
+                  (boon.kind === 'empowerSkill' || boon.kind === 'skillCd') && typeof boon.skillIndex === 'number'
+                    ? run.equippedSkills[boon.skillIndex] ?? null
+                    : null;
+                const targetSkillDef = targetSkill ? getSkillById(targetSkill.skillId) : null;
+                const isGoldCard =
+                  boon.kind === 'statBoost' ||
+                  boon.kind === 'empowerSkill' ||
+                  boon.kind === 'skillCd' ||
+                  boon.kind === 'runLevel' ||
+                  boon.kind === 'cursePower';
 
-                  const meta =
-                    boon.kind === 'empowerSkill'
+                const meta =
+                  boon.kind === 'empowerSkill'
+                    ? {
+                        title: targetSkillDef ? `Overclock: ${targetSkillDef.name}` : boon.name,
+                        value: `+${boon.value}%`,
+                        accent: '#f3e600',
+                        icon: ART_MANIFEST.stats.SKILL,
+                      }
+                    : boon.kind === 'skillCd'
                       ? {
-                          title: targetSkillDef ? `Overclock: ${targetSkillDef.name}` : boon.name,
-                          value: `+${boon.value}%`,
-                          valueTone: 'text-[#f3e600]',
-                          accent: '#f3e600',
+                          title: boon.name,
+                          value: '-1T CD',
+                          accent: '#00e5ff',
                           icon: ART_MANIFEST.stats.SKILL,
                         }
-                      : boon.kind === 'skillCd'
+                      : boon.kind === 'draftSkill'
                         ? {
                             title: boon.name,
-                            value: `-1T CD`,
-                            valueTone: 'text-[#00e5ff]',
-                            accent: '#00e5ff',
+                            value: run.equippedSkills.some((sk) => sk.skillId === boon.skillId) ? 'MASTER' : 'DRAFT',
+                            accent: '#c084fc',
                             icon: ART_MANIFEST.stats.SKILL,
                           }
-                        : boon.kind === 'draftSkill'
-                          ? {
-                              title: boon.name,
-                              value: run.equippedSkills.some((sk) => sk.skillId === boon.skillId) ? 'MASTER' : 'DRAFT',
-                              valueTone: 'text-[#c084fc]',
-                              accent: '#c084fc',
-                              icon: ART_MANIFEST.stats.SKILL,
-                            }
-                          : boon.kind === 'statBoost' || boon.kind === 'cursePower'
+                        : boon.kind === 'statBoost' || boon.kind === 'cursePower'
                           ? {
                               title: boon.name,
                               value: `+${boon.value}%`,
-                              valueTone: 'text-rose-300',
                               accent: '#ff1e5a',
                               icon: ART_MANIFEST.stats.STR,
                             }
@@ -952,7 +927,6 @@ export function RunPhasesScreen({
                             ? {
                                 title: boon.name,
                                 value: `+${boon.value}% HP`,
-                                valueTone: 'text-sky-300',
                                 accent: '#38bdf8',
                                 icon: ART_MANIFEST.stats.MHP,
                               }
@@ -960,7 +934,6 @@ export function RunPhasesScreen({
                               ? {
                                   title: boon.name,
                                   value: `+${boon.value} LV`,
-                                  valueTone: 'text-[#f3e600]',
                                   accent: '#f3e600',
                                   icon: ART_MANIFEST.stats.AGI,
                                 }
@@ -968,7 +941,6 @@ export function RunPhasesScreen({
                                 ? {
                                     title: boon.name,
                                     value: `${boon.value} FIGHTS`,
-                                    valueTone: 'text-[#00e5ff]',
                                     accent: '#00e5ff',
                                     icon: ART_MANIFEST.soulInherit,
                                   }
@@ -976,7 +948,6 @@ export function RunPhasesScreen({
                                   ? {
                                       title: boon.name,
                                       value: 'PURIFY',
-                                      valueTone: 'text-emerald-300',
                                       accent: '#34d399',
                                       icon: ART_MANIFEST.rooms.rest,
                                     }
@@ -984,7 +955,6 @@ export function RunPhasesScreen({
                                     ? {
                                         title: boon.name,
                                         value: `+${boon.value}% HP`,
-                                        valueTone: 'text-emerald-300',
                                         accent: '#34d399',
                                         icon: ART_MANIFEST.rooms.rest,
                                       }
@@ -992,45 +962,40 @@ export function RunPhasesScreen({
                                       ? {
                                           title: boon.name,
                                           value: `+${boon.value} MAT`,
-                                          valueTone: 'text-violet-300',
                                           accent: '#a855f7',
                                           icon: ART_MANIFEST.currencies.essence,
                                         }
                                       : {
                                           title: boon.name,
                                           value: `+${boon.value}G`,
-                                          valueTone: 'text-[#f3e600]',
                                           accent: isGoldCard ? '#f3e600' : '#00e5ff',
                                           icon: ART_MANIFEST.currencies.gold,
                                         };
 
-                  return (
-                    <ShibuyaChoiceRow
-                      key={boon.id}
-                      accentHex={meta.accent}
-                      onClick={() => controller.pickRewardBoon(boon.id)}
-                      icon={
-                        targetSkill ? (
-                          <SkillIcon skillId={targetSkill.skillId} className="h-7 w-7 object-contain" />
-                        ) : boon.kind === 'draftSkill' && boon.skillId ? (
-                          <SkillIcon skillId={boon.skillId} className="h-7 w-7 object-contain" />
-                        ) : (
-                          <img src={artUrl(meta.icon)} className="h-7 w-7 object-contain" alt="" />
-                        )
-                      }
-                      title={meta.title}
-                      description={boon.description}
-                      rightContent={
-                        <span className={`ctr-font-mono text-[10px] font-black uppercase ${meta.valueTone}`}>
-                          {meta.value}
-                        </span>
-                      }
-                    />
-                  );
-                })}
+                return (
+                  <ShibuyaZineRibbonChoice
+                    key={boon.id}
+                    index={idx}
+                    accentHex={meta.accent}
+                    title={meta.title}
+                    description={boon.description}
+                    badge={meta.value}
+                    icon={
+                      targetSkill ? (
+                        <SkillIcon skillId={targetSkill.skillId} className="h-full w-full object-contain" />
+                      ) : boon.kind === 'draftSkill' && boon.skillId ? (
+                        <SkillIcon skillId={boon.skillId} className="h-full w-full object-contain" />
+                      ) : (
+                        <img src={artUrl(meta.icon)} className="h-full w-full object-contain" alt="" />
+                      )
+                    }
+                    onClick={() => controller.pickRewardBoon(boon.id)}
+                  />
+                );
+              })}
               </div>
-            </ShibuyaDeck>
-          </>
+            </div>
+          </div>
         );
       })()}
 
@@ -1051,66 +1016,83 @@ export function RunPhasesScreen({
         const restOptions = [
           {
             id: 'heal',
+            tag: ambushAlert ? 'HAZARD HEAL' : 'RECOVER',
             title: ambushAlert ? 'Perimeter Heal' : 'Safe Recover',
             desc: ambushAlert
               ? `+${healAmt.toLocaleString('en-US')} HP · 30% Ambush`
-              : `+${healAmt.toLocaleString('en-US')} HP · Safe`,
+              : `+${healAmt.toLocaleString('en-US')} HP · 100% Safe`,
             badge: `+${safeHealPct}% HP`,
+            badgeTone: (ambushAlert ? 'danger' : 'emerald') as 'danger' | 'emerald',
             border: ambushAlert ? '#fb7185' : '#34d399',
-            bg: ambushAlert ? 'bg-[#22121a]' : 'bg-[#0f1f1b]',
-            tone: ambushAlert ? 'text-rose-300' : 'text-emerald-300',
+            icon: ART_MANIFEST.rooms.rest,
             onClick: () => controller.restAction('heal'),
           },
           {
             id: 'deepRest',
+            tag: 'HIGH RISK',
             title: 'Deep Slumber',
             desc: `+${deepAmt.toLocaleString('en-US')} HP · ${ambushAlert ? '45%' : '25%'} Elite Ambush`,
             badge: `+${deepHealPct}% · RISK`,
+            badgeTone: 'danger' as const,
             border: '#ff1e6e',
-            bg: 'bg-[#231119]',
-            tone: 'text-amber-300',
+            icon: ART_MANIFEST.uiKit.runRoomEvent,
             onClick: () => controller.restAction('deepRest'),
           },
           {
             id: 'temper',
+            tag: 'STAT UP',
             title: 'Power Up (+12%)',
-            desc: '+12% All Stats · 100% Safe',
+            desc: '+12% All Stats for this run · Safe',
             badge: '+12% STATS',
+            badgeTone: 'yellow' as const,
             border: '#f3e600',
-            bg: 'bg-[#1d1a0f]',
-            tone: 'text-[#f3e600]',
+            icon: ART_MANIFEST.stats.STR,
             onClick: () => controller.restAction('temper'),
           },
           {
             id: 'overclock',
+            tag: 'OVERCLOCK',
             title: 'Boost Skill (+30%)',
-            desc: '1 Skill +30% DMG · Safe',
+            desc: '1 Equipped Skill +30% DMG · Safe',
             badge: '+30% DMG',
+            badgeTone: 'accent' as const,
             border: '#00e5ff',
-            bg: 'bg-[#0e1924]',
-            tone: 'text-[#00e5ff]',
+            icon: ART_MANIFEST.stats.SKILL,
             onClick: () => controller.openSkillPicker({ kind: 'rest-overclock' }),
           },
+          ...(hasCurses
+            ? [
+                {
+                  id: 'purify',
+                  tag: 'CLEANSE',
+                  title: `Purify Corruption (${run.curses?.length})`,
+                  desc: 'Cleanse 1 Curse & +15% Max HP safely.',
+                  badge: 'PURIFY',
+                  badgeTone: 'emerald' as const,
+                  border: '#34d399',
+                  icon: ART_MANIFEST.statuses.curse,
+                  onClick: () => controller.restAction('purify'),
+                },
+              ]
+            : []),
         ];
 
         return (
-          <>
-            {/* Open Living Safehouse Stage over Tower Backdrop */}
-            <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center justify-end px-3 pb-2">
-              <div className="mb-auto mt-1">
-                <ShibuyaRibbon
-                  variant="emerald"
-                  size="md"
-                  title={`SAFEHOUSE · B${run.floor}F`}
-                  subtitle="SAFE EXTRACT READY"
-                />
-              </div>
+          <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden px-2.5 pt-0.5 pb-2">
+            <ShibuyaRibbon
+              variant="emerald"
+              size="sm"
+              className="shrink-0"
+              title={`SAFEHOUSE · B${run.floor}F`}
+              subtitle={`+${run.earnedGold}G · +${run.earnedGems} GEMS READY`}
+            />
 
-              {/* Squad resting under warm emerald beacon (Lead centered & heroic, Subs flanking) */}
-              <div className="relative mb-1.5 flex items-end justify-center -space-x-2">
+            {/* Squad + Live HP Preview Speech Bar */}
+            <div className="flex w-full max-w-[380px] shrink-0 flex-col items-center gap-1">
+              <div className="relative flex items-end justify-center -space-x-2">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -inset-x-8 -bottom-2 h-18 rounded-full opacity-80 blur-xl"
+                  className="pointer-events-none absolute -inset-x-8 -bottom-2 h-14 rounded-full opacity-80 blur-xl"
                   style={{ background: 'radial-gradient(circle, rgba(52,211,153,0.42) 0%, transparent 72%)' }}
                 />
                 {[1, 0, 2]
@@ -1126,15 +1108,15 @@ export function RunPhasesScreen({
                         }`}
                       >
                         <span
-                          className={`jm-ground-shadow absolute -bottom-1 h-3 ${
-                            isLead ? 'w-20' : 'w-15'
+                          className={`jm-ground-shadow absolute -bottom-1 h-2.5 ${
+                            isLead ? 'w-16' : 'w-12'
                           }`}
                         />
                         <img
                           src={chibiIdleUrl(slot.chibiId)}
                           alt=""
                           className={`relative z-10 object-contain drop-shadow-[0_8px_14px_rgba(0,0,0,0.92)] ${
-                            isLead ? 'h-[132px] w-[132px]' : 'h-[106px] w-[106px] opacity-95'
+                            isLead ? 'h-[98px] w-[98px]' : 'h-[78px] w-[78px] opacity-95'
                           }`}
                         />
                       </div>
@@ -1142,8 +1124,7 @@ export function RunPhasesScreen({
                   })}
               </div>
 
-              {/* Floating Comic Live HP Telemetry Bar with Heal Preview */}
-              <div className="pop-comic-speech w-full max-w-[336px] px-3 py-1.5 shadow-[4px_4px_0_#34d399]">
+              <div className="pop-comic-speech w-full px-3 py-1.5 shadow-[3.5px_3.5px_0_#34d399]">
                 <div className="ctr-font-mono mb-1 flex items-center justify-between text-[8.5px] font-extrabold">
                   <span className="text-emerald-300 uppercase">HEAL PREVIEW</span>
                   <span className="text-white">
@@ -1154,78 +1135,47 @@ export function RunPhasesScreen({
                     / {run.maxHp.toLocaleString('en-US')}
                   </span>
                 </div>
-                <div className="flex h-2.5 w-full overflow-hidden border border-white/40 bg-black">
+                <div className="flex h-2 w-full overflow-hidden border border-white/40 bg-black">
                   <div className="h-full bg-emerald-500 transition-all" style={{ width: `${hpNowPct}%` }} />
                   <div className="h-full bg-emerald-300/65" style={{ width: `${hpPreviewPct}%` }} />
                 </div>
               </div>
             </div>
 
-            {/* Bottom Shibuya Safehouse Deck */}
-            <ShibuyaDeck
-              accentColor="#34d399"
-              headerLeft={
-                <span className="ns-font-comic text-[11px] leading-none tracking-wider text-emerald-300 uppercase">
-                  SAFEHOUSE ACTIONS
-                </span>
-              }
-              headerRight={
-                <span className="ctr-font-mono text-[8.5px] leading-none font-black text-[#f3e600] uppercase">
-                  +{run.earnedGold}G · +{run.earnedGems}GEMS
-                </span>
-              }
+            {/* Staggered P5R Zine Rest Ribbons */}
+            <div className="ctr-scroll-region pointer-events-auto flex min-h-0 w-full max-w-[380px] flex-1 flex-col gap-1.5 overflow-y-auto px-0.5 py-0.5">
+              {restOptions.map((opt, idx) => (
+                <ShibuyaZineRibbonChoice
+                  key={opt.id}
+                  index={idx}
+                  compact={hasCurses}
+                  accentHex={opt.border}
+                  categoryTag={opt.tag}
+                  title={opt.title}
+                  description={opt.desc}
+                  badge={opt.badge}
+                  badgeTone={opt.badgeTone}
+                  icon={<img src={artUrl(opt.icon)} className="h-full w-full object-contain" alt="" />}
+                  onClick={opt.onClick}
+                />
+              ))}
+            </div>
+
+            <ShibuyaCtaButton
+              variant="yellow"
+              onClick={controller.safeExtractRun}
+              className="pointer-events-auto h-[40px] w-full max-w-[380px] shrink-0"
             >
-              <div className="grid grid-cols-2 gap-1.5">
-                {restOptions.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={opt.onClick}
-                    className="pop-comic-choice flex flex-col justify-between p-2 text-left text-white"
-                    style={{ borderLeftWidth: '5px', borderLeftColor: opt.border }}
-                  >
-                    <div className="flex items-center justify-between gap-1 pr-1.5">
-                      <span className="ns-font-comic truncate text-[10.5px] leading-none text-white uppercase">
-                        {opt.title}
-                      </span>
-                      <span className={`ctr-font-mono shrink-0 text-[8px] font-black ${opt.tone}`}>{opt.badge}</span>
-                    </div>
-                    <div className="mt-1 line-clamp-2 text-[9px] leading-snug text-slate-200">{opt.desc}</div>
-                  </button>
-                ))}
-              </div>
-
-              {hasCurses && (
-                <button
-                  type="button"
-                  onClick={() => controller.restAction('purify')}
-                  className="pop-comic-choice flex items-center justify-between px-2.5 py-1.5 text-left"
-                  style={{ borderLeftWidth: '5px', borderLeftColor: '#34d399' }}
-                >
-                  <div className="min-w-0 pr-2">
-                    <div className="ns-font-comic truncate text-[10px] leading-none text-emerald-300 uppercase">
-                      PURIFY CORRUPTION ({run.curses?.length} ACTIVE)
-                    </div>
-                    <div className="mt-0.5 truncate text-[8px] text-slate-300">Cleanse 1 Curse &amp; +15% Max HP safely.</div>
-                  </div>
-                  <span className="ctr-font-mono shrink-0 bg-emerald-400 px-2 py-0.5 text-[8px] font-black text-[#06070b]">
-                    PURIFY
-                  </span>
-                </button>
-              )}
-
-              <ShibuyaCtaButton variant="yellow" onClick={controller.safeExtractRun} className="h-[40px] w-full shrink-0">
-                <span className="flex items-center gap-2">
-                  <span className="ns-font-comic text-[11.5px] leading-none tracking-wider text-[#06070b] uppercase">
-                    SAFE EXTRACT · 100% LOOT
-                  </span>
-                  <span className="ctr-font-mono bg-[#06070b] px-1.5 py-0.5 text-[8px] font-black text-[#f3e600]">
-                    EXIT ›
-                  </span>
+              <span className="flex items-center gap-2">
+                <span className="ns-font-comic text-[11.5px] leading-none tracking-wider text-[#06070b] uppercase">
+                  SAFE EXTRACT · 100% LOOT
                 </span>
-              </ShibuyaCtaButton>
-            </ShibuyaDeck>
-          </>
+                <span className="ctr-font-mono bg-[#06070b] px-1.5 py-0.5 text-[8px] font-black text-[#f3e600]">
+                  EXIT ›
+                </span>
+              </span>
+            </ShibuyaCtaButton>
+          </div>
         );
       })()}
 
@@ -1245,21 +1195,19 @@ export function RunPhasesScreen({
         const tMeta = tagMeta[ev.tag ?? 'BOON'] ?? tagMeta.BOON;
 
         return (
-          <>
-            {/* Open Living Encounter Stage over Tower Backdrop */}
-            <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center justify-end px-3 pb-2">
-              <div className="mb-auto mt-1">
-                <ShibuyaRibbon variant="dark" size="sm" title={`${tMeta.label} · B${run.floor}F`} />
-              </div>
+          <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden px-2.5 pt-0.5 pb-2">
+            <ShibuyaRibbon variant="dark" size="sm" className="shrink-0" title={`${tMeta.label} · B${run.floor}F`} />
 
-              <div className="mb-2 flex w-full max-w-[330px] items-end justify-between px-4">
+            {/* Encounter Scene + Comic Speech Box */}
+            <div className="flex w-full max-w-[380px] shrink-0 flex-col items-center gap-1.5">
+              <div className="flex w-full items-end justify-between px-5">
                 {leadId && (
                   <div className="ns-mirror-float relative">
-                    <span className="jm-ground-shadow absolute -bottom-1 left-1/2 h-3 w-16 -translate-x-1/2" />
+                    <span className="jm-ground-shadow absolute -bottom-1 left-1/2 h-2.5 w-16 -translate-x-1/2" />
                     <img
                       src={chibiIdleUrl(leadId)}
                       alt=""
-                      className="relative z-10 h-22 w-22 object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.92)]"
+                      className="relative z-10 h-20 w-20 object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.92)]"
                     />
                   </div>
                 )}
@@ -1274,71 +1222,56 @@ export function RunPhasesScreen({
                     modifierKey={`signal-${ev.signalTier ?? getEventSignalTier(ev.id)}`}
                     fallbackRelPath={ART_MANIFEST.uiKit.runRoomEvent}
                     alt={ev.title}
-                    className="ns-mirror-float relative z-10 h-20 w-20 object-contain drop-shadow-[0_8px_14px_rgba(0,0,0,0.95)]"
+                    className="ns-mirror-float relative z-10 h-18 w-18 object-contain drop-shadow-[0_8px_14px_rgba(0,0,0,0.95)]"
                   />
                 </div>
               </div>
 
-              {/* Pure Pop-Comic Transmission Speech Box */}
               <div
-                className="pop-comic-speech w-full max-w-[348px] px-3 py-2"
+                className="pop-comic-speech w-full px-3 py-2"
                 style={{ boxShadow: `4px 4px 0 ${tMeta.color}` }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="ns-font-comic text-[13px] leading-none tracking-wide uppercase" style={{ color: tMeta.color }}>
+                  <span className="ns-font-comic text-[12.5px] leading-none tracking-wide uppercase" style={{ color: tMeta.color }}>
                     {ev.title}
                   </span>
+                  <span className="ctr-font-mono text-[8px] font-black text-white/70 uppercase">
+                    {ev.options.length} OPTIONS
+                  </span>
                 </div>
-                <p className="mt-1.5 text-[10.5px] leading-snug text-slate-100 [text-wrap:pretty]">{ev.prompt}</p>
+                <p className="mt-1 text-[10px] leading-snug text-slate-100 [text-wrap:pretty]">{ev.prompt}</p>
               </div>
             </div>
 
-            {/* Bottom Shibuya Risk-Coded Choice Deck */}
-            <ShibuyaDeck
-              accentColor={tMeta.color}
-              className="max-h-[46dvh]"
-              headerLeft={
-                <span className="ns-font-comic text-[11px] leading-none tracking-wider uppercase" style={{ color: tMeta.color }}>
-                  CHOOSE RESPONSE
-                </span>
-              }
-              headerRight={
-                <span className="ctr-font-mono text-[8.5px] leading-none font-black text-white/75 uppercase">
-                  {ev.options.length} OPTIONS
-                </span>
-              }
-            >
-              <div className="ctr-scroll-region flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-0.5">
-                {ev.options.map((opt, idx) => {
-                  const v = getEventOptionVisual(opt, run.floor, run.maxHp);
-                  return (
-                    <ShibuyaChoiceRow
-                      key={idx}
-                      accentHex={v.borderColor}
-                      onClick={() => controller.resolveEventOption(idx)}
-                      icon={<img src={artUrl(v.icon)} className="h-full w-full object-contain" alt="" />}
-                      title={v.cleanTitle}
-                      titleRight={
-                        v.hpCostPct > 0 ? (
-                          <span className="ctr-font-mono border border-[#ff1e5a] bg-[#2a0a16] px-1.5 py-[1px] text-[7.5px] leading-none font-black text-rose-300 uppercase">
-                            PAY -{v.hpCostPct}% HP
-                          </span>
-                        ) : undefined
-                      }
-                      description={v.desc}
-                      rightContent={
-                        <span
-                          className={`ctr-font-mono border border-current/40 bg-[#07090f] px-1.5 py-0.5 text-[8.5px] font-black uppercase ${v.kickerTone}`}
-                        >
-                          {v.rewardBadge}
+            {/* Staggered P5R Zine Event Choices */}
+            <div className="ctr-scroll-region pointer-events-auto mt-auto min-h-0 w-full max-w-[380px] overflow-y-auto px-0.5 py-0.5">
+              <div className="flex flex-col gap-1.5">
+              {ev.options.map((opt, idx) => {
+                const v = getEventOptionVisual(opt, run.floor, run.maxHp);
+                return (
+                  <ShibuyaZineRibbonChoice
+                    key={idx}
+                    index={idx}
+                    accentHex={v.borderColor}
+                    title={v.cleanTitle}
+                    titleRight={
+                      v.hpCostPct > 0 ? (
+                        <span className="ctr-font-mono inline-flex items-center border border-[#ff1e5a] bg-[#2a0a16] px-1.5 py-[3px] text-[7.5px] leading-none font-black text-rose-300 uppercase">
+                          PAY -{v.hpCostPct}% HP
                         </span>
-                      }
-                    />
-                  );
-                })}
+                      ) : undefined
+                    }
+                    description={v.desc}
+                    badge={v.rewardBadge}
+                    badgeTone={v.hpCostPct > 0 ? 'danger' : 'accent'}
+                    icon={<img src={artUrl(v.icon)} className="h-full w-full object-contain" alt="" />}
+                    onClick={() => controller.resolveEventOption(idx)}
+                  />
+                );
+              })}
               </div>
-            </ShibuyaDeck>
-          </>
+            </div>
+          </div>
         );
       })()}
 
@@ -1379,18 +1312,17 @@ export function RunPhasesScreen({
         ];
 
         return (
-          <>
-            <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center justify-center px-3 pb-2">
-              <div className="mb-auto mt-1">
-                <ShibuyaRibbon
-                  variant="yellow"
-                  size="md"
-                  title={vault.fromPortal ? 'RIFT POWER VAULT' : 'TREASURE VAULT'}
-                  subtitle={`RELICS ${run.relicIds.length}/${MAX_ACTIVE_RELICS} · PICK 1 WAY TO OPEN`}
-                />
-              </div>
+          <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden px-2.5 pt-0.5 pb-2">
+            <ShibuyaRibbon
+              variant="yellow"
+              size="sm"
+              className="shrink-0"
+              title={vault.fromPortal ? 'RIFT POWER VAULT' : 'TREASURE VAULT'}
+              subtitle={`RELICS ${run.relicIds.length}/${MAX_ACTIVE_RELICS} · PICK 1 WAY TO OPEN`}
+            />
 
-              <div className="relative my-auto flex flex-col items-center">
+            <div className="flex w-full max-w-[380px] shrink-0 flex-col items-center gap-2 my-auto">
+              <div className="relative flex flex-col items-center">
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute -inset-6 rounded-full opacity-80 blur-2xl"
@@ -1399,53 +1331,44 @@ export function RunPhasesScreen({
                 <img
                   src={artUrl(ART_MANIFEST.uiKit.runRoomTreasure)}
                   alt=""
-                  className="ns-mirror-float relative z-10 h-28 w-28 object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.95)]"
+                  className="ns-mirror-float relative z-10 h-24 w-24 object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.95)]"
                 />
+              </div>
+
+              <div className="pop-comic-speech w-full px-3 py-2" style={{ boxShadow: '4px 4px 0 #f3e600' }}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="ns-font-comic text-[11.5px] leading-none text-[#f3e600] uppercase">
+                    SEALED VAULT CHAMBER
+                  </span>
+                  <span className="ctr-font-mono text-[8px] font-black text-white/75 uppercase">
+                    3 SEALS
+                  </span>
+                </div>
+                <p className="mt-1 text-[9.5px] leading-snug text-slate-100">
+                  Play it safe or force the lock for Gems, Boss Relics, &amp; bonus Gold.
+                </p>
               </div>
             </div>
 
-            <ShibuyaDeck
-              accentColor="#f3e600"
-              headerLeft={
-                <span className="ns-font-comic text-[11px] leading-none tracking-wider text-[#f3e600] uppercase">
-                  OPEN TREASURE VAULT
-                </span>
-              }
-              headerRight={
-                <span className="ctr-font-mono text-[8.5px] leading-none font-black text-white/75 uppercase">
-                  TAP 1 OPTION
-                </span>
-              }
-            >
-              <div className="flex flex-col gap-1.5">
-                {vaultOpts.map((opt) => (
-                  <ShibuyaChoiceRow
-                    key={opt.id}
-                    accentHex={opt.border}
-                    onClick={() => controller.resolveVault(opt.id)}
-                    icon={<img src={artUrl(opt.icon)} className="h-full w-full object-contain" alt="" />}
-                    title={opt.title}
-                    titleRight={
-                      <span
-                        className="ctr-font-mono -skew-x-8 px-1.5 py-[1.5px] text-[7.5px] leading-none font-black text-[#06070b] uppercase"
-                        style={{ backgroundColor: opt.border }}
-                      >
-                        <span className="inline-block skew-x-8">{opt.tag}</span>
-                      </span>
-                    }
-                    description={opt.desc}
-                    rightContent={
-                      <span
-                        className={`ctr-font-mono border border-current/45 bg-[#07090f] px-1.5 py-0.5 text-[8.5px] font-black uppercase ${opt.tone}`}
-                      >
-                        {opt.badge}
-                      </span>
-                    }
-                  />
-                ))}
+            <div className="ctr-scroll-region pointer-events-auto mt-auto min-h-0 w-full max-w-[380px] overflow-y-auto px-0.5 py-0.5">
+              <div className="flex flex-col gap-2">
+              {vaultOpts.map((opt, idx) => (
+                <ShibuyaZineRibbonChoice
+                  key={opt.id}
+                  index={idx}
+                  accentHex={opt.border}
+                  categoryTag={opt.tag}
+                  title={opt.title}
+                  description={opt.desc}
+                  badge={opt.badge}
+                  badgeTone={opt.id === 'power' ? 'danger' : opt.id === 'safe' ? 'emerald' : 'accent'}
+                  icon={<img src={artUrl(opt.icon)} className="h-full w-full object-contain" alt="" />}
+                  onClick={() => controller.resolveVault(opt.id)}
+                />
+              ))}
               </div>
-            </ShibuyaDeck>
-          </>
+            </div>
+          </div>
         );
       })()}
 
@@ -1555,117 +1478,80 @@ export function RunPhasesScreen({
         ];
 
         return (
-          <>
-            {/* Compact Living Shrine Altar Header */}
-            <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center justify-center px-3 pb-1">
-              <div className="mt-1">
-                <ShibuyaRibbon
-                  variant="cyan"
-                  size="sm"
-                  title={`TECH SHRINE · B${run.floor}F`}
-                  subtitle="CHOOSE UPGRADES BELOW · LEAVE WHEN DONE"
+          <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden px-2.5 pt-0.5 pb-2">
+            <ShibuyaRibbon
+              variant="cyan"
+              size="sm"
+              className="shrink-0"
+              title={`TECH SHRINE · B${run.floor}F`}
+              subtitle="SELECT UPGRADES · LEAVE WHEN DONE"
+            />
+
+            <div
+              className="pop-comic-speech flex w-full max-w-[380px] shrink-0 items-center gap-2.5 px-2.5 py-1.5"
+              style={{ boxShadow: '3.5px 3.5px 0 #00e5ff' }}
+            >
+              <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
+                <img
+                  src={chibiIdleUrl('chrono-maiden')}
+                  alt=""
+                  className="h-12 w-12 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.9)]"
                 />
               </div>
-
-              <div className="relative my-auto flex items-center justify-center py-1">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -inset-5 rounded-full opacity-75 blur-2xl"
-                  style={{ background: 'radial-gradient(circle, rgba(0,229,255,0.42) 0%, transparent 72%)' }}
-                />
-                <img
-                  src={artUrl(ART_MANIFEST.uiKit.runRoomShrine)}
-                  alt=""
-                  className="ns-mirror-float relative z-10 h-22 w-22 object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.95)]"
-                />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="ns-font-comic text-[10.5px] leading-none text-[#00e5ff] uppercase">
+                    CHRONO MAIDEN
+                  </span>
+                  <span className="ctr-font-mono text-[9.5px] leading-none font-black text-[#f3e600]">
+                    {run.gold.toLocaleString('en-US')}G
+                  </span>
+                </div>
+                <p className="mt-1 text-[9.5px] leading-snug text-slate-100">
+                  Channel Gold into the Sanctum Altar to awaken higher power.
+                </p>
               </div>
             </div>
 
-            {/* Bottom 2-Column Visual Shrine Offering Grid (Thumb-Zone!) */}
-            <ShibuyaDeck
-              accentColor="#00e5ff"
-              className="max-h-[60dvh]"
-              headerLeft={
-                <span className="ns-font-comic text-[11px] leading-none tracking-wider text-[#00e5ff] uppercase">
-                  SHRINE UPGRADES
-                </span>
-              }
-              headerRight={
-                <span className="ctr-font-mono text-[9.5px] leading-none font-black text-[#f3e600]">
-                  {run.gold.toLocaleString('en-US')}G AVAILABLE
-                </span>
-              }
+            <div className="ctr-scroll-region pointer-events-auto flex min-h-0 w-full max-w-[380px] flex-1 flex-col gap-1.5 overflow-y-auto px-0.5 py-0.5">
+              {services.map((srv, idx) => {
+                const isDone = used.includes(srv.id);
+                const tone = isDone
+                  ? 'emerald'
+                  : srv.badge === 'FREE'
+                    ? 'emerald'
+                    : srv.canAfford
+                      ? 'yellow'
+                      : 'danger';
+                return (
+                  <ShibuyaZineRibbonChoice
+                    key={srv.id}
+                    index={idx}
+                    compact
+                    accentHex={srv.accent}
+                    categoryTag={srv.tag}
+                    title={srv.title}
+                    description={srv.desc}
+                    badge={srv.badge}
+                    badgeTone={tone}
+                    disabled={srv.disabled}
+                    icon={<img src={artUrl(srv.icon)} className="h-full w-full object-contain" alt="" />}
+                    onClick={srv.onClick}
+                  />
+                );
+              })}
+            </div>
+
+            <ShibuyaCtaButton
+              variant="pink"
+              onClick={() => controller.resolveShrine('leave')}
+              className="pointer-events-auto h-[38px] w-full max-w-[380px] shrink-0"
             >
-              <div className="ctr-scroll-region grid min-h-0 flex-1 grid-cols-2 gap-1.5 overflow-y-auto pr-0.5">
-                {services.map((srv) => {
-                  const isDone = used.includes(srv.id);
-                  return (
-                    <button
-                      key={srv.id}
-                      type="button"
-                      disabled={srv.disabled}
-                      onClick={srv.onClick}
-                      className={`pop-comic-choice relative flex min-h-[82px] flex-col justify-between p-2 text-left text-white transition ${
-                        srv.disabled ? 'cursor-not-allowed opacity-55 grayscale-[30%]' : 'hover:brightness-110 active:scale-[0.98]'
-                      }`}
-                      style={{ borderLeftWidth: '4px', borderLeftColor: srv.accent }}
-                    >
-                      {/* Top Row: Price/Status Badge + Category Pill */}
-                      <div className="flex items-center justify-between gap-1">
-                        <span
-                          className={`ctr-font-mono -skew-x-8 border border-[#06070b] px-1.5 py-[2px] text-[8px] leading-none font-black uppercase ${
-                            isDone
-                              ? 'bg-emerald-400 text-[#06070b]'
-                              : srv.badge === 'FREE'
-                                ? 'bg-[#34d399] text-[#06070b]'
-                                : srv.canAfford
-                                  ? 'bg-[#f3e600] text-[#06070b]'
-                                  : 'bg-[#2a0c16] text-rose-300'
-                          }`}
-                        >
-                          <span className="inline-block skew-x-8">{srv.badge}</span>
-                        </span>
-                        <span
-                          className="ctr-font-mono truncate px-1 py-[1.5px] text-[6.8px] leading-none font-black text-[#06070b] uppercase"
-                          style={{ backgroundColor: srv.accent }}
-                        >
-                          {srv.tag}
-                        </span>
-                      </div>
-
-                      {/* Middle: Icon + Clear Title & Effect */}
-                      <div className="mt-1.5 flex items-center gap-2">
-                        <span
-                          className="flex h-8 w-8 shrink-0 items-center justify-center border bg-[#07090f] p-1"
-                          style={{ borderColor: `${srv.accent}aa` }}
-                        >
-                          <img src={artUrl(srv.icon)} className="h-full w-full object-contain" alt="" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="ns-font-comic line-clamp-1 text-[10.5px] leading-tight text-white uppercase">
-                            {srv.title}
-                          </div>
-                          <div className="mt-0.5 line-clamp-2 text-[8px] leading-snug text-slate-200">
-                            {srv.desc}
-                          </div>
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <ShibuyaCtaButton
-                variant="pink"
-                onClick={() => controller.resolveShrine('leave')}
-                className="h-[38px] w-full shrink-0"
-              >
-                <span className="ns-font-comic text-[11px] leading-none font-black tracking-wider text-white uppercase">
-                  LEAVE SHRINE ›
-                </span>
-              </ShibuyaCtaButton>
-            </ShibuyaDeck>
-          </>
+              <span className="ns-font-comic text-[11px] leading-none font-black tracking-wider text-white uppercase">
+                LEAVE SHRINE ›
+              </span>
+            </ShibuyaCtaButton>
+          </div>
         );
       })()}
 
@@ -1933,91 +1819,76 @@ export function RunPhasesScreen({
         const activeCount = (run.ascensionModifiers ?? []).length;
         const isMidLaw = Boolean(run.pendingLawBeforeRoute);
         return (
-          <>
-            {/* Open Living Ascension Stage over Tower Backdrop */}
-            <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center justify-end px-3 pb-3 text-white">
-              <div className="mb-auto mt-1">
-                <ShibuyaRibbon
-                  variant={isMidLaw ? 'pink' : 'violet'}
-                  size="md"
-                  title={isMidLaw ? 'SEAL ESCALATING TOWER LAW' : 'SELECT ASCENSION'}
-                  subtitle={
-                    isMidLaw
-                      ? `B${run.floor}F MILESTONE · +35% HP & PERMANENT LAW`
-                      : `B${run.floor}F CONQUERED · CYCLE ${nextCycleNum}`
-                  }
-                />
-              </div>
+          <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center gap-2 overflow-hidden px-2.5 pt-0.5 pb-2 text-white">
+            <ShibuyaRibbon
+              variant={isMidLaw ? 'pink' : 'violet'}
+              size="sm"
+              className="shrink-0"
+              title={isMidLaw ? 'SEAL ESCALATING TOWER LAW' : 'SELECT ASCENSION'}
+              subtitle={
+                isMidLaw
+                  ? `B${run.floor}F MILESTONE · +35% HP & PERMANENT LAW`
+                  : `B${run.floor}F CONQUERED · CYCLE ${nextCycleNum}`
+              }
+            />
 
-              <div className="relative flex flex-col items-center pb-2">
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -inset-6 rounded-full opacity-80 blur-2xl"
-                  style={{
-                    background: isMidLaw
-                      ? 'radial-gradient(circle, rgba(255,30,110,0.45) 0%, transparent 72%)'
-                      : 'radial-gradient(circle, rgba(168,85,247,0.45) 0%, transparent 72%)',
-                  }}
+            <div className="relative my-auto flex shrink-0 flex-col items-center py-1">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -inset-6 rounded-full opacity-80 blur-2xl"
+                style={{
+                  background: isMidLaw
+                    ? 'radial-gradient(circle, rgba(255,30,110,0.45) 0%, transparent 72%)'
+                    : 'radial-gradient(circle, rgba(168,85,247,0.45) 0%, transparent 72%)',
+                }}
+              />
+              <img
+                src={artUrl(ART_MANIFEST.soulInherit)}
+                alt=""
+                className="ns-mirror-float relative z-10 h-20 w-20 object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.95)]"
+              />
+            </div>
+
+            {/* Staggered P5R Zine Law Choices */}
+            <div className="ctr-scroll-region pointer-events-auto mt-auto min-h-0 w-full max-w-[380px] overflow-y-auto px-0.5 py-0.5">
+              <div className="flex flex-col gap-1.5">
+              {choices.map((m, idx) => (
+                <ShibuyaZineRibbonChoice
+                  key={m.id}
+                  index={idx}
+                  accentHex={isMidLaw ? '#ff1e5a' : '#f3e600'}
+                  categoryTag={isMidLaw ? `LAW ${activeCount + 1}` : `MOD ${activeCount + 1}`}
+                  title={m.name}
+                  description={
+                    <span className="flex flex-col gap-0.5">
+                      <span className="font-bold text-rose-300">▲ {m.hazardText}</span>
+                      <span className="font-bold text-[#f3e600]">✦ {m.boonText}</span>
+                    </span>
+                  }
+                  icon={
+                    <ModifierIcon
+                      modifierKey={m.icon ?? `law-${m.id}`}
+                      fallbackRelPath={ART_MANIFEST.uiKit.accentLightningYellow}
+                      alt={m.name}
+                      className="h-full w-full object-contain"
+                    />
+                  }
+                  onClick={() => controller.pickAscensionModifier(m.id)}
                 />
-                <img
-                  src={artUrl(ART_MANIFEST.soulInherit)}
-                  alt=""
-                  className="ns-mirror-float relative z-10 h-20 w-20 object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.95)]"
-                />
+              ))}
               </div>
             </div>
 
-            {/* Bottom Shibuya Law Choice Deck */}
-            <ShibuyaDeck
-              accentColor={isMidLaw ? '#ff1e5a' : '#a855f7'}
-              className="max-h-[50dvh]"
-              headerLeft={
-                <span className="ns-font-comic text-[11px] leading-none tracking-wider text-[#f3e600] uppercase">
-                  CHOOSE 1 LAW
-                </span>
-              }
-              headerRight={
-                <span className="ctr-font-mono text-[8.5px] leading-none font-black text-sky-300 uppercase">
-                  {isMidLaw ? `LAWS ${activeCount} → ${activeCount + 1}` : `MODS ${activeCount} → ${activeCount + 1}`}
-                </span>
-              }
+            <ShibuyaCtaButton
+              variant="cyan"
+              onClick={isMidLaw ? controller.safeExtractRun : controller.claimTowerVictory}
+              className="pointer-events-auto h-[38px] w-full max-w-[380px] shrink-0"
             >
-              <div className="ctr-scroll-region flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-0.5">
-                {choices.map((m) => (
-                  <ShibuyaChoiceRow
-                    key={m.id}
-                    accentHex={isMidLaw ? '#ff1e5a' : '#f3e600'}
-                    onClick={() => controller.pickAscensionModifier(m.id)}
-                    icon={
-                      <ModifierIcon
-                        modifierKey={m.icon ?? `law-${m.id}`}
-                        fallbackRelPath={ART_MANIFEST.uiKit.accentLightningYellow}
-                        alt={m.name}
-                        className="h-7 w-7 object-contain"
-                      />
-                    }
-                    title={m.name}
-                    description={
-                      <span className="flex flex-col gap-0.5">
-                        <span className="font-bold text-rose-300">▲ {m.hazardText}</span>
-                        <span className="font-bold text-[#f3e600]">✦ {m.boonText}</span>
-                      </span>
-                    }
-                  />
-                ))}
-              </div>
-
-              <ShibuyaCtaButton
-                variant="cyan"
-                onClick={isMidLaw ? controller.safeExtractRun : controller.claimTowerVictory}
-                className="h-[38px] w-full shrink-0"
-              >
-                <span className="ns-font-comic whitespace-nowrap text-[10.5px] leading-none tracking-[0.06em] text-[#06070b] uppercase">
-                  {isMidLaw ? `SAFE EXTRACT B${run.floor}F (100% LOOT)` : `CLAIM B${run.floor}F VICTORY & EXTRACT`}
-                </span>
-              </ShibuyaCtaButton>
-            </ShibuyaDeck>
-          </>
+              <span className="ns-font-comic whitespace-nowrap text-[10.5px] leading-none tracking-[0.06em] text-[#06070b] uppercase">
+                {isMidLaw ? `SAFE EXTRACT B${run.floor}F (100% LOOT)` : `CLAIM B${run.floor}F VICTORY & EXTRACT`}
+              </span>
+            </ShibuyaCtaButton>
+          </div>
         );
       })()}
 

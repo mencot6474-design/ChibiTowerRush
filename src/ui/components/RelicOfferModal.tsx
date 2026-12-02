@@ -97,7 +97,7 @@ export function RelicOfferModal({ run, controller }: RelicOfferModalProps) {
                   {'★'.repeat(offer.rarity)}
                 </span>
                 {offer.bossOnly && (
-                  <span className="ctr-font-mono bg-[#ff1e5a] px-1 py-[1px] text-[7.5px] font-extrabold text-white uppercase">
+                  <span className="ctr-font-mono inline-flex items-center bg-[#ff1e5a] px-1.5 py-[3px] text-[7.5px] leading-none font-extrabold text-white uppercase">
                     BOSS
                   </span>
                 )}

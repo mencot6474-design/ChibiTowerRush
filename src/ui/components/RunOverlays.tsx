@@ -192,7 +192,7 @@ export function RunTopBar({
                   <span className="ns-font-comic shrink-0 text-[10.5px] tracking-wider text-white uppercase">
                     LV <span className="text-[#f3e600]">{run.runLevel}</span>
                   </span>
-                  <span className="ctr-font-mono shrink-0 bg-[#f3e600] px-1 py-[1px] text-[7px] font-black text-[#06070b] uppercase">
+                  <span className="ctr-font-mono inline-flex shrink-0 items-center bg-[#f3e600] px-1.5 py-[3px] text-[7px] leading-none font-black text-[#06070b] uppercase">
                     CH.{run.chapter}
                     {cycleLabel}
                   </span>
@@ -729,11 +729,11 @@ export function LoadoutModal({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span className="ns-font-comic truncate text-[11px] uppercase text-white">{def.name}</span>
-                        <span className="bg-[#f3e600] px-1 py-[1px] text-[7.5px] leading-none font-black text-[#06070b]">
+                        <span className="inline-flex items-center bg-[#f3e600] px-1.5 py-[3px] text-[7.5px] leading-none font-black text-[#06070b]">
                           LV.{sk.level}
                         </span>
                         {sk.runBonusPct > 0 && (
-                          <span className="bg-[#00e5ff] px-1 py-[1px] text-[7.5px] leading-none font-black text-[#06070b]">
+                          <span className="inline-flex items-center bg-[#00e5ff] px-1.5 py-[3px] text-[7.5px] leading-none font-black text-[#06070b]">
                             +{sk.runBonusPct}%
                           </span>
                         )}
@@ -1191,16 +1191,16 @@ export function SkillPickerModal({
               title={def.name}
               titleRight={
                 <>
-                  <span className="ctr-font-mono border border-white/25 bg-[#090b10] px-1 py-[1px] text-[7px] leading-none font-extrabold text-slate-300">
+                  <span className="ctr-font-mono inline-flex items-center border border-white/25 bg-[#090b10] px-1.5 py-[3px] text-[7px] leading-none font-extrabold text-slate-300">
                     LV.{sk.level}
                   </span>
                   {curModMeta && (
-                    <span className="ctr-font-mono bg-[#ff1e6e] px-1 py-[1px] text-[7px] leading-none font-black text-white">
+                    <span className="ctr-font-mono inline-flex items-center bg-[#ff1e5a] px-1.5 py-[3px] text-[7px] leading-none font-black text-white">
                       {curModMeta.short}
                     </span>
                   )}
                   {curBonus > 0 && (
-                    <span className="ctr-font-mono bg-[#00e5ff] px-1 py-[1px] text-[7px] leading-none font-black text-[#06070b]">
+                    <span className="ctr-font-mono inline-flex items-center bg-[#00e5ff] px-1.5 py-[3px] text-[7px] leading-none font-black text-[#06070b]">
                       OC +{curBonus}%
                     </span>
                   )}

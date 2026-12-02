@@ -388,6 +388,13 @@ canvas {
   text-box-edge: cap alphabetic;
 }
 
+/* Give tight 1px/1.5px pills comfortable breathing room when text-box-trim removes half-leading */
+.ctr-hud-root .leading-none.py-\[1px\],
+.ctr-hud-root .leading-none.py-\[1\.5px\] {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
 /* Never trim/clip overflow-hidden text (truncate / line-clamp) — Kanit 900 italic
    has a ~1.48em Thai+Latin glyph box and right italic overhang that overflow:hidden slices off */
 .ctr-hud-root .truncate,
@@ -3811,6 +3818,55 @@ canvas {
   width: 11px;
   height: 11px;
   background: #070709;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  pointer-events: none;
+}
+
+/* Konsep 3 — P5R Zine Staggered Choice Ribbon (Shop, Shrine, Event, Vault, Rest, Boon, Ascension) */
+.shb-zine-ribbon {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% - 12px);
+  margin-left: 2px;
+  flex-shrink: 0;
+  text-align: left;
+  color: #ffffff;
+  transform: skewX(-7deg);
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  border-left: 6px solid var(--shb-zine-accent, #f3e600);
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px) 0 0 / 6px 6px,
+    linear-gradient(90deg, rgba(20, 26, 44, 0.96) 0%, rgba(9, 12, 21, 0.98) 100%);
+  box-shadow: 3.5px 3.5px 0 #06070b;
+  transition: transform 0.11s ease, border-color 0.11s ease, box-shadow 0.11s ease, filter 0.11s ease;
+  outline: 1px solid transparent;
+}
+
+.shb-zine-ribbon-stagger {
+  margin-left: 10px;
+}
+
+.shb-zine-ribbon:hover:not(:disabled) {
+  transform: skewX(-7deg) translateX(2px);
+  border-color: #f3e600;
+  box-shadow: 4px 4px 0 var(--shb-zine-accent, #ff1e5a);
+}
+
+.shb-zine-ribbon:active:not(:disabled) {
+  transform: skewX(-7deg) translate(1px, 1px);
+  box-shadow: 1.5px 1.5px 0 #06070b;
+}
+
+.shb-zine-ribbon::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  background: #06070b;
   clip-path: polygon(0 0, 100% 0, 100% 100%);
   pointer-events: none;
 }

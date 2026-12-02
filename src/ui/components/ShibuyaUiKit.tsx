@@ -464,6 +464,122 @@ export function ShibuyaChoiceRow({
 }
 
 /* ============================================================================
+ * 5B. SHIBUYA ZINE RIBBON CHOICE — Konsep 3 Staggered P5R Comic Choice Strip
+ * ============================================================================ */
+export function ShibuyaZineRibbonChoice({
+  index,
+  accentHex = '#f3e600',
+  icon,
+  categoryTag,
+  title,
+  titleRight,
+  description,
+  badge,
+  badgeTone = 'accent',
+  staggered = true,
+  compact = false,
+  disabled = false,
+  sold = false,
+  onClick,
+  className = '',
+}: {
+  index: number;
+  accentHex?: string;
+  icon?: ReactNode;
+  categoryTag?: string;
+  title: ReactNode;
+  titleRight?: ReactNode;
+  description?: ReactNode;
+  badge?: ReactNode;
+  badgeTone?: 'accent' | 'yellow' | 'emerald' | 'danger' | 'muted';
+  staggered?: boolean;
+  compact?: boolean;
+  disabled?: boolean;
+  sold?: boolean;
+  onClick?: () => void;
+  className?: string;
+}) {
+  const numLabel = String(index + 1).padStart(2, '0');
+  const badgeStyle: CSSProperties | undefined =
+    badgeTone === 'accent' ? { backgroundColor: accentHex, color: '#06070b' } : undefined;
+  const badgeCls =
+    badgeTone === 'yellow'
+      ? 'bg-[#f3e600] text-[#06070b] border border-[#06070b]'
+      : badgeTone === 'emerald'
+        ? 'bg-emerald-400 text-[#06070b] border border-[#06070b]'
+        : badgeTone === 'danger'
+          ? 'border border-[#ff1e5a] bg-[#2a0a16] text-rose-300'
+          : badgeTone === 'muted'
+            ? 'border border-white/25 bg-[#090c15] text-slate-300'
+            : 'border border-[#06070b] font-black';
+
+  return (
+    <button
+      type="button"
+      disabled={disabled || sold}
+      onClick={onClick}
+      className={`shb-zine-ribbon ${staggered && index % 2 === 1 ? 'shb-zine-ribbon-stagger' : ''} ${
+        compact ? 'min-h-[46px] px-2 py-1' : 'min-h-[54px] px-2.5 py-1.5'
+      } ${
+        sold
+          ? 'cursor-not-allowed opacity-45 grayscale-[65%]'
+          : disabled
+            ? 'cursor-not-allowed opacity-55 grayscale-[35%]'
+            : ''
+      } ${className}`}
+      style={{ '--shb-zine-accent': accentHex } as CSSProperties}
+    >
+      <span
+        className="ns-font-comic relative z-10 inline-block w-4 shrink-0 skew-x-7 text-center text-[11px] leading-none font-black"
+        style={{ color: accentHex }}
+      >
+        {numLabel}
+      </span>
+
+      {icon && (
+        <span
+          className={`relative z-10 flex shrink-0 skew-x-7 items-center justify-center border bg-[#07090f] p-0.5 shadow-[1.5px_1.5px_0_#000] ${
+            compact ? 'h-7 w-7' : 'h-8 w-8'
+          }`}
+          style={{ borderColor: `${accentHex}bb` }}
+        >
+          {icon}
+        </span>
+      )}
+
+      <div className="relative z-10 min-w-0 flex-1 skew-x-7">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {categoryTag && (
+            <span
+              className="ctr-font-mono inline-flex items-center px-1.5 py-[3px] text-[7.5px] leading-none font-black text-[#06070b] uppercase"
+              style={{ backgroundColor: accentHex }}
+            >
+              {categoryTag}
+            </span>
+          )}
+          <span className="ns-font-comic truncate text-[11px] leading-tight tracking-wide text-white uppercase">
+            {title}
+          </span>
+          {titleRight}
+        </div>
+        {description && (
+          <div className="mt-0.5 line-clamp-2 text-[9px] leading-snug text-slate-200">{description}</div>
+        )}
+      </div>
+
+      {badge && (
+        <span
+          className={`ctr-font-mono relative z-10 inline-flex shrink-0 skew-x-7 items-center px-2 py-[4px] text-[8.5px] leading-none font-black uppercase shadow-[1.5px_1.5px_0_#06070b] ${badgeCls}`}
+          style={badgeStyle}
+        >
+          {badge}
+        </span>
+      )}
+    </button>
+  );
+}
+
+/* ============================================================================
  * 6. SHIBUYA MERCH CARD — Clean 2×2 Comic Shop Item Card
  * ============================================================================ */
 export function ShibuyaMerchCard({
@@ -508,14 +624,14 @@ export function ShibuyaMerchCard({
       {/* Top Row: Yellow Angled Price Tag Left + Category Tag Right */}
       <div className="relative z-10 flex items-center justify-between gap-1 px-1.5 pt-1.5">
         <span
-          className={`ctr-font-mono -skew-x-8 border border-[#06070b] px-1.5 py-[2px] text-[8.5px] leading-none font-black shadow-[1.5px_1.5px_0_#06070b] ${
+          className={`ctr-font-mono inline-flex -skew-x-8 items-center border border-[#06070b] px-1.5 py-[3px] text-[8.5px] leading-none font-black shadow-[1.5px_1.5px_0_#06070b] ${
             canBuy ? 'bg-[#f3e600] text-[#06070b]' : 'bg-[#2a0c16] text-rose-300'
           }`}
         >
           <span className="inline-block skew-x-8">{!canBuy && !sold ? `NEED ${cost}G` : `${cost}G`}</span>
         </span>
         <span
-          className="ctr-font-mono truncate px-1.5 py-[2px] text-[7px] leading-none font-black text-[#06070b] uppercase"
+          className="ctr-font-mono inline-flex items-center truncate px-1.5 py-[3px] text-[7px] leading-none font-black text-[#06070b] uppercase"
           style={{ backgroundColor: accentHex }}
         >
           {categoryTag}
@@ -738,7 +854,7 @@ export function ShibuyaSkillCard({
         </span>
         {comboTag && (
           <span
-            className={`ctr-font-mono mt-0.5 mr-0.5 px-1 py-[1px] text-[6.5px] leading-none font-black uppercase shadow-[1px_1px_0_#06070b] ${
+            className={`ctr-font-mono mt-0.5 mr-0.5 inline-flex items-center px-1.5 py-[3px] text-[6.5px] leading-none font-black uppercase shadow-[1px_1px_0_#06070b] ${
               comboTagClass ?? 'bg-[#f3e600] text-[#06070b]'
             }`}
           >
@@ -856,7 +972,7 @@ export function ShibuyaEnemyBar({
         <div className="flex min-w-0 items-center gap-1.5">
           {tierBadge && (
             <span
-              className={`ctr-font-mono shrink-0 -skew-x-8 px-1.5 py-[2px] text-[7px] leading-none font-black uppercase shadow-[1.5px_1.5px_0_#06070b] ${tierBadge.cls}`}
+              className={`ctr-font-mono inline-flex shrink-0 -skew-x-8 items-center px-1.5 py-[3px] text-[7px] leading-none font-black uppercase shadow-[1.5px_1.5px_0_#06070b] ${tierBadge.cls}`}
             >
               <span className="inline-block skew-x-8">{tierBadge.label}</span>
             </span>
@@ -1091,7 +1207,7 @@ export function ShibuyaSpotlightSkillCard({
           {name}
         </span>
         <span
-          className={`ctr-font-mono inline-flex shrink-0 items-center gap-0.5 -skew-x-10 border border-[#06070b] px-1.5 py-[2px] text-[8.5px] leading-none font-black shadow-[1.5px_1.5px_0_#06070b] ${
+          className={`ctr-font-mono inline-flex shrink-0 items-center gap-0.5 -skew-x-10 border border-[#06070b] px-1.5 py-[3px] text-[8.5px] leading-none font-black shadow-[1.5px_1.5px_0_#06070b] ${
             apTaxed
               ? 'bg-[#ff1e5a] text-white'
               : canCast
@@ -1148,7 +1264,7 @@ export function ShibuyaSpotlightSkillCard({
       <div className="relative z-10 flex w-full items-center justify-between gap-1 px-2 pb-1.5">
         {coachTag ? (
           <span
-            className={`ctr-font-mono inline-flex -skew-x-8 items-center px-1.5 py-[2px] text-[7.5px] leading-none font-black uppercase shadow-[1.5px_1.5px_0_#06070b] ${coachClass}`}
+            className={`ctr-font-mono inline-flex -skew-x-8 items-center px-1.5 py-[3px] text-[7.5px] leading-none font-black uppercase shadow-[1.5px_1.5px_0_#06070b] ${coachClass}`}
           >
             <span className="skew-x-8">{coachTag}</span>
           </span>

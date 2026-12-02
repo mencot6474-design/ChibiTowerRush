@@ -1251,12 +1251,12 @@ export function BattleHudScreen({
               {intentPrimaryValueText}
             </span>
             {intentBlocked && (
-              <span className="ctr-font-mono bg-[#34d399] px-1 py-[1px] text-[7px] leading-none font-black text-[#06070b] uppercase">
+              <span className="ctr-font-mono inline-flex items-center bg-[#34d399] px-1.5 py-[3px] text-[7px] leading-none font-black text-[#06070b] uppercase">
                 ✓ BLOCKED
               </span>
             )}
             {intentPreview.guardPiercePct > 0 && intentPreview.perHitDamage > 0 && (
-              <span className="ctr-font-mono bg-[#ff1e5a] px-1 py-[1px] text-[7px] leading-none font-black text-white uppercase">
+              <span className="ctr-font-mono inline-flex items-center bg-[#ff1e5a] px-1.5 py-[3px] text-[7px] leading-none font-black text-white uppercase">
                 PIERCE {intentPreview.guardPiercePct}%
               </span>
             )}
@@ -1443,7 +1443,7 @@ export function BattleHudScreen({
                     />
                     {shatter.stacks > 0 && (
                       <span
-                        className={`ctr-font-mono absolute top-1 left-0 border border-[#06070b] px-1 py-[1px] text-[7px] leading-none font-black shadow-[1px_1px_0_#06070b] ${
+                        className={`ctr-font-mono absolute top-1 left-0 inline-flex items-center border border-[#06070b] px-1.5 py-[3px] text-[7px] leading-none font-black shadow-[1px_1px_0_#06070b] ${
                           disabled ? 'bg-slate-700 text-slate-300' : 'bg-[#ff1e5a] text-white'
                         }`}
                       >
@@ -1473,7 +1473,7 @@ export function BattleHudScreen({
 
                     <div className="flex items-center gap-1">
                       <span
-                        className={`ctr-font-mono shrink-0 px-1 py-[2px] text-[7px] leading-none font-black uppercase ${
+                        className={`ctr-font-mono inline-flex shrink-0 items-center px-1.5 py-[3px] text-[7px] leading-none font-black uppercase ${
                           disabled ? 'bg-slate-700 text-slate-300' : 'text-[#06070b]'
                         }`}
                         style={disabled ? undefined : { backgroundColor: STAT_HEX[def.archetype] }}
@@ -1481,7 +1481,7 @@ export function BattleHudScreen({
                         {def.archetype}
                       </span>
                       <span
-                        className={`ctr-font-mono inline-flex min-w-0 items-center gap-0.5 truncate -skew-x-8 border border-[#06070b] px-1.5 py-[2px] text-[7.5px] leading-none font-black uppercase shadow-[1.5px_1.5px_0_#06070b] ${
+                        className={`ctr-font-mono inline-flex min-w-0 items-center gap-0.5 truncate -skew-x-8 border border-[#06070b] px-1.5 py-[3px] text-[7.5px] leading-none font-black uppercase shadow-[1.5px_1.5px_0_#06070b] ${
                           disabled
                             ? 'bg-[#1a2030] text-slate-400'
                             : isCross
@@ -1876,7 +1876,7 @@ export function BattleHudScreen({
                     STRIKE · {basicPreview.damage} DMG
                   </span>
                 </span>
-                <span className="ctr-font-mono inline-flex shrink-0 items-center gap-0.5 bg-[#06070b] px-1.5 py-[2px] text-[8px] leading-none font-black text-[#f3e600]">
+                <span className="ctr-font-mono inline-flex shrink-0 items-center gap-0.5 bg-[#06070b] px-1.5 py-[3px] text-[8px] leading-none font-black text-[#f3e600]">
                   <ShibuyaBoltIcon className="h-2.5 w-2.5 text-[#f3e600]" />
                   <span>1</span>
                 </span>
