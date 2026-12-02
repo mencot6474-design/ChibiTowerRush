@@ -34,6 +34,7 @@ interface GuideSlideMeta {
   activeBg: string;
   activeText: string;
   activeShadow: string;
+  flowChips: readonly [{ en: string; id: string }, { en: string; id: string }, { en: string; id: string }];
   bullets: readonly [BiText, BiText];
   tip: BiText;
 }
@@ -48,6 +49,11 @@ const GUIDE_SLIDES: readonly GuideSlideMeta[] = [
     activeBg: '#f3e600',
     activeText: '#06070b',
     activeShadow: '#e6002e',
+    flowChips: [
+      { id: 'PASANG 6 GEAR', en: 'EQUIP 6 PARTS' },
+      { id: '2 / 4 / 6 SET AKTIF', en: '2 / 4 / 6 SET BONUS' },
+      { id: 'ENHANCE PERMANEN', en: 'PERMANENT ENHANCE' },
+    ],
     bullets: [
       {
         id: 'Pasang 6 slot di menu Parts. Level Enhance (+100) melekat permanen pada slot meski ganti gear.',
@@ -72,6 +78,11 @@ const GUIDE_SLIDES: readonly GuideSlideMeta[] = [
     activeBg: '#00e5ff',
     activeText: '#06070b',
     activeShadow: '#e6002e',
+    flowChips: [
+      { id: '4 SLOT SKILL', en: '4 SKILL SLOTS' },
+      { id: 'PAKAI AP + CD', en: 'USES AP + CD' },
+      { id: 'DUPLIKAT = LV UP', en: 'DUPLICATE = LV UP' },
+    ],
     bullets: [
       {
         id: 'Bawa 4 Skill aktif memakai AP + Turn Cooldown. Basic Strike selalu siap (1 AP, 0 CD).',
@@ -96,6 +107,11 @@ const GUIDE_SLIDES: readonly GuideSlideMeta[] = [
     activeBg: '#ff1e5a',
     activeText: '#ffffff',
     activeShadow: '#f3e600',
+    flowChips: [
+      { id: 'STAT SAMA = COMBO', en: 'SAME STAT = COMBO' },
+      { id: '×10 = STUN BOSS', en: '×10 = STUN BOSS' },
+      { id: 'TUKAR CHIBI = CROSS', en: 'SWAP CHIBI = CROSS' },
+    ],
     bullets: [
       {
         id: 'Rangkai stat sama hingga ×10 BREAK & ×20 OVERDRIVE RESET (Switch 0 AP, -2 CD, +1 AP)!',
@@ -120,6 +136,11 @@ const GUIDE_SLIDES: readonly GuideSlideMeta[] = [
     activeBg: '#a855f7',
     activeText: '#ffffff',
     activeShadow: '#00e5ff',
+    flowChips: [
+      { id: 'CHIBI DEPAN = PASSIVE', en: 'FRONT = PASSIVE' },
+      { id: 'SWAP 1× = GRATIS', en: '1ST SWAP = FREE' },
+      { id: 'MASUK = SWITCH SKILL', en: 'TAG IN = BONUS SKILL' },
+    ],
     bullets: [
       {
         id: 'Hanya Passive (+Echo Inherit) milik Chibi yang sedang aktif di depan yang berjalan saat battle.',
@@ -144,6 +165,11 @@ const GUIDE_SLIDES: readonly GuideSlideMeta[] = [
     activeBg: '#22c55e',
     activeText: '#06070b',
     activeShadow: '#f3e600',
+    flowChips: [
+      { id: 'HP PENUH + HEAL', en: 'FULL HP + HEAL' },
+      { id: 'SISA = DMG / SHIELD', en: 'EXCESS = DMG / SHIELD' },
+      { id: 'TIME = SKIP KE END', en: 'TIME = FAST FORWARD' },
+    ],
     bullets: [
       {
         id: 'Offensive Heal mengubah sisa HP berlebih jadi damage Pierce Guard; Protective Heal menambah Guard.',
@@ -168,6 +194,11 @@ const GUIDE_SLIDES: readonly GuideSlideMeta[] = [
     activeBg: '#f59e0b',
     activeText: '#06070b',
     activeShadow: '#e6002e',
+    flowChips: [
+      { id: 'TUMPUK BUFF', en: 'STACK BUFFS' },
+      { id: 'TIDAK HILANG', en: 'KEEPS NEXT TURN' },
+      { id: 'SERANG = MULTI-HIT', en: 'ATTACK = MULTI-HIT' },
+    ],
     bullets: [
       {
         id: 'Action Buff (STR/AGI/INT/MHP ACT) tidak hilang saat End Turn — tumpuk dulu sebelum menyerang.',
@@ -196,6 +227,7 @@ interface GuideModalProps {
 export function GuideModal({ open, onClose }: GuideModalProps) {
   const [slideIdx, setSlideIdx] = useState(0);
   const [lang, setLang] = useState<ComboBookLang>(readInitialLang);
+  const [showDetails, setShowDetails] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -251,9 +283,9 @@ export function GuideModal({ open, onClose }: GuideModalProps) {
             <div className="flex items-center justify-between gap-1.5">
               <div className="flex items-center gap-1">
                 {[
-                  { label: '2PC', bg: '#152033', fg: '#38bdf8' },
-                  { label: '4PC', bg: '#271a07', fg: '#f3e600' },
-                  { label: '6PC MAX', bg: '#e6002e', fg: '#ffffff' },
+                  { label: '2 SET', bg: '#152033', fg: '#38bdf8' },
+                  { label: '4 SET', bg: '#271a07', fg: '#f3e600' },
+                  { label: '6 SET MAX', bg: '#e6002e', fg: '#ffffff' },
                 ].map((tier, idx) => (
                   <div key={tier.label} className="contents">
                     <span
@@ -289,7 +321,7 @@ export function GuideModal({ open, onClose }: GuideModalProps) {
                       <SkillIcon skillId={sid} className="h-8 w-8 object-contain" />
                     </div>
                     <span className="ctr-font-mono w-full bg-black/85 py-[1.5px] text-center text-[6.5px] leading-none font-black text-[#00e5ff]">
-                      {sk.cooldown}T CD
+                      CD {sk.cooldown}
                     </span>
                   </div>
                 );
@@ -317,7 +349,7 @@ export function GuideModal({ open, onClose }: GuideModalProps) {
                 { stat: 'INT' as const, fx: '+1 AP', color: '#00e5ff' },
                 { stat: 'AGI' as const, fx: '-2 CD', color: '#4ade80' },
                 { stat: 'STR' as const, fx: 'PIERCE', color: '#ff3358' },
-                { stat: 'MHP' as const, fx: 'HEAL+GRD', color: '#fbbf24' },
+                { stat: 'MHP' as const, fx: 'HEAL+SHIELD', color: '#fbbf24' },
               ].map((item) => (
                 <div
                   key={item.stat}
@@ -347,7 +379,7 @@ export function GuideModal({ open, onClose }: GuideModalProps) {
                 <div className="ns-font-comic text-[9.5px] leading-none font-black text-[#f3e600] italic">
                   ×10 BREAK!
                 </div>
-                <div className="ctr-font-mono mt-0.5 text-[6.5px] font-bold text-white">DISPEL · DIZZY</div>
+                <div className="ctr-font-mono mt-0.5 text-[6.5px] font-bold text-white">DISPEL · STUN</div>
               </div>
               <div className="border-2 border-[#c084fc] bg-[#210d35] py-1 shadow-[2px_2px_0_#050508]">
                 <div className="ns-font-comic text-[9.5px] leading-none font-black text-[#e9d5ff] italic">
@@ -458,7 +490,7 @@ export function GuideModal({ open, onClose }: GuideModalProps) {
                 <img src={artUrl(ART_MANIFEST.statuses.regen)} alt="Regen" className="h-4 w-4 object-contain" />
                 <img src={artUrl(ART_MANIFEST.statuses.curse)} alt="Curse" className="h-4 w-4 object-contain" />
                 <span className="ctr-font-mono bg-[#f3e600] px-1.5 py-[2px] text-[7px] leading-none font-black text-[#06070b]">
-                  ×N EoT
+                  ×N TURN END
                 </span>
               </div>
             </div>
@@ -471,10 +503,10 @@ export function GuideModal({ open, onClose }: GuideModalProps) {
           <div className="relative z-10 grid grid-cols-[1fr_auto_1fr_auto_1.15fr] items-center gap-1 text-center">
             <div className="shb-skill-card h-[72px] p-1">
               <span className="ctr-font-mono bg-[#f3e600] px-1 py-[1px] text-[6.5px] leading-none font-black text-[#06070b]">
-                STACK ACT
+                STACK BUFF
               </span>
               <SkillIcon skillId="overdrive-stance" className="h-8 w-8 object-contain" />
-              <span className="ctr-font-mono text-[6.5px] leading-none font-bold text-amber-200">+2 ACT</span>
+              <span className="ctr-font-mono text-[6.5px] leading-none font-bold text-amber-200">+2 BUFF</span>
             </div>
 
             <span className="ns-font-comic text-[11px] font-black text-[#f3e600]">▸</span>
@@ -639,36 +671,87 @@ export function GuideModal({ open, onClose }: GuideModalProps) {
           </div>
         </div>
 
-        {/* 2 CRISP RANSOM-NOTE BRIEFING POINTS */}
-        <div className="flex shrink-0 flex-col gap-1.5">
-          {slide.bullets.map((line, bIdx) => (
+        {/* 3 VISUAL COMIC FLOW CHIPS (Zero Wall-of-Text Default!) */}
+        <div className="grid shrink-0 grid-cols-3 gap-1.5">
+          {slide.flowChips.map((chip, cIdx) => (
             <div
-              key={bIdx}
-              className="p5-zine-panel flex items-start gap-2 px-2.5 py-2"
+              key={cIdx}
+              className="p5-zine-panel flex flex-col items-center justify-center px-1.5 py-2 text-center"
             >
               <span
-                className="p5-ransom-tile ctr-font-mono mt-0.5 h-5 w-5 shrink-0 text-[9px] font-black"
+                className="p5-ransom-tile ctr-font-mono mb-1 h-4 w-4 text-[8px] font-black"
                 style={{
-                  backgroundColor: bIdx === 0 ? slide.activeBg : '#ffffff',
-                  color: bIdx === 0 ? slide.activeText : '#06070b',
+                  backgroundColor: cIdx === 0 ? slide.activeBg : '#ffffff',
+                  color: cIdx === 0 ? slide.activeText : '#06070b',
                 }}
               >
-                {bIdx + 1}
+                {cIdx + 1}
               </span>
-              <p className="pr-2 text-[9.75px] leading-snug font-medium text-slate-100">{t(line)}</p>
+              <span className="ctr-font-mono text-[7.5px] leading-tight font-black text-white uppercase">
+                {chip[lang]}
+              </span>
             </div>
           ))}
         </div>
 
-        {/* CRISP UN-SKEWED PRO TIP MEMO */}
-        <div className="p5-memo-strip flex shrink-0 items-start gap-2 px-2.5 py-2">
-          <span className="mt-0.5 inline-flex h-[18px] shrink-0 -skew-x-10 items-center justify-center border border-[#06070b] bg-[#f3e600] px-2 shadow-[1.5px_1.5px_0_#06070b]">
-            <span className="ctr-font-mono inline-block skew-x-10 text-[8.5px] leading-none font-black tracking-wider text-[#06070b] uppercase">
-              TIP
+        {/* Optional Collapsible Detail Toggle */}
+        <div className="flex shrink-0 justify-end">
+          <button
+            type="button"
+            aria-expanded={showDetails}
+            onClick={() => setShowDetails((v) => !v)}
+            className={`ctr-font-mono inline-flex h-[22px] -skew-x-10 items-center gap-1 border px-2.5 text-[8px] font-black uppercase transition active:scale-95 ${
+              showDetails
+                ? 'border-[#06070b] bg-[#f3e600] text-[#06070b]'
+                : 'border-white/35 bg-[#0d1018] text-[#00e5ff] hover:border-[#00e5ff]'
+            }`}
+          >
+            <span className="skew-x-10">
+              {showDetails
+                ? lang === 'id'
+                  ? 'TUTUP DETAIL ▲'
+                  : 'HIDE DETAILS ▲'
+                : lang === 'id'
+                  ? 'DETAIL LENGKAP (i) ▼'
+                  : 'FULL DETAILS (i) ▼'}
             </span>
-          </span>
-          <p className="text-[9.25px] leading-snug text-amber-50">{t(slide.tip)}</p>
+          </button>
         </div>
+
+        {showDetails && (
+          <>
+            {/* 2 CRISP RANSOM-NOTE BRIEFING POINTS */}
+            <div className="flex shrink-0 flex-col gap-1.5">
+              {slide.bullets.map((line, bIdx) => (
+                <div
+                  key={bIdx}
+                  className="p5-zine-panel flex items-start gap-2 px-2.5 py-2"
+                >
+                  <span
+                    className="p5-ransom-tile ctr-font-mono mt-0.5 h-5 w-5 shrink-0 text-[9px] font-black"
+                    style={{
+                      backgroundColor: bIdx === 0 ? slide.activeBg : '#ffffff',
+                      color: bIdx === 0 ? slide.activeText : '#06070b',
+                    }}
+                  >
+                    {bIdx + 1}
+                  </span>
+                  <p className="pr-2 text-[9.75px] leading-snug font-medium text-slate-100">{t(line)}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* CRISP UN-SKEWED PRO TIP MEMO */}
+            <div className="p5-memo-strip flex shrink-0 items-start gap-2 px-2.5 py-2">
+              <span className="mt-0.5 inline-flex h-[18px] shrink-0 -skew-x-10 items-center justify-center border border-[#06070b] bg-[#f3e600] px-2 shadow-[1.5px_1.5px_0_#06070b]">
+                <span className="ctr-font-mono inline-block skew-x-10 text-[8.5px] leading-none font-black tracking-wider text-[#06070b] uppercase">
+                  TIP
+                </span>
+              </span>
+              <p className="text-[9.25px] leading-snug text-amber-50">{t(slide.tip)}</p>
+            </div>
+          </>
+        )}
       </div>
 
       {/* BOTTOM THUMB-FRIENDLY PAGER BAR */}

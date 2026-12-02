@@ -17,6 +17,20 @@ function readInitialLang(): ComboBookLang {
   return 'en';
 }
 
+const MISSION_ICON: Record<DailyMissionId, string> = {
+  clear_floors: ART_MANIFEST.rooms.combat,
+  defeat_boss: ART_MANIFEST.rooms.boss,
+  combat_actions: ART_MANIFEST.uiKit.iconSkills,
+  upgrade_or_summon: ART_MANIFEST.uiKit.iconForge,
+};
+
+const MISSION_SHORT_TITLE: Record<DailyMissionId, { en: string; id: string }> = {
+  clear_floors: { en: '10 TOWER FLOORS', id: '10 LANTAI TOWER' },
+  defeat_boss: { en: '1 SECTOR BOSS', id: '1 BOSS SEKTOR' },
+  combat_actions: { en: '15 SKILLS / TAGS', id: '15 SKILL / TAG' },
+  upgrade_or_summon: { en: 'UPGRADE / SUMMON', id: 'UPGRADE / GACHA' },
+};
+
 interface MissionsModalProps {
   open: boolean;
   save: MetaSaveState;
@@ -130,32 +144,42 @@ export function MissionsModal({
           return (
             <div
               key={m.id}
-              className={`p5-zine-panel p-2.5 ${m.claimable ? '!border-[#f3e600]' : m.claimed ? 'opacity-65' : ''}`}
+              aria-label={lang === 'id' ? m.titleId : m.titleEn}
+              className={`p5-zine-panel p-2 ${m.claimable ? '!border-[#f3e600]' : m.claimed ? 'opacity-65' : ''}`}
             >
-              <div className="flex items-start justify-between gap-2 pr-2">
-                <div className="min-w-0 flex-1">
-                  <div className="ns-font-comic text-[12px] leading-tight font-black text-white uppercase">
-                    {lang === 'id' ? m.titleId : m.titleEn}
+              <div className="flex items-center justify-between gap-2 pr-1">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <div className="flex h-9 w-9 shrink-0 -skew-x-6 items-center justify-center border-2 border-white/25 bg-[#090c14] shadow-[2px_2px_0_#000]">
+                    <img
+                      src={artUrl(MISSION_ICON[m.id])}
+                      alt=""
+                      className="h-6 w-6 skew-x-6 object-contain"
+                    />
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                    {m.gemsReward > 0 && (
-                      <span className="ctr-font-mono inline-flex items-center gap-1 border border-[#00e5ff]/45 bg-black/75 px-1.5 py-0.5 text-[8px] font-black text-[#00e5ff]">
-                        <img src={artUrl(ART_MANIFEST.uiKit.gachaIconCrystal)} alt="" className="h-3 w-3 object-contain" />
-                        +{m.gemsReward}
-                      </span>
-                    )}
-                    {m.goldReward > 0 && (
-                      <span className="ctr-font-mono inline-flex items-center gap-1 border border-[#f3e600]/45 bg-black/75 px-1.5 py-0.5 text-[8px] font-black text-[#f3e600]">
-                        <img src={artUrl(ART_MANIFEST.uiKit.iconGold)} alt="" className="h-3 w-3 object-contain" />
-                        +{m.goldReward.toLocaleString('en-US')}
-                      </span>
-                    )}
-                    {m.essenceReward > 0 && (
-                      <span className="ctr-font-mono inline-flex items-center gap-1 border border-fuchsia-400/45 bg-black/75 px-1.5 py-0.5 text-[8px] font-black text-fuchsia-300">
-                        <img src={artUrl(ART_MANIFEST.uiKit.iconEssence)} alt="" className="h-3 w-3 object-contain" />
-                        +{m.essenceReward}
-                      </span>
-                    )}
+                  <div className="min-w-0 flex-1">
+                    <div className="ns-font-comic truncate text-[11.5px] leading-tight font-black text-white uppercase">
+                      {MISSION_SHORT_TITLE[m.id][lang]}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                      {m.gemsReward > 0 && (
+                        <span className="ctr-font-mono inline-flex items-center gap-1 border border-[#00e5ff]/45 bg-black/75 px-1.5 py-0.5 text-[8px] font-black text-[#00e5ff]">
+                          <img src={artUrl(ART_MANIFEST.uiKit.gachaIconCrystal)} alt="" className="h-3 w-3 object-contain" />
+                          +{m.gemsReward}
+                        </span>
+                      )}
+                      {m.goldReward > 0 && (
+                        <span className="ctr-font-mono inline-flex items-center gap-1 border border-[#f3e600]/45 bg-black/75 px-1.5 py-0.5 text-[8px] font-black text-[#f3e600]">
+                          <img src={artUrl(ART_MANIFEST.uiKit.iconGold)} alt="" className="h-3 w-3 object-contain" />
+                          +{m.goldReward.toLocaleString('en-US')}
+                        </span>
+                      )}
+                      {m.essenceReward > 0 && (
+                        <span className="ctr-font-mono inline-flex items-center gap-1 border border-fuchsia-400/45 bg-black/75 px-1.5 py-0.5 text-[8px] font-black text-fuchsia-300">
+                          <img src={artUrl(ART_MANIFEST.uiKit.iconEssence)} alt="" className="h-3 w-3 object-contain" />
+                          +{m.essenceReward}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 

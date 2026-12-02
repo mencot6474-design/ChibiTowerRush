@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { getPassiveById, getSwitchAbilityById } from '../../game/AbilityCatalog';
 import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
 import { computeChibiStats, getChibiById, getMaxLevelCapForStars } from '../../game/ChibiCatalog';
@@ -8,6 +9,7 @@ import {
   getSoulInheritCost,
 } from '../../game/MetaEngine';
 import type { GameController, LobbyUiState } from '../GameStore';
+import { AbilityEffectPills, PassiveTagPills } from './EffectPills';
 import { ModalBackdrop } from './Modal';
 import { getChibiCardTheme, rarityTileClasses } from './Rarity';
 
@@ -26,6 +28,7 @@ const ARCH_ICON_MAP: Record<StatArchetype, string> = {
 };
 
 export function UnitDetailModal({ save, lobbyUi, ownedIds, controller }: UnitDetailModalProps) {
+  const [showAbilityDesc, setShowAbilityDesc] = useState(false);
   const chibiId = lobbyUi.inspectedChibiId;
   if (!chibiId) return null;
 
@@ -484,25 +487,45 @@ export function UnitDetailModal({ save, lobbyUi, ownedIds, controller }: UnitDet
           </div>
         </div>
 
-        {/* Ability & Inherit Strips: clean translucent dark strips with ONLY 4px left color accent bar */}
+        {/* Ability & Inherit Strips: Icon-first Pill Badges + Collapsible (i) Details */}
         <div className="relative z-10 mt-3 flex flex-col gap-2">
           <div className="border-l-4 border-[#F3E600] bg-white/[0.04] px-3 py-2">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex -skew-x-7 items-center justify-center bg-[#f3e600] px-2 py-[3.5px]">
-                <span className="ns-font-comic skew-x-7 text-[8px] leading-none font-black text-[#070709] uppercase">
-                  PASSIVE
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="inline-flex -skew-x-7 shrink-0 items-center justify-center bg-[#f3e600] px-2 py-[3.5px]">
+                  <span className="ns-font-comic skew-x-7 text-[8px] leading-none font-black text-[#070709] uppercase">
+                    PASSIVE
+                  </span>
                 </span>
-              </span>
-              <span className="ns-font-comic truncate text-xs font-black text-white italic uppercase">
-                {passive.name}
-              </span>
+                <span className="ns-font-comic truncate text-xs font-black text-white italic uppercase">
+                  {passive.name}
+                </span>
+              </div>
+              <button
+                type="button"
+                aria-expanded={showAbilityDesc}
+                aria-label="Toggle Ability Descriptions"
+                onClick={() => setShowAbilityDesc((v) => !v)}
+                className={`ctr-font-mono inline-flex h-[17px] w-[18px] shrink-0 items-center justify-center border text-[8px] leading-none font-black transition active:scale-95 ${
+                  showAbilityDesc
+                    ? 'border-[#070709] bg-[#f3e600] text-[#070709]'
+                    : 'border-white/35 bg-[#090c14] text-[#00e5ff] hover:border-[#00e5ff]'
+                }`}
+              >
+                i
+              </button>
             </div>
-            <p className="mt-1.5 text-[10px] leading-snug text-slate-200">{passive.description}</p>
+            <div className="mt-1.5">
+              <PassiveTagPills passive={passive} />
+            </div>
+            {showAbilityDesc && (
+              <p className="mt-1.5 text-[9.5px] leading-snug text-slate-200">{passive.description}</p>
+            )}
           </div>
 
           <div className="border-l-4 border-[#00E5FF] bg-white/[0.04] px-3 py-2">
             <div className="flex items-center gap-2">
-              <span className="inline-flex -skew-x-7 items-center justify-center bg-[#00e5ff] px-2 py-[3.5px]">
+              <span className="inline-flex -skew-x-7 shrink-0 items-center justify-center bg-[#00e5ff] px-2 py-[3.5px]">
                 <span className="ns-font-comic skew-x-7 text-[8px] leading-none font-black text-[#070709] uppercase">
                   SWITCH
                 </span>
@@ -511,14 +534,19 @@ export function UnitDetailModal({ save, lobbyUi, ownedIds, controller }: UnitDet
                 {sw.name}
               </span>
             </div>
-            <p className="mt-1.5 text-[10px] leading-snug text-slate-200">{sw.description}</p>
+            <div className="mt-1.5">
+              <AbilityEffectPills effects={sw.effects} />
+            </div>
+            {showAbilityDesc && (
+              <p className="mt-1.5 text-[9.5px] leading-snug text-slate-200">{sw.description}</p>
+            )}
           </div>
 
           <div className="flex items-center justify-between gap-2.5 border-l-4 border-[#8B5CF6] bg-white/[0.04] px-3 py-2">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <img src={artUrl(ART_MANIFEST.soulInherit)} className="h-3.5 w-3.5 shrink-0 object-contain" alt="" />
-                <span className="inline-flex -skew-x-7 items-center justify-center bg-[#a78bfa] px-2 py-[3.5px]">
+                <span className="inline-flex -skew-x-7 shrink-0 items-center justify-center bg-[#a78bfa] px-2 py-[3.5px]">
                   <span className="ns-font-comic skew-x-7 text-[8px] leading-none font-black text-[#070709] uppercase">
                     ECHO 70%
                   </span>
@@ -529,11 +557,20 @@ export function UnitDetailModal({ save, lobbyUi, ownedIds, controller }: UnitDet
                   </span>
                 )}
               </div>
-              <p className="mt-1.5 text-[9.5px] leading-snug text-slate-300">
-                {inherited
-                  ? `${inherited.description} (70% Echo)`
-                  : 'Empty · Bind 70% passive from another Chibi.'}
-              </p>
+              {inherited ? (
+                <div className="mt-1.5">
+                  <PassiveTagPills passive={inherited} maxItems={2} />
+                  {showAbilityDesc && (
+                    <p className="mt-1 text-[9px] leading-snug text-slate-300">
+                      {inherited.description} (70% Echo)
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="ctr-font-mono mt-1.5 text-[8px] font-bold text-slate-400 uppercase">
+                  EMPTY SLOT
+                </div>
+              )}
             </div>
             <button
               type="button"

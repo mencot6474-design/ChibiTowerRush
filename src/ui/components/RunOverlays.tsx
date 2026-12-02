@@ -23,6 +23,7 @@ import {
   getTowerPactById,
 } from '../../game/TowerSystemsCatalog';
 import type { BackpackTab, GameController, SkillPickerMode } from '../GameStore';
+import { AbilityEffectPills, RelicEffectPill } from './EffectPills';
 import { EquipmentIcon, ModifierIcon, RelicIcon, SkillIcon } from './Icons';
 import { ModalBackdrop } from './Modal';
 import { ShibuyaChoiceRow, ShibuyaCtaButton, ShibuyaDeck, ShibuyaRibbon } from './ShibuyaUiKit';
@@ -738,12 +739,14 @@ export function LoadoutModal({
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 line-clamp-2 text-[8.5px] leading-snug text-slate-300">{def.description}</div>
+                      <div className="mt-1">
+                        <AbilityEffectPills effects={def.effects} compact />
+                      </div>
                     </div>
                     <div className="ctr-font-mono flex shrink-0 flex-col items-end gap-0.5 pr-1 text-[8.5px] font-extrabold">
                       <span className="text-[#00e5ff]">{def.consumeAllAp ? 'ALL AP' : `${def.apCost} AP`}</span>
                       <span className="text-slate-400">
-                        CD {getEffectiveSkillCooldown(def.cooldown, sk)}T
+                        CD {getEffectiveSkillCooldown(def.cooldown, sk)}
                         {(sk.cooldownReduction ?? 0) > 0 ? '★' : ''}
                       </span>
                     </div>
@@ -769,7 +772,9 @@ export function LoadoutModal({
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="ns-font-comic text-[11px] uppercase text-[#f3e600]">{r.name}</div>
-                        <div className="mt-0.5 text-[8.5px] leading-snug text-slate-200">{r.description}</div>
+                        <div className="mt-1">
+                          <RelicEffectPill relic={r} />
+                        </div>
                       </div>
                     </div>
                   );
@@ -1207,11 +1212,13 @@ export function SkillPickerModal({
                 </>
               }
               description={
-                previewSwapDef
-                  ? `→ [${previewSwapDef.name}]: ${previewSwapDef.description}`
-                  : previewModMeta
-                    ? `Infuse [${previewModMeta.name}]: ${previewModMeta.desc}`
-                    : def.description
+                previewSwapDef ? (
+                  <AbilityEffectPills effects={previewSwapDef.effects} compact />
+                ) : previewModMeta ? (
+                  `${previewModMeta.name}: ${previewModMeta.desc}`
+                ) : (
+                  <AbilityEffectPills effects={def.effects} compact />
+                )
               }
               rightContent={
                 isShrineTransmute && previewSwapDef ? (

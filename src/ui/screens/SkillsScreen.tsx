@@ -12,6 +12,7 @@ import type { MetaSaveState, RarityTier, SkillDef } from '../../game/GameTypes';
 import { computeMetaCombatPower, getActivePreset } from '../../game/MetaEngine';
 import type { GameController, LobbyUiState } from '../GameStore';
 import { BottomNav } from '../components/BottomNav';
+import { AbilityEffectPills } from '../components/EffectPills';
 import { SkillIcon } from '../components/Icons';
 import { SlantedPlate } from '../components/SlantedPlate';
 
@@ -47,6 +48,7 @@ function getStarDisplay(rarity: RarityTier): { textClass: string; hex: string } 
 
 export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
   const [statFilter, setStatFilter] = useState<SkillStatFilter>('ALL');
+  const [showDesc, setShowDesc] = useState(false);
 
   const preset = getActivePreset(save);
   const combatPower = computeMetaCombatPower(save);
@@ -343,7 +345,7 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
                       {focusedDef.consumeAllAp ? 'ALL AP' : `${focusedDef.apCost} AP`}
                     </span>
                     <span className="ns-stat-chip border-[#f3e600]/75 text-[7.5px] text-[#f3e600]">
-                      {focusedDef.cooldown > 0 ? `${focusedDef.cooldown}T CD` : '0 CD'}
+                      {focusedDef.cooldown > 0 ? `CD ${focusedDef.cooldown} TURN` : 'NO COOLDOWN'}
                     </span>
                     <span className="ns-stat-chip border-white/30 text-[7.5px] text-white">
                       LV.{focusedOwn.level}/20 · ×{multPct}%
@@ -361,10 +363,32 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
                 </div>
               </div>
 
-              {/* Effect Description — Fixed 3-Line Height (zero bounce when switching skills) */}
-              <p className="ctr-scroll-region relative z-10 mt-1.5 h-[42px] overflow-y-auto border-t border-white/12 pt-1.5 text-[9.5px] leading-snug font-semibold text-slate-100">
-                {focusedDef.description}
-              </p>
+              {/* Structured Effect Pills + Collapsible (i) Text Toggle */}
+              <div className="relative z-10 mt-1.5 border-t border-white/12 pt-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <AbilityEffectPills effects={focusedDef.effects} />
+                  </div>
+                  <button
+                    type="button"
+                    aria-expanded={showDesc}
+                    aria-label="Toggle Skill Description"
+                    onClick={() => setShowDesc((v) => !v)}
+                    className={`ctr-font-mono inline-flex h-[18px] w-[20px] shrink-0 items-center justify-center border text-[8.5px] leading-none font-black transition active:scale-95 ${
+                      showDesc
+                        ? 'border-[#070709] bg-[#f3e600] text-[#070709]'
+                        : 'border-white/35 bg-[#090c14] text-[#00e5ff] hover:border-[#00e5ff]'
+                    }`}
+                  >
+                    i
+                  </button>
+                </div>
+                {showDesc && (
+                  <p className="mt-1.5 border-l-2 border-[#00e5ff] bg-black/55 px-2 py-1 text-[9px] leading-snug font-semibold text-slate-200">
+                    {focusedDef.description}
+                  </p>
+                )}
+              </div>
 
               {/* Inline Action Buttons: Instant EQUIP / REMOVE + LV UP */}
               <div className="relative z-10 mt-2 grid grid-cols-[1.15fr_1fr] gap-2">
@@ -531,12 +555,12 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
                         </span>
                       </div>
 
-                      <div
-                        className={`mt-1 line-clamp-1 text-[8.5px] leading-tight font-semibold ${
-                          isSel ? 'text-[#1e2433]' : 'text-slate-300'
-                        }`}
-                      >
-                        {def.description}
+                      <div className="mt-1">
+                        <AbilityEffectPills
+                          effects={def.effects}
+                          compact
+                          tone={isSel ? 'light' : 'dark'}
+                        />
                       </div>
                     </div>
                   </div>
@@ -571,7 +595,7 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
                             isSel ? 'text-rose-300' : 'text-[#e60039]'
                           }`}
                         >
-                          {def.cooldown}T
+                          CD {def.cooldown}
                         </span>
                       )}
                     </div>

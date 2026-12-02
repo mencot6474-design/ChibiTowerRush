@@ -21,6 +21,7 @@ import {
 } from '../../game/TowerSystemsCatalog';
 import type { GameController, LobbyUiState, RosterStatFilter } from '../GameStore';
 import { BottomNav } from '../components/BottomNav';
+import { RelicEffectPill } from '../components/EffectPills';
 import { LoginRewardModal } from '../components/LoginRewardModal';
 import { ModifierIcon, RelicIcon } from '../components/Icons';
 import { ModalBackdrop } from '../components/Modal';
@@ -61,6 +62,8 @@ interface TowerLobbyScreenProps {
 
 export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerLobbyScreenProps) {
   const [statFilter, setStatFilter] = useState<RosterStatFilter>('ALL');
+  const [stageMenuSlot, setStageMenuSlot] = useState<0 | 1 | 2 | null>(null);
+  const [showPactDetails, setShowPactDetails] = useState(false);
   const [leadPassiveExpanded, setLeadPassiveExpanded] = useState(false);
   const [comboBookOpen, setComboBookOpen] = useState(false);
   const [leaderboardOpen, setLeaderboardOpen] = useState(false);
@@ -111,8 +114,8 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
 
   const deploySubLabel =
     activeDiff === 'nightmare'
-      ? `NM B${activeCp > 1 ? activeCp : Math.max(1, save.nightmareBestFloor ?? 0)}F • BATTLE`
-      : `FLOOR B${activeCp > 1 ? activeCp : Math.max(1, save.bestFloor)}F • BATTLE`;
+      ? `NM B${activeCp > 1 ? activeCp : Math.max(1, save.nightmareBestFloor ?? 0)}F`
+      : `FLOOR B${activeCp > 1 ? activeCp : Math.max(1, save.bestFloor)}F`;
 
   return (
     <>
@@ -332,22 +335,138 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
 
       {/* INTERACTIVE LIVING 3-CHIBI STAGE HITBOXES (Tap any Hero directly on the Rooftop Launch Stage!) */}
       <div className="pointer-events-none relative flex-1">
+        {/* Subtle Living Callout Bubble floating cleanly in the upper sky above Chibis */}
+        {stageMenuSlot === null && (loginStatus.canClaimToday || missionsHasClaimable || save.gems >= 1500) && (
+          <div className="pointer-events-auto absolute inset-x-0 top-1 z-20 flex justify-center">
+            <button
+              type="button"
+              onClick={() => {
+                if (loginStatus.canClaimToday) controller.toggleLoginModal(true);
+                else if (missionsHasClaimable) setMissionsOpen(true);
+                else {
+                  controller.changeTab('gacha');
+                  controller.selectGachaCategory('unit');
+                  controller.selectGachaBanner('premium');
+                }
+              }}
+              className="jm-pop-in flex -skew-x-8 items-center gap-1.5 border-2 border-[#06070b] bg-[#f3e600] px-2.5 py-1 text-[#06070b] shadow-[3px_3px_0_#e6002e] transition hover:brightness-110 active:scale-95"
+            >
+              <img
+                src={artUrl(
+                  loginStatus.canClaimToday
+                    ? ART_MANIFEST.uiKit.towerBtnLogin
+                    : missionsHasClaimable
+                      ? ART_MANIFEST.uiKit.towerBtnDaily
+                      : ART_MANIFEST.uiKit.gachaIconCrystal,
+                )}
+                alt=""
+                className="h-3.5 w-3.5 skew-x-8 object-contain"
+              />
+              <span className="ns-font-comic skew-x-8 text-[9px] leading-none font-black tracking-wide uppercase">
+                {loginStatus.canClaimToday
+                  ? 'GIFT READY!'
+                  : missionsHasClaimable
+                    ? 'QUEST DONE!'
+                    : '10-PULL READY!'}
+              </span>
+            </button>
+          </div>
+        )}
+
         <div className="pointer-events-auto absolute inset-x-3 bottom-[12px] grid h-[170px] grid-cols-[1fr_1.28fr_1fr] items-end gap-1">
           {([1, 0, 2] as const).map((slotIdx) => {
-            const cDef = getChibiById(save.teamIds[slotIdx]);
+            const cid = save.teamIds[slotIdx];
+            const cDef = getChibiById(cid);
             const isLead = slotIdx === 0;
+            const isMenuOpen = stageMenuSlot === slotIdx;
+
             return (
-              <button
+              <div
                 key={slotIdx}
-                type="button"
-                aria-label={`Configure Slot ${slotIdx + 1}: ${cDef.name}`}
-                onClick={() => controller.selectSlot(slotIdx)}
-                className={`group relative flex h-full w-full flex-col items-center justify-end pb-1 transition focus-visible:outline-2 focus-visible:outline-[#00e5ff] ${
-                  isLead ? '' : 'pb-4'
+                className={`relative flex h-full w-full flex-col items-center justify-end ${
+                  isLead ? 'pb-1' : 'pb-4'
                 }`}
               >
-                <span className="sr-only">{cDef.name}</span>
-              </button>
+                {/* Floating Radial-Style 3-Icon Quick Action Dock on Chibi Tap */}
+                {isMenuOpen && (
+                  <div
+                    role="group"
+                    aria-label={`${cDef.name} Quick Actions`}
+                    className={`jm-pop-in absolute left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-1 ${
+                      isLead ? '-top-24' : '-top-16'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1 border-2 border-[#f3e600] bg-[#070a14]/96 px-1.5 py-0.5 shadow-[2px_2px_0_#000]">
+                      <img
+                        src={artUrl(ART_MANIFEST.stats[cDef.archetype])}
+                        alt={cDef.archetype}
+                        className="h-2.5 w-2.5 object-contain"
+                      />
+                      <span className="ns-font-comic max-w-[78px] truncate text-[8px] leading-none font-black text-white uppercase">
+                        {cDef.name}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStageMenuSlot(null);
+                          controller.selectSlot(slotIdx);
+                        }}
+                        className="flex flex-col items-center justify-center border-2 border-[#06070b] bg-[#f3e600] px-1.5 py-1 text-[#06070b] shadow-[2px_2px_0_#000] transition hover:brightness-110 active:scale-92"
+                      >
+                        <img
+                          src={artUrl(ART_MANIFEST.hud.switchJob)}
+                          alt=""
+                          className="h-3.5 w-3.5 object-contain"
+                        />
+                        <span className="ctr-font-mono mt-0.5 text-[6.5px] leading-none font-black">SWAP</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStageMenuSlot(null);
+                          controller.changeTab('parts');
+                        }}
+                        className="flex flex-col items-center justify-center border-2 border-white/80 bg-[#0b1322] px-1.5 py-1 text-[#00e5ff] shadow-[2px_2px_0_#000] transition hover:border-[#00e5ff] active:scale-92"
+                      >
+                        <img
+                          src={artUrl(ART_MANIFEST.uiKit.iconParts)}
+                          alt=""
+                          className="h-3.5 w-3.5 object-contain"
+                        />
+                        <span className="ctr-font-mono mt-0.5 text-[6.5px] leading-none font-black">GEAR</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStageMenuSlot(null);
+                          controller.changeTab('units');
+                          controller.inspectChibi(cid);
+                        }}
+                        className="flex flex-col items-center justify-center border-2 border-white/80 bg-[#0b1322] px-1.5 py-1 text-white shadow-[2px_2px_0_#000] transition hover:border-[#f3e600] active:scale-92"
+                      >
+                        <img
+                          src={artUrl(ART_MANIFEST.uiKit.iconUnits)}
+                          alt=""
+                          className="h-3.5 w-3.5 object-contain"
+                        />
+                        <span className="ctr-font-mono mt-0.5 text-[6.5px] leading-none font-black">INFO</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  aria-expanded={isMenuOpen}
+                  aria-label={`Interact with Slot ${slotIdx + 1}: ${cDef.name}`}
+                  onClick={() => setStageMenuSlot((prev) => (prev === slotIdx ? null : slotIdx))}
+                  className="group relative flex h-full w-full flex-col items-center justify-end transition focus-visible:outline-2 focus-visible:outline-[#00e5ff]"
+                >
+                  <span className="sr-only">{cDef.name}</span>
+                </button>
+              </div>
             );
           })}
         </div>
@@ -388,17 +507,29 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
             })}
           </div>
 
-          {/* Center-Aligned Lead Name + Clean Unboxed Resonance Label */}
+          {/* Center-Aligned Lead Name + 3-Unit Archetype Icon Strip */}
           <button
             type="button"
+            title={squadResonance.archetypeLabel}
+            aria-label={`${leadDef.name} — ${squadResonance.archetypeLabel}`}
             onClick={() => controller.changeTab('units')}
             className="relative z-10 flex min-w-0 flex-1 items-center justify-center gap-1.5 transition hover:brightness-125"
           >
             <span className="ns-font-comic -translate-y-[0.5px] truncate text-[9.5px] leading-none font-black text-white italic uppercase">
               {leadDef.name}
             </span>
-            <span className="ctr-font-mono shrink-0 text-[7px] leading-none font-black text-[#00e5ff]/95 uppercase">
-              · {squadResonance.archetypeLabel}
+            <span className="flex shrink-0 items-center gap-0.5">
+              {save.teamIds.map((cid, idx) => {
+                const arch = getChibiById(cid).archetype;
+                return (
+                  <img
+                    key={`${idx}-${cid}`}
+                    src={artUrl(ART_MANIFEST.stats[arch])}
+                    alt={arch}
+                    className="h-3 w-3 object-contain drop-shadow-[0_1px_2px_#000]"
+                  />
+                );
+              })}
             </span>
           </button>
         </div>
@@ -454,7 +585,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                     savedRun ? 'animate-pulse bg-[#00e5ff]' : 'bg-[#f3e600]'
                   }`}
                 />
-                {savedRun ? `RUN B${savedRun.floor}F` : 'MEGATOWER'}
+                {savedRun ? `RUN B${savedRun.floor}F` : activeDiff === 'nightmare' ? 'NIGHTMARE' : 'TOWER'}
               </span>
               <span className="ns-font-comic ns-text-stroke-sm mt-0.5 text-[18px] leading-none font-black tracking-wide text-white italic uppercase">
                 {save.bestFloor > 0 ? (
@@ -463,14 +594,16 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                   </>
                 ) : (
                   <>
-                    START <span className="text-[#f3e600]">B1F</span>
+                    FLOOR <span className="text-[#f3e600]">B1F</span>
                   </>
                 )}
               </span>
               <span className="ctr-font-mono mt-1 text-[6.5px] leading-none font-extrabold tracking-wider text-slate-200 uppercase">
-                {nmUnlocked
-                  ? `NM B${save.nightmareBestFloor ?? 0}F · PACTS ›`
-                  : 'CHECKPOINTS · PACTS ›'}
+                {activePacts.length > 0
+                  ? `+${pactLootBonus}% LOOT ›`
+                  : nmUnlocked
+                    ? `NM B${save.nightmareBestFloor ?? 0}F ›`
+                    : 'PACTS ›'}
               </span>
             </div>
           </button>
@@ -950,7 +1083,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                     <span className="line-clamp-3">
                       {equippedArtifact
                         ? equippedArtifact.description
-                        : `Defeat Tower Bosses (B10F+) for Shards · ${forgeCost} Shards → 1 Artifact`}
+                        : `B10F+ Bosses drop Shards · ${forgeCost} → 1 Relic`}
                     </span>
                   </span>
                 </div>
@@ -1013,7 +1146,11 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                   </div>
 
                   <div className="ctr-font-mono mt-0.5 flex items-center gap-1.5 text-[8px] font-black tracking-wider text-white uppercase drop-shadow-[0_1px_3px_#000]">
-                    <span>GOLD · GEMS · ESSENCE</span>
+                    <span className="flex items-center gap-1">
+                      <img src={artUrl(ART_MANIFEST.uiKit.iconGold)} alt="Gold" className="h-3 w-3 object-contain" />
+                      <img src={artUrl(ART_MANIFEST.uiKit.gachaIconCrystal)} alt="Gems" className="h-3 w-3 object-contain" />
+                      <img src={artUrl(ART_MANIFEST.uiKit.iconEssence)} alt="Essence" className="h-3 w-3 object-contain" />
+                    </span>
                     {pactLootBonus >= 50 && (
                       <span className="bg-[#ff1e5a] px-1.5 py-[1px] text-white">+1 MAT</span>
                     )}
@@ -1050,9 +1187,24 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                     })}
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="ctr-font-mono text-[8px] font-black text-slate-200 uppercase drop-shadow-[0_1px_2px_#000]">
-                      ACTIVE CONTRACTS: {activePacts.length}/{TOWER_PACT_CATALOG.length}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="ctr-font-mono text-[8px] font-black text-slate-200 uppercase drop-shadow-[0_1px_2px_#000]">
+                        PACTS {activePacts.length}/{TOWER_PACT_CATALOG.length}
+                      </span>
+                      <button
+                        type="button"
+                        aria-expanded={showPactDetails}
+                        aria-label="Toggle Pact Descriptions"
+                        onClick={() => setShowPactDetails((v) => !v)}
+                        className={`ctr-font-mono inline-flex h-[16px] w-[17px] items-center justify-center border text-[8px] leading-none font-black transition active:scale-95 ${
+                          showPactDetails
+                            ? 'border-[#070709] bg-[#f3e600] text-[#070709]'
+                            : 'border-white/45 bg-[#090c14]/90 text-[#00e5ff] hover:border-[#00e5ff]'
+                        }`}
+                      >
+                        i
+                      </button>
+                    </div>
                     {activePacts.length > 0 && (
                       <button
                         type="button"
@@ -1400,8 +1552,8 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                                   </div>
                                 </div>
                               </div>
-                              <div className="relative z-10 line-clamp-2 text-[7.3px] leading-[1.3] text-slate-200/95">
-                                {r.description}
+                              <div className="relative z-10 mt-0.5">
+                                <RelicEffectPill relic={r} />
                               </div>
                             </button>
                           );
@@ -1412,7 +1564,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                             VAULT EMPTY
                           </div>
                           <div className="mt-1 max-w-[240px] text-[8.5px] leading-snug text-slate-400">
-                            Clear Tower Bosses (B10F+) to earn Artifact Shards and forge starting Relics above.
+                            Defeat B10F+ Bosses for Shards.
                           </div>
                         </div>
                       )}
@@ -1497,9 +1649,21 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                               </div>
                             </div>
                           </div>
-                          <div className="relative z-10 line-clamp-2 text-[7.3px] leading-[1.3] text-slate-200/95">
-                            {pact.shortDesc}
-                          </div>
+                          {showPactDetails ? (
+                            <div className="relative z-10 line-clamp-2 text-[7.3px] leading-[1.3] text-slate-200/95">
+                              {pact.shortDesc}
+                            </div>
+                          ) : (
+                            <div className="relative z-10 flex items-center justify-between">
+                              <span
+                                className={`ctr-font-mono text-[7px] font-black uppercase ${
+                                  isOn ? (isRed ? 'text-[#ff5d94]' : 'text-[#f3e600]') : 'text-slate-400'
+                                }`}
+                              >
+                                {isOn ? 'ACTIVE' : 'TAP TO ADD'}
+                              </span>
+                            </div>
+                          )}
                         </button>
                       );
                     })}

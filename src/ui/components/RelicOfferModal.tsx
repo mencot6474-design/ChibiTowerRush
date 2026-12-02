@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { MAX_ACTIVE_RELICS, getRelicById, getRelicSalvageGold } from '../../game/RelicCatalog';
 import type { TowerRunState } from '../../game/GameTypes';
 import type { GameController } from '../GameStore';
+import { RelicEffectPill } from './EffectPills';
 import { RelicIcon } from './Icons';
 import { ModalBackdrop } from './Modal';
 import { rarityTileClasses } from './Rarity';
@@ -18,6 +20,7 @@ interface RelicOfferModalProps {
  * - Slots full (5/5): TAP any active Relic to SWAP (+Gold for replaced) or TRASH new Relic (+Gold)
  */
 export function RelicOfferModal({ run, controller }: RelicOfferModalProps) {
+  const [showDesc, setShowDesc] = useState(false);
   if (!run || run.phase === 'combat' || run.phase === 'summary') return null;
   const offers = run.pendingRelicOffers ?? [];
   if (offers.length === 0) return null;
@@ -89,20 +92,40 @@ export function RelicOfferModal({ run, controller }: RelicOfferModalProps) {
               />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="ns-font-comic text-[13px] leading-none text-[#f3e600] uppercase">
-                  {offer.name}
-                </span>
-                <span className={`ctr-font-mono text-[8.5px] font-extrabold ${offerCls.star}`}>
-                  {'★'.repeat(offer.rarity)}
-                </span>
-                {offer.bossOnly && (
-                  <span className="ctr-font-mono inline-flex items-center bg-[#ff1e5a] px-1.5 py-[3px] text-[7.5px] leading-none font-extrabold text-white uppercase">
-                    BOSS
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="ns-font-comic text-[13px] leading-none text-[#f3e600] uppercase">
+                    {offer.name}
                   </span>
-                )}
+                  <span className={`ctr-font-mono text-[8.5px] font-extrabold ${offerCls.star}`}>
+                    {'★'.repeat(offer.rarity)}
+                  </span>
+                  {offer.bossOnly && (
+                    <span className="ctr-font-mono inline-flex items-center bg-[#ff1e5a] px-1.5 py-[3px] text-[7.5px] leading-none font-extrabold text-white uppercase">
+                      BOSS
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  aria-expanded={showDesc}
+                  aria-label="Toggle Relic Details"
+                  onClick={() => setShowDesc((v) => !v)}
+                  className={`ctr-font-mono inline-flex h-[17px] w-[18px] shrink-0 items-center justify-center border text-[8px] leading-none font-black transition active:scale-95 ${
+                    showDesc
+                      ? 'border-[#070709] bg-[#f3e600] text-[#070709]'
+                      : 'border-white/40 bg-[#090c14] text-[#00e5ff] hover:border-[#00e5ff]'
+                  }`}
+                >
+                  i
+                </button>
               </div>
-              <p className="mt-1 text-[9.5px] leading-snug text-slate-100">{offer.description}</p>
+              <div className="mt-1.5">
+                <RelicEffectPill relic={offer} />
+              </div>
+              {showDesc && (
+                <p className="mt-1.5 text-[9px] leading-snug text-slate-200">{offer.description}</p>
+              )}
             </div>
           </div>
         </div>
@@ -132,7 +155,7 @@ export function RelicOfferModal({ run, controller }: RelicOfferModalProps) {
         ) : (
           <>
             <div className="ctr-font-mono text-[8.5px] font-black tracking-wider text-[#f3e600] uppercase">
-              TAP ACTIVE RELIC TO SWAP (+GOLD)
+              TAP TO SWAP
             </div>
             <div className="flex flex-col gap-1.5">
               {run.relicIds.map((rid, idx) => {
@@ -161,8 +184,8 @@ export function RelicOfferModal({ run, controller }: RelicOfferModalProps) {
                           ★{activeRelic.rarity}
                         </span>
                       </div>
-                      <div className="line-clamp-1 text-[8.5px] text-slate-300">
-                        {activeRelic.description}
+                      <div className="mt-1">
+                        <RelicEffectPill relic={activeRelic} />
                       </div>
                     </div>
                     <span className="ctr-font-mono shrink-0 bg-[#f3e600] px-1.5 py-0.5 text-[7.8px] font-black text-[#070709] uppercase">

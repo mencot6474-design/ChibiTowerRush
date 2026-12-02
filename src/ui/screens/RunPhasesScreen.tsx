@@ -23,6 +23,7 @@ import {
   getTowerAnomalyById,
 } from '../../game/TowerSystemsCatalog';
 import type { BattleUiState, GameController, SkillPickerMode } from '../GameStore';
+import { AbilityEffectPills, RelicEffectPill } from '../components/EffectPills';
 import { MaterialIcon, ModifierIcon, RelicIcon, SkillIcon } from '../components/Icons';
 
 const EndingCutsceneModal = lazy(() =>
@@ -93,7 +94,7 @@ function getEventOptionVisual(opt: EventOptionDef, floor: number, maxHp: number)
       kickerTone: hpCostPct > 0 ? 'text-rose-300' : 'text-sky-300',
       borderColor: hpCostPct > 0 ? '#fb7185' : '#38bdf8',
       rewardBadge: `+${scaledHp} MHP`,
-      desc: `Gain +${scaledHp} Max HP permanently for this run${hpCostPct > 0 ? ` (-${hpCostPct}% current HP)` : ''}.`,
+      desc: hpCostPct > 0 ? `+${scaledHp} MAX HP (-${hpCostPct}% HP)` : `+${scaledHp} MAX HP`,
     };
   }
   if (o.kind === 'tradeHpForRelic') {
@@ -155,7 +156,7 @@ function getEventOptionVisual(opt: EventOptionDef, floor: number, maxHp: number)
       kickerTone: 'text-[#f3e600]',
       borderColor: '#f3e600',
       rewardBadge: `${Math.round(o.winChance * 100)}% WIN`,
-      desc: `${Math.round(o.winChance * 100)}%: ${winParts.join(' · ')}. Fail: -${o.loseHpPct}% HP${o.loseCurse ? ' & +1 Curse' : ''}.`,
+      desc: `${Math.round(o.winChance * 100)}%: ${winParts.join(' · ')} | -${o.loseHpPct}% HP${o.loseCurse ? ' +CURSE' : ''}`,
     };
   }
   if (o.kind === 'grantBlessing') {
@@ -185,7 +186,7 @@ function getEventOptionVisual(opt: EventOptionDef, floor: number, maxHp: number)
       kickerTone: 'text-rose-300',
       borderColor: '#c084fc',
       rewardBadge: '+CURSE',
-      desc: `Accept 1 Corruption → ${parts.join(' · ')}.`,
+      desc: `+1 CURSE ▸ ${parts.join(' · ')}`,
     };
   }
   if (o.kind === 'purifyCurse') {
@@ -207,7 +208,7 @@ function getEventOptionVisual(opt: EventOptionDef, floor: number, maxHp: number)
       kickerTone: 'text-violet-300',
       borderColor: '#a78bfa',
       rewardBadge: 'TRANSMUTE',
-      desc: `Trade 1 non-Boss Relic for a new Relic (50% Boss! Or +${scaleEventGold(o.fallbackGold, floor)}G).`,
+      desc: `SWAP RELIC (50% BOSS) / +${scaleEventGold(o.fallbackGold, floor)}G`,
     };
   }
   if (o.kind === 'levelBoost') {
@@ -241,7 +242,7 @@ function getEventOptionVisual(opt: EventOptionDef, floor: number, maxHp: number)
     kickerTone: 'text-[#f3e600]',
     borderColor: hpCostPct > 0 ? '#fb7185' : '#34d399',
     rewardBadge: `+${scaledG}G`,
-    desc: hpCostPct > 0 ? `Lose ${hpCostPct}% HP, claim +${scaledG} Gold.` : `Safely pocket +${scaledG} Gold.`,
+    desc: hpCostPct > 0 ? `-${hpCostPct}% HP ▸ +${scaledG}G` : `+${scaledG}G SAFE`,
   };
 }
 
@@ -263,6 +264,8 @@ export function RunPhasesScreen({
   controller,
 }: RunPhasesScreenProps) {
   const [selectedRouteIdx, setSelectedRouteIdx] = useState(1);
+  const [showEventLore, setShowEventLore] = useState(false);
+  const [showShopDetails, setShowShopDetails] = useState(false);
 
   const overlays = (
     <>
@@ -593,7 +596,7 @@ export function RunPhasesScreen({
           <div className="ctr-font-mono inline-flex max-w-full items-center gap-1.5 border border-white/20 bg-[#070910]/90 px-2.5 py-1 text-[8.5px] leading-none font-black tracking-wide text-slate-200 uppercase shadow-[2px_2px_0_#050608]">
             <span className="text-[#f3e600]">CH.{run.chapter}</span>
             <span className="text-white/35">·</span>
-            <span className="truncate text-[#00e5ff]">{chapterMod.summary}</span>
+            <span className="truncate text-[#00e5ff]">{chapterMod.name}</span>
             <span className="text-white/35">·</span>
             <span className="shrink-0 text-rose-300">
               {isBossFloor ? 'BOSS FLOOR' : `BOSS B${nextBossFloor}F`}
@@ -629,7 +632,7 @@ export function RunPhasesScreen({
             size="sm"
             className="shrink-0"
             title={`BLACK MARKET · B${run.floor}F`}
-            subtitle={`RATE ×${priceScale.toFixed(1)} · RELICS ${run.relicIds.length}/${MAX_ACTIVE_RELICS}`}
+            subtitle={`×${priceScale.toFixed(1)} · RELICS ${run.relicIds.length}/${MAX_ACTIVE_RELICS}`}
           />
 
           <div
@@ -639,20 +642,40 @@ export function RunPhasesScreen({
             <img
               src={chibiIdleUrl('scarlet-dealer')}
               alt=""
-              className="h-12 w-12 shrink-0 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.9)]"
+              className="h-11 w-11 shrink-0 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.9)]"
             />
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="ns-font-comic text-[10.5px] leading-none text-[#f3e600] uppercase">
                   SCARLET DEALER
                 </span>
-                <span className="ctr-font-mono text-[9.5px] leading-none font-black text-[#00e5ff]">
-                  {run.gold.toLocaleString('en-US')}G
+                <div className="flex items-center gap-1.5">
+                  <span className="ctr-font-mono text-[9.5px] leading-none font-black text-[#00e5ff]">
+                    {run.gold.toLocaleString('en-US')}G
+                  </span>
+                  <button
+                    type="button"
+                    aria-expanded={showShopDetails}
+                    aria-label="Toggle Shop Descriptions"
+                    onClick={() => setShowShopDetails((v) => !v)}
+                    className={`ctr-font-mono inline-flex h-[16px] w-[17px] items-center justify-center border text-[8px] leading-none font-black transition active:scale-95 ${
+                      showShopDetails
+                        ? 'border-[#070709] bg-[#f3e600] text-[#070709]'
+                        : 'border-white/40 bg-[#090c14] text-[#00e5ff] hover:border-[#00e5ff]'
+                    }`}
+                  >
+                    i
+                  </button>
+                </div>
+              </div>
+              <div className="ctr-font-mono mt-1 flex items-center gap-1.5 text-[7.5px] font-black uppercase">
+                <span className="border border-white/25 bg-black/75 px-1.5 py-[2px] text-slate-200">
+                  RELICS {run.relicIds.length}/{MAX_ACTIVE_RELICS}
+                </span>
+                <span className="border border-[#f3e600]/45 bg-black/75 px-1.5 py-[2px] text-[#f3e600]">
+                  RATE ×{priceScale.toFixed(1)}
                 </span>
               </div>
-              <p className="mt-1 text-[9.5px] leading-snug text-slate-100">
-                Tap any offer to equip or boost your squad before leaving.
-              </p>
             </div>
           </div>
 
@@ -698,7 +721,15 @@ export function RunPhasesScreen({
                   accentHex={catMeta.accent}
                   categoryTag={catMeta.tag}
                   title={it.name}
-                  description={it.description}
+                  description={
+                    !showShopDetails && relicDef ? (
+                      <RelicEffectPill relic={relicDef} />
+                    ) : !showShopDetails && it.kind === 'draftSkill' && it.skillId ? (
+                      <AbilityEffectPills effects={getSkillById(it.skillId).effects} compact />
+                    ) : (
+                      it.description
+                    )
+                  }
                   sold={it.sold}
                   disabled={!canBuy}
                   badge={it.sold ? 'SOLD OUT' : !canBuy ? `NEED ${it.cost}G` : `${it.cost}G`}
@@ -776,7 +807,7 @@ export function RunPhasesScreen({
               size="sm"
               className="shrink-0"
               title={isBossVictory ? 'BOSS CLEARED' : 'VICTORY'}
-              subtitle={`B${run.floor}F CLEARED · PICK 1 COMBAT BOON`}
+              subtitle={`B${run.floor}F · +1 BOON`}
             />
 
             {/* Squad Victory Pose + Floating Loot Drops */}
@@ -868,8 +899,8 @@ export function RunPhasesScreen({
                             {'★'.repeat(rewardRelic.rarity)}
                           </span>
                         </div>
-                        <div className="mt-0.5 line-clamp-1 text-[8.5px] leading-snug text-slate-200">
-                          {rewardRelic.description}
+                        <div className="mt-1">
+                          <RelicEffectPill relic={rewardRelic} />
                         </div>
                       </div>
                     </div>
@@ -905,7 +936,7 @@ export function RunPhasesScreen({
                     : boon.kind === 'skillCd'
                       ? {
                           title: boon.name,
-                          value: '-1T CD',
+                          value: '-1 CD',
                           accent: '#00e5ff',
                           icon: ART_MANIFEST.stats.SKILL,
                         }
@@ -978,7 +1009,13 @@ export function RunPhasesScreen({
                     index={idx}
                     accentHex={meta.accent}
                     title={meta.title}
-                    description={boon.description}
+                    description={
+                      boon.kind === 'draftSkill' && boon.skillId ? (
+                        <AbilityEffectPills effects={getSkillById(boon.skillId).effects} compact />
+                      ) : (
+                        boon.description
+                      )
+                    }
                     badge={meta.value}
                     icon={
                       targetSkill ? (
@@ -1019,8 +1056,8 @@ export function RunPhasesScreen({
             tag: ambushAlert ? 'HAZARD HEAL' : 'RECOVER',
             title: ambushAlert ? 'Perimeter Heal' : 'Safe Recover',
             desc: ambushAlert
-              ? `+${healAmt.toLocaleString('en-US')} HP · 30% Ambush`
-              : `+${healAmt.toLocaleString('en-US')} HP · 100% Safe`,
+              ? `+${healAmt.toLocaleString('en-US')} HP · 30% AMBUSH`
+              : `+${healAmt.toLocaleString('en-US')} HP · SAFE`,
             badge: `+${safeHealPct}% HP`,
             badgeTone: (ambushAlert ? 'danger' : 'emerald') as 'danger' | 'emerald',
             border: ambushAlert ? '#fb7185' : '#34d399',
@@ -1031,7 +1068,7 @@ export function RunPhasesScreen({
             id: 'deepRest',
             tag: 'HIGH RISK',
             title: 'Deep Slumber',
-            desc: `+${deepAmt.toLocaleString('en-US')} HP · ${ambushAlert ? '45%' : '25%'} Elite Ambush`,
+            desc: `+${deepAmt.toLocaleString('en-US')} HP · ${ambushAlert ? '45%' : '25%'} AMBUSH`,
             badge: `+${deepHealPct}% · RISK`,
             badgeTone: 'danger' as const,
             border: '#ff1e6e',
@@ -1042,7 +1079,7 @@ export function RunPhasesScreen({
             id: 'temper',
             tag: 'STAT UP',
             title: 'Power Up (+12%)',
-            desc: '+12% All Stats for this run · Safe',
+            desc: '+12% ALL STATS · SAFE',
             badge: '+12% STATS',
             badgeTone: 'yellow' as const,
             border: '#f3e600',
@@ -1053,7 +1090,7 @@ export function RunPhasesScreen({
             id: 'overclock',
             tag: 'OVERCLOCK',
             title: 'Boost Skill (+30%)',
-            desc: '1 Equipped Skill +30% DMG · Safe',
+            desc: '1 SKILL +30% DMG · SAFE',
             badge: '+30% DMG',
             badgeTone: 'accent' as const,
             border: '#00e5ff',
@@ -1065,8 +1102,8 @@ export function RunPhasesScreen({
                 {
                   id: 'purify',
                   tag: 'CLEANSE',
-                  title: `Purify Corruption (${run.curses?.length})`,
-                  desc: 'Cleanse 1 Curse & +15% Max HP safely.',
+                  title: `Purify Curse (${run.curses?.length})`,
+                  desc: '-1 CURSE · +15% MAX HP',
                   badge: 'PURIFY',
                   badgeTone: 'emerald' as const,
                   border: '#34d399',
@@ -1232,14 +1269,31 @@ export function RunPhasesScreen({
                 style={{ boxShadow: `4px 4px 0 ${tMeta.color}` }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="ns-font-comic text-[12.5px] leading-none tracking-wide uppercase" style={{ color: tMeta.color }}>
+                  <span className="ns-font-comic truncate text-[12.5px] leading-none tracking-wide uppercase" style={{ color: tMeta.color }}>
                     {ev.title}
                   </span>
-                  <span className="ctr-font-mono text-[8px] font-black text-white/70 uppercase">
-                    {ev.options.length} OPTIONS
-                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="ctr-font-mono text-[8px] font-black text-white/70 uppercase">
+                      {ev.options.length} OPTIONS
+                    </span>
+                    <button
+                      type="button"
+                      aria-expanded={showEventLore}
+                      aria-label="Toggle Signal Story"
+                      onClick={() => setShowEventLore((v) => !v)}
+                      className={`ctr-font-mono inline-flex h-[16px] w-[17px] items-center justify-center border text-[8px] leading-none font-black transition active:scale-95 ${
+                        showEventLore
+                          ? 'border-[#070709] bg-[#f3e600] text-[#070709]'
+                          : 'border-white/40 bg-[#090c14] text-[#00e5ff] hover:border-[#00e5ff]'
+                      }`}
+                    >
+                      i
+                    </button>
+                  </div>
                 </div>
-                <p className="mt-1 text-[10px] leading-snug text-slate-100 [text-wrap:pretty]">{ev.prompt}</p>
+                {showEventLore && (
+                  <p className="mt-1.5 text-[9.5px] leading-snug text-slate-100 [text-wrap:pretty]">{ev.prompt}</p>
+                )}
               </div>
             </div>
 
@@ -1318,7 +1372,7 @@ export function RunPhasesScreen({
               size="sm"
               className="shrink-0"
               title={vault.fromPortal ? 'RIFT POWER VAULT' : 'TREASURE VAULT'}
-              subtitle={`RELICS ${run.relicIds.length}/${MAX_ACTIVE_RELICS} · PICK 1 WAY TO OPEN`}
+              subtitle={`RELICS ${run.relicIds.length}/${MAX_ACTIVE_RELICS}`}
             />
 
             <div className="flex w-full max-w-[380px] shrink-0 flex-col items-center gap-2 my-auto">
@@ -1335,18 +1389,13 @@ export function RunPhasesScreen({
                 />
               </div>
 
-              <div className="pop-comic-speech w-full px-3 py-2" style={{ boxShadow: '4px 4px 0 #f3e600' }}>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="ns-font-comic text-[11.5px] leading-none text-[#f3e600] uppercase">
-                    SEALED VAULT CHAMBER
-                  </span>
-                  <span className="ctr-font-mono text-[8px] font-black text-white/75 uppercase">
-                    3 SEALS
-                  </span>
-                </div>
-                <p className="mt-1 text-[9.5px] leading-snug text-slate-100">
-                  Play it safe or force the lock for Gems, Boss Relics, &amp; bonus Gold.
-                </p>
+              <div className="pop-comic-speech flex w-full items-center justify-between gap-2 px-3 py-2" style={{ boxShadow: '4px 4px 0 #f3e600' }}>
+                <span className="ns-font-comic text-[11.5px] leading-none text-[#f3e600] uppercase">
+                  SEALED VAULT
+                </span>
+                <span className="ctr-font-mono text-[8px] font-black text-white/80 uppercase">
+                  3 CHESTS
+                </span>
               </div>
             </div>
 
@@ -1387,7 +1436,7 @@ export function RunPhasesScreen({
             id: 'train' as const,
             tag: 'LEVEL UP',
             title: '+3 Level Up',
-            desc: `LV.${run.runLevel} → LV.${Math.min(run.maxLevelCap, run.runLevel + 3)} (+Stats & HP)`,
+            desc: `LV.${run.runLevel} → LV.${Math.min(run.maxLevelCap, run.runLevel + 3)}`,
             badge: used.includes('train')
               ? 'DONE ✓'
               : run.runLevel >= run.maxLevelCap
@@ -1402,8 +1451,8 @@ export function RunPhasesScreen({
           {
             id: 'forgeCd' as const,
             tag: 'COOLDOWN',
-            title: 'Faster Skill (-1T)',
-            desc: hasCdTarget ? '1 Skill Cooldown -1 Turn' : 'Skills already at min 1T CD',
+            title: 'Faster Skill (-1)',
+            desc: hasCdTarget ? '1 SKILL CD -1 TURN' : 'ALL AT MIN CD',
             badge: used.includes('forgeCd') ? 'DONE ✓' : !hasCdTarget ? 'MAXED' : `${prices.forgeCd}G`,
             canAfford: run.gold >= prices.forgeCd && hasCdTarget,
             disabled: used.includes('forgeCd') || run.gold < prices.forgeCd || !hasCdTarget,
@@ -1415,7 +1464,7 @@ export function RunPhasesScreen({
             id: 'forgeMod' as const,
             tag: 'TRAIT MOD',
             title: 'Mod 1 Skill',
-            desc: 'Add -1 AP, Echo, or Bonus Trait',
+            desc: 'ADD SKILL MOD',
             badge: used.includes('forgeMod') ? 'DONE ✓' : `${prices.forgeMod}G`,
             canAfford: run.gold >= prices.forgeMod,
             disabled: used.includes('forgeMod') || run.gold < prices.forgeMod,
@@ -1427,7 +1476,7 @@ export function RunPhasesScreen({
             id: 'transmuteSkill' as const,
             tag: 'REFORGE',
             title: 'Upgrade Skill',
-            desc: 'Swap 1 Skill to higher tier LV.2',
+            desc: 'SWAP TO LV.2 SKILL',
             badge: used.includes('transmuteSkill') ? 'DONE ✓' : `${prices.transmuteSkill}G`,
             canAfford: run.gold >= prices.transmuteSkill,
             disabled: used.includes('transmuteSkill') || run.gold < prices.transmuteSkill,
@@ -1439,7 +1488,7 @@ export function RunPhasesScreen({
             id: 'transmuteRelic' as const,
             tag: 'FREE SWAP',
             title: 'Trade Relic',
-            desc: hasTradeableRelic ? 'Swap 1 Relic (50% Boss Relic!)' : 'Need 1 non-boss Relic first',
+            desc: hasTradeableRelic ? 'SWAP RELIC (50% BOSS)' : 'NEED 1 RELIC',
             badge: used.includes('transmuteRelic') ? 'DONE ✓' : !hasTradeableRelic ? 'NO RELIC' : 'FREE',
             canAfford: hasTradeableRelic,
             disabled: used.includes('transmuteRelic') || !hasTradeableRelic,
@@ -1453,7 +1502,7 @@ export function RunPhasesScreen({
                   id: 'purify' as const,
                   tag: 'CLEANSE',
                   title: 'Purify Curse',
-                  desc: 'Remove 1 Curse & +15% HP',
+                  desc: '-1 CURSE · +15% HP',
                   badge: used.includes('purify') ? 'DONE ✓' : `${prices.purify}G`,
                   canAfford: run.gold >= prices.purify,
                   disabled: used.includes('purify') || run.gold < prices.purify,
@@ -1465,7 +1514,7 @@ export function RunPhasesScreen({
                   id: 'embraceCurse' as const,
                   tag: 'POWER PACT',
                   title: `Curse → +${cursesCount * 15}%`,
-                  desc: `Convert ${cursesCount} Curse(s) into +Stats`,
+                  desc: `${cursesCount} CURSE ▸ +STATS`,
                   badge: used.includes('embraceCurse') ? 'DONE ✓' : 'FREE',
                   canAfford: true,
                   disabled: used.includes('embraceCurse'),
@@ -1484,18 +1533,18 @@ export function RunPhasesScreen({
               size="sm"
               className="shrink-0"
               title={`TECH SHRINE · B${run.floor}F`}
-              subtitle="SELECT UPGRADES · LEAVE WHEN DONE"
+              subtitle="UPGRADE BAY"
             />
 
             <div
               className="pop-comic-speech flex w-full max-w-[380px] shrink-0 items-center gap-2.5 px-2.5 py-1.5"
               style={{ boxShadow: '3.5px 3.5px 0 #00e5ff' }}
             >
-              <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
+              <div className="relative flex h-11 w-11 shrink-0 items-center justify-center">
                 <img
                   src={chibiIdleUrl('chrono-maiden')}
                   alt=""
-                  className="h-12 w-12 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.9)]"
+                  className="h-11 w-11 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.9)]"
                 />
               </div>
               <div className="min-w-0 flex-1">
@@ -1507,9 +1556,16 @@ export function RunPhasesScreen({
                     {run.gold.toLocaleString('en-US')}G
                   </span>
                 </div>
-                <p className="mt-1 text-[9.5px] leading-snug text-slate-100">
-                  Channel Gold into the Sanctum Altar to awaken higher power.
-                </p>
+                <div className="ctr-font-mono mt-1 flex items-center gap-1.5 text-[7.5px] font-black uppercase">
+                  <span className="border border-white/25 bg-black/75 px-1.5 py-[2px] text-slate-200">
+                    LV.{run.runLevel}/{run.maxLevelCap}
+                  </span>
+                  {cursesCount > 0 && (
+                    <span className="border border-rose-400/50 bg-black/75 px-1.5 py-[2px] text-rose-300">
+                      {cursesCount} CURSE
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -1573,7 +1629,7 @@ export function RunPhasesScreen({
                 variant="pink"
                 size="sm"
                 title={`SECTOR MIRROR RIFT · B${run.floor + 1}F–B${run.floor + 10}F`}
-                subtitle="PICK A PORTAL OR SAFE EXTRACT (100%)"
+                subtitle="PORTAL OR EXTRACT"
               />
 
               {/* 3 Centered Neo-Shibuya Dimensional Rift Cards */}

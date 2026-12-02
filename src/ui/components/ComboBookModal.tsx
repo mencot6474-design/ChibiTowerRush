@@ -16,6 +16,7 @@ import {
   type ComboBookTab,
   type ComboPlaybook,
 } from './ComboBookData';
+import { AbilityEffectPills, PassiveTagPills, RelicEffectPill } from './EffectPills';
 import { RelicIcon, SkillIcon } from './Icons';
 import { ModalBackdrop } from './Modal';
 import { getChibiCardTheme } from './Rarity';
@@ -71,6 +72,7 @@ export function ComboBookModal({ open, onClose }: ComboBookModalProps) {
   const [lang, setLang] = useState<ComboBookLang>(readInitialLang);
   const [inspected, setInspected] = useState<InspectTarget>(null);
   const [selectedBossIdx, setSelectedBossIdx] = useState(0);
+  const [showStepNotes, setShowStepNotes] = useState(false);
 
   if (!open) return null;
 
@@ -124,7 +126,7 @@ export function ComboBookModal({ open, onClose }: ComboBookModalProps) {
                     {sk.consumeAllAp ? 'ALL AP' : `${sk.apCost} AP`}
                   </span>
                   <span className="ctr-font-mono border border-white/30 bg-[#121622] px-1.5 py-[2px] text-[8px] leading-none font-bold text-sky-300">
-                    {sk.cooldown}T CD
+                    CD {sk.cooldown}
                   </span>
                   <button
                     type="button"
@@ -136,7 +138,9 @@ export function ComboBookModal({ open, onClose }: ComboBookModalProps) {
                   </button>
                 </div>
               </div>
-              <p className="mt-1 text-[9.5px] leading-snug text-slate-100">{sk.description}</p>
+              <div className="mt-1.5">
+                <AbilityEffectPills effects={sk.effects} />
+              </div>
             </div>
           </div>
         </div>
@@ -170,7 +174,9 @@ export function ComboBookModal({ open, onClose }: ComboBookModalProps) {
                   </button>
                 </div>
               </div>
-              <p className="mt-1 text-[9.5px] leading-snug text-emerald-50">{relic.description}</p>
+              <div className="mt-1.5">
+                <RelicEffectPill relic={relic} />
+              </div>
             </div>
           </div>
         </div>
@@ -207,7 +213,9 @@ export function ComboBookModal({ open, onClose }: ComboBookModalProps) {
             <div className="ctr-font-mono mt-0.5 text-[8.5px] font-extrabold text-[#f3e600] uppercase">
               PASSIVE · {passive.name}
             </div>
-            <p className="mt-0.5 text-[9px] leading-snug text-sky-50">{passive.description}</p>
+            <div className="mt-1">
+              <PassiveTagPills passive={passive} />
+            </div>
           </div>
         </div>
       </div>
@@ -352,81 +360,111 @@ export function ComboBookModal({ open, onClose }: ComboBookModalProps) {
             })}
           </div>
 
-          {/* Detailed Zine Cast Breakdown */}
-          <div className="mt-2.5 flex flex-col gap-1.5">
-            {book.steps.map((st, idx) => {
-              const sk = st.skillId ? getSkillById(st.skillId) : null;
-              const isSelected = Boolean(sk && inspected?.kind === 'skill' && inspected.id === sk.id);
-              const apLabel = st.apTag ?? (sk ? (sk.consumeAllAp ? 'ALL AP' : `${sk.apCost} AP`) : '');
-              const isPeak = st.comboTag.includes('10') || st.comboTag === 'CROSS' || st.comboTag === 'EoT';
-
-              return (
-                <button
-                  key={`step-${idx}`}
-                  type="button"
-                  disabled={!sk}
-                  onClick={() => sk && toggleInspect('skill', sk.id)}
-                  className={`group flex items-center gap-2 border-l-[4px] px-2 py-1.5 text-left transition ${
-                    isSelected
-                      ? 'border-y border-r border-[#f3e600] bg-[#211b08]'
-                      : 'border-y border-r border-white/15 bg-[#0c101a]/95 hover:border-white/50'
-                  } ${sk ? 'active:scale-[0.99]' : 'cursor-default'}`}
-                  style={{ borderLeftColor: isPeak ? '#e6002e' : book.accentHex }}
-                >
-                  {/* Inverted Ransom Step Number */}
-                  <span
-                    className="p5-ransom-tile ns-font-comic h-6 w-6 shrink-0 -rotate-3 text-[11px] font-black"
-                    style={{
-                      backgroundColor: isPeak ? '#e6002e' : '#ffffff',
-                      color: isPeak ? '#f3e600' : '#06070b',
-                    }}
-                  >
-                    0{idx + 1}
-                  </span>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="ns-font-comic truncate text-[11px] leading-none text-white italic uppercase">
-                        {sk ? sk.name : st.customLabel ? t(st.customLabel) : ''}
-                      </span>
-                      {apLabel && (
-                        <span
-                          className={`ctr-font-mono shrink-0 px-1 py-[1px] text-[7.5px] leading-none font-black ${
-                            apLabel === '0 AP'
-                              ? 'bg-[#f3e600] text-[#06070b]'
-                              : 'bg-sky-400/20 text-sky-300'
-                          }`}
-                        >
-                          {apLabel}
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 text-[9px] leading-snug text-slate-200">{t(st.effect)}</div>
-                  </div>
-
-                  <span
-                    className={`ctr-font-mono shrink-0 -skew-x-10 border px-1.5 py-0.5 text-[8px] leading-none font-black ${
-                      isPeak
-                        ? 'border-[#f3e600] bg-[#e6002e] text-[#f3e600]'
-                        : 'border-white/35 bg-black/80 text-white'
-                    }`}
-                  >
-                    <span className="inline-block skew-x-10">{st.comboTag}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Persona Yellow Memo Clipping */}
-          <div className="p5-memo-strip mt-2.5 flex items-start gap-2 px-2.5 py-2">
-            <span className="mt-0.5 inline-flex h-[18px] shrink-0 -skew-x-10 items-center justify-center border border-[#06070b] bg-[#f3e600] px-2 shadow-[1.5px_1.5px_0_#06070b]">
-              <span className="ctr-font-mono inline-block skew-x-10 text-[8.5px] leading-none font-black tracking-wider text-[#06070b] uppercase">
-                TIP
-              </span>
+          {/* Collapsible Step Notes & Pro Tip Toggle */}
+          <div className="mt-2.5 flex items-center justify-between">
+            <span className="ctr-font-mono text-[7.5px] font-bold text-slate-400 uppercase">
+              {lang === 'id' ? 'TAP KARTU = EFEK' : 'TAP CARD = EFFECT'}
             </span>
-            <p className="text-[9px] leading-snug text-amber-50">{t(book.tip)}</p>
+            <button
+              type="button"
+              aria-expanded={showStepNotes}
+              onClick={() => setShowStepNotes((v) => !v)}
+              className={`ctr-font-mono inline-flex h-[20px] -skew-x-10 items-center gap-1 border px-2 text-[7.5px] font-black uppercase transition active:scale-95 ${
+                showStepNotes
+                  ? 'border-[#06070b] bg-[#f3e600] text-[#06070b]'
+                  : 'border-white/35 bg-[#0d1018] text-[#00e5ff] hover:border-[#00e5ff]'
+              }`}
+            >
+              <span className="skew-x-10">
+                {showStepNotes
+                  ? lang === 'id'
+                    ? 'TUTUP DETAIL ▲'
+                    : 'HIDE DETAILS ▲'
+                  : lang === 'id'
+                    ? 'DETAIL LANGKAH (i) ▼'
+                    : 'STEP DETAILS (i) ▼'}
+              </span>
+            </button>
           </div>
+
+          {showStepNotes && (
+            <>
+              {/* Detailed Zine Cast Breakdown */}
+              <div className="mt-2 flex flex-col gap-1.5">
+                {book.steps.map((st, idx) => {
+                  const sk = st.skillId ? getSkillById(st.skillId) : null;
+                  const isSelected = Boolean(sk && inspected?.kind === 'skill' && inspected.id === sk.id);
+                  const apLabel = st.apTag ?? (sk ? (sk.consumeAllAp ? 'ALL AP' : `${sk.apCost} AP`) : '');
+                  const isPeak = st.comboTag.includes('10') || st.comboTag === 'CROSS' || st.comboTag === 'EoT';
+
+                  return (
+                    <button
+                      key={`step-${idx}`}
+                      type="button"
+                      disabled={!sk}
+                      onClick={() => sk && toggleInspect('skill', sk.id)}
+                      className={`group flex items-center gap-2 border-l-[4px] px-2 py-1.5 text-left transition ${
+                        isSelected
+                          ? 'border-y border-r border-[#f3e600] bg-[#211b08]'
+                          : 'border-y border-r border-white/15 bg-[#0c101a]/95 hover:border-white/50'
+                      } ${sk ? 'active:scale-[0.99]' : 'cursor-default'}`}
+                      style={{ borderLeftColor: isPeak ? '#e6002e' : book.accentHex }}
+                    >
+                      <span
+                        className="p5-ransom-tile ns-font-comic h-6 w-6 shrink-0 -rotate-3 text-[11px] font-black"
+                        style={{
+                          backgroundColor: isPeak ? '#e6002e' : '#ffffff',
+                          color: isPeak ? '#f3e600' : '#06070b',
+                        }}
+                      >
+                        0{idx + 1}
+                      </span>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="ns-font-comic truncate text-[11px] leading-none text-white italic uppercase">
+                            {sk ? sk.name : st.customLabel ? t(st.customLabel) : ''}
+                          </span>
+                          {apLabel && (
+                            <span
+                              className={`ctr-font-mono shrink-0 px-1 py-[1px] text-[7.5px] leading-none font-black ${
+                                apLabel === '0 AP'
+                                  ? 'bg-[#f3e600] text-[#06070b]'
+                                  : 'bg-sky-400/20 text-sky-300'
+                              }`}
+                            >
+                              {apLabel}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 text-[9px] leading-snug text-slate-200">{t(st.effect)}</div>
+                      </div>
+
+                      <span
+                        className={`ctr-font-mono shrink-0 -skew-x-10 border px-1.5 py-0.5 text-[8px] leading-none font-black ${
+                          isPeak
+                            ? 'border-[#f3e600] bg-[#e6002e] text-[#f3e600]'
+                            : 'border-white/35 bg-black/80 text-white'
+                        }`}
+                      >
+                        <span className="inline-block skew-x-10">{st.comboTag}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Persona Yellow Memo Clipping */}
+              <div className="p5-memo-strip mt-2 flex items-start gap-2 px-2.5 py-2">
+                <span className="mt-0.5 inline-flex h-[18px] shrink-0 -skew-x-10 items-center justify-center border border-[#06070b] bg-[#f3e600] px-2 shadow-[1.5px_1.5px_0_#06070b]">
+                  <span className="ctr-font-mono inline-block skew-x-10 text-[8.5px] leading-none font-black tracking-wider text-[#06070b] uppercase">
+                    TIP
+                  </span>
+                </span>
+                <p className="text-[9px] leading-snug text-amber-50">{t(book.tip)}</p>
+              </div>
+            </>
+          )}
         </div>
 
         {/* COLLECTIBLE SQUAD & ARTIFACT SHELF */}

@@ -16,6 +16,7 @@ import { soundFx } from '../../game/SoundFx';
 import type { ForgeSubTab, GameController, LobbyUiState } from '../GameStore';
 import { BottomNav } from '../components/BottomNav';
 import { CutsceneVideoOverlay } from '../components/CutsceneVideoOverlay';
+import { PassiveTagPills } from '../components/EffectPills';
 import { MaterialIcon } from '../components/Icons';
 import { ModalBackdrop } from '../components/Modal';
 import { getChibiCardTheme } from '../components/Rarity';
@@ -460,8 +461,8 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
                           TAP MAT FOR DROP
                         </span>
                       </div>
-                      <div className="mt-0.5 truncate text-[8px] leading-tight text-slate-200">
-                        {craftPassive.description}
+                      <div className="mt-1">
+                        <PassiveTagPills passive={craftPassive} />
                       </div>
                     </div>
                   )}
@@ -1112,8 +1113,8 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
                         {apexPassive.name}
                       </span>
                     </div>
-                    <div className="mt-0.5 truncate text-[8px] leading-tight text-slate-200">
-                      {apexPassive.description}
+                    <div className="mt-1">
+                      <PassiveTagPills passive={apexPassive} />
                     </div>
                   </div>
                   <span className="ctr-font-mono shrink-0 text-[7.5px] font-black text-[#f3e600] uppercase">

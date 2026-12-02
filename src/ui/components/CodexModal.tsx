@@ -27,6 +27,7 @@ import {
   getTowerPactById,
 } from '../../game/TowerSystemsCatalog';
 import { BOSS_PASSIVE_ID_LOCALE, type BiText, type ComboBookLang } from './ComboBookData';
+import { AbilityEffectPills, PassiveTagPills, RelicEffectPill } from './EffectPills';
 import { EquipmentIcon, ModifierIcon, RelicIcon, SkillIcon } from './Icons';
 import { ModalBackdrop } from './Modal';
 import { getChibiCardTheme } from './Rarity';
@@ -157,6 +158,7 @@ export function CodexModal({ open, save, onClaimMilestone, onClose }: CodexModal
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [chibiStageMode, setChibiStageMode] = useState<'stats' | 'kit'>('stats');
   const [chibiPose, setChibiPose] = useState<'idle' | 'attack'>('idle');
+  const [showCodexDesc, setShowCodexDesc] = useState(false);
 
   const ownedGearDefIds = useMemo(
     () => new Set(save.equipmentInventory.map((item) => item.defId)),
@@ -408,6 +410,19 @@ export function CodexModal({ open, save, onClaimMilestone, onClose }: CodexModal
         <div className="flex items-center gap-1">
           <button
             type="button"
+            aria-expanded={showCodexDesc}
+            aria-label="Toggle Description"
+            onClick={() => setShowCodexDesc((v) => !v)}
+            className={`ctr-font-mono flex h-5 w-6 items-center justify-center border text-[8.5px] font-black transition active:scale-90 ${
+              showCodexDesc
+                ? 'border-[#06070b] bg-[#f3e600] text-[#06070b]'
+                : 'border-white/50 bg-[#06070b] text-[#00e5ff] hover:border-[#00e5ff]'
+            }`}
+          >
+            i
+          </button>
+          <button
+            type="button"
             aria-label="Previous Entry"
             onClick={() => stepActiveItem(-1)}
             className="ctr-font-mono flex h-5 w-6 items-center justify-center border border-white/75 bg-[#06070b] text-[9px] font-black text-white hover:border-[#f3e600] hover:text-[#f3e600] active:scale-90"
@@ -554,12 +569,18 @@ export function CodexModal({ open, save, onClaimMilestone, onClose }: CodexModal
               ) : (
                 <div className="mt-1.5 space-y-1">
                   <div className="border border-[#00e5ff]/50 bg-black/75 px-1.5 py-1 text-[8px] leading-tight text-slate-100">
-                    <span className="ctr-font-mono font-black text-[#00e5ff]">PASIF · {passive.name}: </span>
-                    <span className="line-clamp-2">{passive.description}</span>
+                    <div className="mb-1 flex items-center justify-between gap-1">
+                      <span className="ctr-font-mono font-black text-[#00e5ff]">PASSIVE · {passive.name}</span>
+                    </div>
+                    <PassiveTagPills passive={passive} maxItems={2} />
+                    {showCodexDesc && <div className="mt-1 text-slate-200">{passive.description}</div>}
                   </div>
                   <div className="border border-[#f3e600]/50 bg-black/75 px-1.5 py-1 text-[8px] leading-tight text-amber-50">
-                    <span className="ctr-font-mono font-black text-[#f3e600]">TAG · {sw.name}: </span>
-                    <span className="line-clamp-1">{sw.description}</span>
+                    <div className="mb-1 flex items-center justify-between gap-1">
+                      <span className="ctr-font-mono font-black text-[#f3e600]">SWAP · {sw.name}</span>
+                    </div>
+                    <AbilityEffectPills effects={sw.effects} compact />
+                    {showCodexDesc && <div className="mt-1 text-amber-100">{sw.description}</div>}
                   </div>
                   <div className="flex items-center gap-1">
                     {ch.starterAbilityIds.map((sid) => {
@@ -634,9 +655,11 @@ export function CodexModal({ open, save, onClaimMilestone, onClose }: CodexModal
                     </span>
                   ))}
               </div>
-              <p className="mt-1.5 line-clamp-2 bg-black/65 px-1.5 py-1 text-[8.5px] leading-snug text-slate-100">
-                {eq.description}
-              </p>
+              {showCodexDesc && (
+                <p className="mt-1.5 bg-black/65 px-1.5 py-1 text-[8.5px] leading-snug text-slate-100">
+                  {eq.description}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -663,7 +686,7 @@ export function CodexModal({ open, save, onClaimMilestone, onClose }: CodexModal
               />
               <SkillIcon skillId={sk.id} className="relative z-10 h-11 w-11 object-contain drop-shadow-[0_4px_6px_#000]" />
               <span className="ctr-font-mono absolute -bottom-1 left-0 z-20 border border-black bg-[#f3e600] px-1.5 py-[1px] text-[7.5px] font-black text-black">
-                {sk.cooldown}T CD
+                CD {sk.cooldown}
               </span>
             </div>
             <div className="min-w-0 flex-1">
@@ -691,9 +714,14 @@ export function CodexModal({ open, save, onClaimMilestone, onClose }: CodexModal
                   </span>
                 )}
               </div>
-              <p className="mt-1.5 line-clamp-3 bg-black/70 px-1.5 py-1 text-[8.5px] leading-snug text-slate-100">
-                {sk.description}
-              </p>
+              <div className="mt-1.5">
+                <AbilityEffectPills effects={sk.effects} />
+              </div>
+              {showCodexDesc && (
+                <p className="mt-1.5 bg-black/70 px-1.5 py-1 text-[8.5px] leading-snug text-slate-100">
+                  {sk.description}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -727,9 +755,14 @@ export function CodexModal({ open, save, onClaimMilestone, onClose }: CodexModal
               <h2 className="ns-font-comic ns-text-stroke-sm truncate text-[14.5px] leading-none font-black text-[#00e5ff] italic uppercase">
                 {ps.name}
               </h2>
-              <p className="mt-1.5 line-clamp-3 bg-black/75 px-2 py-1.5 text-[8.5px] leading-snug text-slate-100">
-                {ps.description}
-              </p>
+              <div className="mt-1.5">
+                <PassiveTagPills passive={ps} />
+              </div>
+              {showCodexDesc && (
+                <p className="mt-1.5 bg-black/75 px-2 py-1.5 text-[8.5px] leading-snug text-slate-100">
+                  {ps.description}
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -771,9 +804,14 @@ export function CodexModal({ open, save, onClaimMilestone, onClose }: CodexModal
                   <span className={`ctr-font-mono text-[8px] font-black ${star.textClass}`}>{rl.rarity}</span>
                 </span>
               </div>
-              <p className="mt-2 line-clamp-3 bg-black/75 px-2 py-1.5 text-[9px] leading-snug text-emerald-50">
-                {rl.description}
-              </p>
+              <div className="mt-1.5">
+                <RelicEffectPill relic={rl} />
+              </div>
+              {showCodexDesc && (
+                <p className="mt-1.5 bg-black/75 px-2 py-1.5 text-[9px] leading-snug text-emerald-50">
+                  {rl.description}
+                </p>
+              )}
             </div>
           </div>
         </div>

@@ -1244,23 +1244,21 @@ export function ShibuyaSpotlightSkillCard({
               isJammed ? 'text-[#f0abfc]' : dimmed ? 'text-slate-300' : 'text-white'
             }`}
           >
-            {isJammed ? `JAMMED ${lockedTurns}T` : onCd ? `COOLDOWN ${cooldown}T` : primaryMetric}
+            {isJammed ? `LOCKED ${lockedTurns}` : onCd ? `CD ${cooldown}` : primaryMetric}
           </div>
-          <div
-            className={`mt-0.5 line-clamp-1 text-[8.5px] leading-tight font-semibold ${
-              dimmed ? 'text-slate-400' : 'text-slate-200'
-            }`}
-          >
-            {isJammed
-              ? 'Slot Jammed — switch or use other skills'
-              : onCd
-                ? 'Ready in ' + cooldown + (cooldown === 1 ? ' turn' : ' turns')
-                : effectLine}
-          </div>
+          {(isJammed || onCd || effectLine) && (
+            <div
+              className={`mt-0.5 line-clamp-1 text-[8.5px] leading-tight font-semibold ${
+                dimmed ? 'text-slate-400' : 'text-slate-200'
+              }`}
+            >
+              {isJammed ? 'JAMMED' : onCd ? `WAIT ${cooldown} TURN` : effectLine}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Bottom Row: Plain Coaching Badge + Swipe-Up Hint */}
+      {/* Bottom Row: Plain Coaching Badge + Minimal Release/Swipe Cue */}
       <div className="relative z-10 flex w-full items-center justify-between gap-1 px-2 pb-1.5">
         {coachTag ? (
           <span
@@ -1273,17 +1271,17 @@ export function ShibuyaSpotlightSkillCard({
             className="ctr-font-mono text-[7.5px] leading-none font-black uppercase"
             style={{ color: isJammed ? '#e879f9' : dimmed ? '#94a3b8' : accentHex }}
           >
-            {isJammed ? 'SLOT JAMMED' : onCd ? 'RECHARGING' : canCast ? 'READY' : 'NEED AP'}
+            {isJammed ? 'JAMMED' : onCd ? 'COOLDOWN' : canCast ? 'READY' : 'NEED AP'}
           </span>
         )}
 
         {isCenter && canCast && !actionLocked && (
           <span
-            className={`ctr-font-mono shrink-0 text-[7.5px] leading-none font-black uppercase ${
-              swipeCastReady ? 'text-[#f3e600]' : 'text-slate-300/90'
+            className={`ctr-font-mono shrink-0 text-[8px] leading-none font-black uppercase ${
+              swipeCastReady ? 'text-[#f3e600]' : 'text-slate-400'
             }`}
           >
-            {swipeCastReady ? '▲ RELEASE!' : '▲ SWIPE / TAP'}
+            {swipeCastReady ? '▲ RELEASE!' : '▲'}
           </span>
         )}
       </div>

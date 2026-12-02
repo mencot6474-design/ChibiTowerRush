@@ -6,17 +6,19 @@ import type { StatArchetype } from '../../game/GameTypes';
 import { getChapterModifier } from '../../game/TowerRunEngine';
 import type { GameController } from '../GameStore';
 
-const STAT_META: Record<StatArchetype, { hex: string; label: string }> = {
-  STR: { hex: '#ff5268', label: 'Power' },
-  AGI: { hex: '#f3e600', label: 'Speed' },
-  INT: { hex: '#c084fc', label: 'Arcane' },
-  MHP: { hex: '#00e5ff', label: 'Guard' },
+const STAT_META: Record<StatArchetype, { hex: string; icon: string }> = {
+  STR: { hex: '#ff5268', icon: ART_MANIFEST.stats.STR },
+  AGI: { hex: '#f3e600', icon: ART_MANIFEST.stats.AGI },
+  INT: { hex: '#c084fc', icon: ART_MANIFEST.stats.INT },
+  MHP: { hex: '#00e5ff', icon: ART_MANIFEST.stats.MHP },
 };
 
+const TOWER_MILESTONES = [1, 10, 50, 100, 120] as const;
+
 /**
- * Widescreen Desktop Side-Framing (hidden completely on mobile portrait < 900px).
- * Eliminates empty black bars on PC/Chromebook (CrazyGames 16:9 iframes & 1080p monitors)
- * with a live blurred world backdrop, real keyboard hotkeys, combo cheat-sheet, and live squad telemetry.
+ * Widescreen Desktop Cinema / Arcade Frame (hidden completely on mobile portrait < 900px).
+ * Replaces static boxed dashboard cards with floating slanted game crests, visual floor rail,
+ * interactive squad portrait plates, and glowing summon/chapter callouts.
  */
 export function DesktopSidePanels({ controller }: { controller: GameController }) {
   const snap = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
@@ -29,236 +31,211 @@ export function DesktopSidePanels({ controller }: { controller: GameController }
   const squadIds = run ? run.slots.map((s) => s.chibiId) : save.teamIds;
   const activeSlotIdx = inCombat && run?.combat ? run.combat.activeSlotIndex : 0;
   const phaseLabel = inCombat
-    ? `BATTLE · B${run!.floor}F`
+    ? `B${run!.floor}F`
     : inPicker
-      ? `CHOOSE PATH · B${run!.floor}F`
+      ? `PICK · B${run!.floor}F`
       : run
-        ? `TOWER RUN · B${run.floor}F`
-        : `LOBBY · ${lobbyUi.tab.toUpperCase()}`;
+        ? `RUN · B${run.floor}F`
+        : lobbyUi.tab.toUpperCase();
 
   const canMultiSummon = !run && save.gems >= 1500;
+  const bestFloor = Math.max(1, save.bestFloor);
 
   return (
-    <div
-      aria-label="Desktop command frame"
-      className="ctr-desktop-frame"
-    >
+    <div aria-label="Desktop command frame" className="ctr-desktop-frame">
       {/* Full-bleed blurred world ambience behind #stageShell (zero dead black void!) */}
       <img
         src={assetUrl(backdropFile)}
         alt=""
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-[22px] saturate-125 transition-opacity duration-500"
+        className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-[20px] saturate-130 transition-opacity duration-500"
       />
       <div aria-hidden="true" className="ctr-desktop-scrim pointer-events-none absolute inset-0" />
 
-      {/* Left Wing: Game Identity, Real PC Keyboard Controls & 4-Stat Combo Guide */}
+      {/* Subtle Arcade Bezel Corner Brackets */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-4 left-4 h-7 w-7 border-t-2 border-l-2 border-[#00e5ff]/45"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute right-4 bottom-4 h-7 w-7 border-r-2 border-b-2 border-[#f3e600]/45"
+      />
+
+      {/* Left Wing: Floating Game Logo Crest, Visual Tower Climb Rail & Elemental/Hotkey Strip */}
       <aside className="ctr-desktop-wing ctr-desktop-wing-left">
-        <div className="ctr-desktop-card flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
-            <img
-              src={artUrl(ART_MANIFEST.uiKit.logo)}
-              alt="Chibi Tower Rush"
-              className="h-9 w-auto object-contain drop-shadow-[0_3px_8px_rgba(0,0,0,0.9)]"
-            />
-            <span className="ctr-font-mono inline-flex shrink-0 -skew-x-10 border border-[#06070b] bg-[#f3e600] px-1.5 py-[2px] text-[7.5px] leading-none font-black text-[#06070b] uppercase shadow-[2px_2px_0_#e6002e]">
+        {/* Open Logo Crest (no heavy rectangular card wall) */}
+        <div className="relative flex items-center justify-between gap-2 border-b-2 border-[#f3e600]/65 pb-2.5 drop-shadow-[0_4px_10px_rgba(0,0,0,0.9)]">
+          <img
+            src={artUrl(ART_MANIFEST.uiKit.logo)}
+            alt="Chibi Tower Rush"
+            className="h-10 w-auto object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.95)]"
+          />
+          <div className="flex flex-col items-end gap-1">
+            <span className="ctr-font-mono inline-flex shrink-0 -skew-x-10 border border-[#06070b] bg-[#f3e600] px-2 py-[3px] text-[8px] leading-none font-black text-[#06070b] uppercase shadow-[2px_2px_0_#e6002e]">
               <span className="skew-x-10">{phaseLabel}</span>
             </span>
+            <span className="ctr-font-mono text-[8px] leading-none font-black text-[#00e5ff] uppercase drop-shadow-[0_1px_3px_#000]">
+              BEST B{bestFloor}F
+            </span>
           </div>
-          <p className="text-[10px] leading-snug font-medium text-slate-300">
-            Chain 4-Stat combos, tag-in Chibis mid-turn, and climb to B120F.
-          </p>
         </div>
 
-        {/* Keyboard Controls Card (100% matched to GameStore.ts handleKeyDown) */}
-        <div className="ctr-desktop-card">
-          <div className="mb-1.5 flex items-center justify-between border-b border-white/12 pb-1">
-            <span className="ns-font-comic text-[10.5px] tracking-wider text-[#00e5ff] uppercase">
-              PC CONTROLS
-            </span>
-            <span className="ctr-font-mono text-[7.5px] font-black text-slate-400 uppercase">
-              MOUSE OR KEYS
-            </span>
+        {/* Visual Tower Milestone Climb Rail (B1F -> B120F) */}
+        <div className="ctr-desktop-hide-short flex flex-col gap-1.5 py-1">
+          <div className="flex items-center justify-between px-0.5">
+            {TOWER_MILESTONES.map((fl) => {
+              const reached = bestFloor >= fl;
+              const isCurrent = run ? run.floor >= fl : reached;
+              return (
+                <div key={fl} className="flex flex-col items-center gap-1">
+                  <span
+                    className={`h-2.5 w-2.5 -skew-x-12 border border-black transition-all ${
+                      isCurrent
+                        ? 'bg-[#f3e600] shadow-[0_0_8px_rgba(243,230,0,0.8)]'
+                        : 'bg-[#101624]/90 opacity-60'
+                    }`}
+                  />
+                  <span
+                    className={`ctr-font-mono text-[7px] leading-none font-black ${
+                      isCurrent ? 'text-[#f3e600]' : 'text-slate-400'
+                    }`}
+                  >
+                    B{fl}
+                  </span>
+                </div>
+              );
+            })}
           </div>
-          <ul className="flex flex-col gap-1.5 text-[10px]">
-            <li className="flex items-center justify-between gap-2">
-              <span className="text-slate-200">Cast Skills 1–4</span>
+          <div className="h-[3px] w-full overflow-hidden bg-white/15">
+            <div
+              className="h-full bg-gradient-to-r from-[#00e5ff] via-[#f3e600] to-[#ff1e5a]"
+              style={{ width: `${Math.min(100, Math.max(6, Math.round((bestFloor / 120) * 100)))}%` }}
+            />
+          </div>
+        </div>
+
+        {/* Floating Arcade Keycaps (Run) OR Floating 4-Stat Emblems (Lobby) */}
+        {run ? (
+          <div className="ctr-desktop-hide-short grid grid-cols-2 gap-1.5 pt-1">
+            <div className="flex items-center justify-between gap-1 border-l-2 border-[#00e5ff] bg-[#070a14]/70 px-2 py-1.5">
+              <span className="ctr-font-mono text-[7.5px] font-black text-slate-200 uppercase">SKILL</span>
               <span className="flex items-center gap-0.5">
                 {['Q', 'W', 'A', 'S'].map((k) => (
-                  <kbd key={k} className="ctr-keycap">
+                  <kbd key={k} className="ctr-keycap !h-[16px] !min-w-[15px] !text-[7.5px]">
                     {k}
                   </kbd>
                 ))}
               </span>
-            </li>
-            <li className="flex items-center justify-between gap-2">
-              <span className="text-slate-200">Basic Strike</span>
-              <kbd className="ctr-keycap px-1.5">SPACE</kbd>
-            </li>
-            <li className="flex items-center justify-between gap-2">
-              <span className="text-slate-200">{inPicker ? 'Pick Gate 1–3' : 'Swap Chibi'}</span>
+            </div>
+            <div className="flex items-center justify-between gap-1 border-l-2 border-[#f3e600] bg-[#070a14]/70 px-2 py-1.5">
+              <span className="ctr-font-mono text-[7.5px] font-black text-slate-200 uppercase">ATTACK</span>
+              <kbd className="ctr-keycap !h-[16px] !px-1 !text-[7.5px]">SPACE</kbd>
+            </div>
+            <div className="flex items-center justify-between gap-1 border-l-2 border-[#c084fc] bg-[#070a14]/70 px-2 py-1.5">
+              <span className="ctr-font-mono text-[7.5px] font-black text-slate-200 uppercase">
+                {inPicker ? 'GATE' : 'SWAP'}
+              </span>
               <span className="flex items-center gap-0.5">
                 {['1', '2', '3'].map((k) => (
-                  <kbd key={k} className="ctr-keycap">
+                  <kbd key={k} className="ctr-keycap !h-[16px] !min-w-[15px] !text-[7.5px]">
                     {k}
                   </kbd>
                 ))}
               </span>
-            </li>
-            <li className="flex items-center justify-between gap-2">
-              <span className="text-slate-200">End Turn</span>
-              <span className="flex items-center gap-0.5">
-                <kbd className="ctr-keycap">E</kbd>
-                <span className="text-[8px] text-slate-500">/</span>
-                <kbd className="ctr-keycap px-1">ENTER</kbd>
-              </span>
-            </li>
-          </ul>
-        </div>
-
-        {/* 4-Stat Combo Cheat-Sheet (compactly hidden on very short iframes <= 540px) */}
-        <div className="ctr-desktop-card ctr-desktop-hide-short">
-          <div className="mb-1.5 flex items-center justify-between border-b border-white/12 pb-1">
-            <span className="ns-font-comic text-[10.5px] tracking-wider text-[#f3e600] uppercase">
-              COMBO PROTOCOL
-            </span>
-            <span className="ctr-font-mono text-[7.5px] font-black text-emerald-300 uppercase">
-              +DMG &amp; -1 CD
-            </span>
+            </div>
+            <div className="flex items-center justify-between gap-1 border-l-2 border-[#ff1e5a] bg-[#070a14]/70 px-2 py-1.5">
+              <span className="ctr-font-mono text-[7.5px] font-black text-slate-200 uppercase">END</span>
+              <kbd className="ctr-keycap !h-[16px] !min-w-[16px] !text-[7.5px]">E</kbd>
+            </div>
           </div>
-          <div className="grid grid-cols-4 gap-1">
+        ) : (
+          <div className="ctr-desktop-hide-short grid grid-cols-4 gap-1.5 pt-1">
             {(['STR', 'AGI', 'INT', 'MHP'] as const).map((stat) => (
               <div
                 key={stat}
-                className="flex flex-col items-center border border-white/12 bg-[#070910]/90 py-1 text-center"
+                className="flex flex-col items-center gap-1 border-b-2 bg-[#070a14]/55 py-1.5 text-center backdrop-blur-[2px]"
+                style={{ borderBottomColor: STAT_META[stat].hex }}
               >
+                <img
+                  src={artUrl(STAT_META[stat].icon)}
+                  alt={stat}
+                  className="h-4.5 w-4.5 object-contain drop-shadow-[0_2px_4px_#000]"
+                />
                 <span
-                  className="ctr-font-mono text-[8.5px] leading-none font-black"
+                  className="ctr-font-mono text-[7.5px] leading-none font-black"
                   style={{ color: STAT_META[stat].hex }}
                 >
                   {stat}
                 </span>
-                <span className="mt-0.5 text-[7.5px] leading-none text-slate-400">
-                  {STAT_META[stat].label}
-                </span>
               </div>
             ))}
           </div>
-          <div className="mt-1.5 flex flex-col gap-0.5 text-[9.5px] leading-tight text-slate-300">
-            <div>
-              <span className="font-black text-[#f3e600]">• 1st Swap / Turn:</span> FREE (0 AP) + Cross Combo!
-            </div>
-            <div>
-              <span className="font-black text-[#00e5ff]">• Chain Same Stat:</span> Boosts damage &amp; cuts CD.
-            </div>
-          </div>
-        </div>
+        )}
       </aside>
 
       {/* Center spacer mirrors #stageShell width */}
       <div className="ctr-desktop-center-gap pointer-events-none shrink-0" aria-hidden="true" />
 
-      {/* Right Wing: Live Squad Roster, Wallet & Instant Summon Callout */}
+      {/* Right Wing: Floating Slanted Squad Portrait Plates & Glowing Summon / Chapter Banner */}
       <aside className="ctr-desktop-wing ctr-desktop-wing-right">
-        {/* Live Wallet & Record Card */}
-        <div className="ctr-desktop-card">
-          <div className="mb-1.5 flex items-center justify-between border-b border-white/12 pb-1">
-            <span className="ns-font-comic text-[10.5px] tracking-wider text-white uppercase">
-              COMMANDER STATUS
-            </span>
-            <span className="ctr-font-mono text-[8px] font-black text-[#f3e600] uppercase">
-              BEST B{Math.max(1, save.bestFloor)}F
-            </span>
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            <div className="flex items-center gap-1.5 border border-white/15 bg-[#070910]/90 px-2 py-1.5">
-              <img
-                src={artUrl(ART_MANIFEST.currencies.gem)}
-                alt=""
-                className="h-4 w-4 shrink-0 object-contain"
-              />
-              <div className="min-w-0">
-                <div className="ctr-font-mono truncate text-[11px] leading-none font-black text-[#00e5ff]">
-                  {save.gems.toLocaleString('en-US')}
-                </div>
-                <div className="text-[7.5px] font-bold tracking-wider text-slate-400 uppercase">GEMS</div>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 border border-white/15 bg-[#070910]/90 px-2 py-1.5">
-              <img
-                src={artUrl(ART_MANIFEST.currencies.gold)}
-                alt=""
-                className="h-4 w-4 shrink-0 object-contain"
-              />
-              <div className="min-w-0">
-                <div className="ctr-font-mono truncate text-[11px] leading-none font-black text-[#f3e600]">
-                  {save.gold.toLocaleString('en-US')}
-                </div>
-                <div className="text-[7.5px] font-bold tracking-wider text-slate-400 uppercase">GOLD</div>
-              </div>
-            </div>
-          </div>
+        <div className="flex items-center justify-between border-b-2 border-[#00e5ff]/60 pb-1">
+          <span className="ns-font-comic text-[11px] tracking-wider text-white uppercase drop-shadow-[0_2px_4px_#000]">
+            SQUAD
+          </span>
+          <span className="ctr-font-mono text-[8px] font-black text-[#f3e600] uppercase drop-shadow-[0_1px_2px_#000]">
+            {run ? `LV ${run.runLevel}` : `${Object.keys(save.owned).length} OWNED`}
+          </span>
         </div>
 
-        {/* Active 3-Chibi Squad Card */}
-        <div className="ctr-desktop-card">
-          <div className="mb-1.5 flex items-center justify-between border-b border-white/12 pb-1">
-            <span className="ns-font-comic text-[10.5px] tracking-wider text-white uppercase">
-              ACTIVE SQUAD
-            </span>
-            <span className="ctr-font-mono text-[7.5px] font-black text-slate-400 uppercase">
-              {run ? `LV ${run.runLevel}` : `${Object.keys(save.owned).length} UNITS`}
-            </span>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            {squadIds.map((cid, idx) => {
-              const def = getChibiById(cid);
-              const owned = save.owned[cid];
-              const isLead = idx === activeSlotIdx;
-              const statHex = STAT_META[def.archetype].hex;
-              return (
-                <div
-                  key={`${idx}-${cid}`}
-                  className={`flex items-center gap-2 border px-1.5 py-1 ${
-                    isLead
-                      ? 'border-[#f3e600]/85 bg-[#151a2b]/95'
-                      : 'border-white/12 bg-[#070910]/85'
-                  }`}
-                  style={{ borderLeftWidth: '3px', borderLeftColor: statHex }}
-                >
-                  <img
-                    src={chibiIdleUrl(cid)}
-                    alt={def.name}
-                    className="h-8 w-8 shrink-0 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="ns-font-comic truncate text-[10px] leading-none text-white uppercase">
-                      {def.name}
-                    </div>
-                    <div className="mt-0.5 flex items-center gap-1.5">
-                      <span
-                        className="ctr-font-mono text-[7.5px] leading-none font-black uppercase"
-                        style={{ color: statHex }}
-                      >
-                        {def.archetype}
-                      </span>
-                      <span className="ctr-font-mono text-[7.5px] leading-none font-black text-[#f3e600]">
-                        ★{owned?.stars ?? def.rarity}
-                      </span>
-                      {isLead && (
-                        <span className="ctr-font-mono ml-auto bg-[#f3e600] px-1 py-[1px] text-[6.5px] leading-none font-black text-[#06070b] uppercase">
-                          LEAD
-                        </span>
-                      )}
-                    </div>
-                  </div>
+        {/* 3 Floating Slanted Portrait Plates */}
+        <div className="grid grid-cols-3 gap-2 pt-1">
+          {squadIds.map((cid, idx) => {
+            const def = getChibiById(cid);
+            const owned = save.owned[cid];
+            const isLead = idx === activeSlotIdx;
+            const statMeta = STAT_META[def.archetype];
+            return (
+              <button
+                key={`${idx}-${cid}`}
+                type="button"
+                title={def.name}
+                disabled={Boolean(run)}
+                onClick={() => {
+                  if (!run) {
+                    controller.selectSlot(idx as 0 | 1 | 2);
+                  }
+                }}
+                className={`pointer-events-auto relative flex flex-col items-center px-1 pt-2.5 pb-1.5 transition ${
+                  !run ? 'cursor-pointer hover:-translate-y-0.5 hover:brightness-115 active:scale-95' : 'cursor-default'
+                } ${
+                  isLead
+                    ? 'border-2 border-[#f3e600] bg-gradient-to-b from-[#1a2238]/90 to-[#080b14]/95 shadow-[0_0_14px_rgba(243,230,0,0.28),3px_3px_0_#000]'
+                    : 'border border-white/25 bg-[#080b14]/80 shadow-[2px_2px_0_#000]'
+                }`}
+              >
+                {isLead && (
+                  <span className="ctr-font-mono absolute -top-2 left-1/2 -translate-x-1/2 bg-[#f3e600] px-1.5 py-[1px] text-[6.5px] leading-none font-black text-[#06070b] uppercase shadow-[1px_1px_0_#e6002e]">
+                    LEAD
+                  </span>
+                )}
+                <img
+                  src={chibiIdleUrl(cid)}
+                  alt={def.name}
+                  className="h-12 w-12 object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,0.95)]"
+                />
+                <div className="mt-1 flex w-full items-center justify-between px-0.5">
+                  <img src={artUrl(statMeta.icon)} alt={def.archetype} className="h-3 w-3 object-contain" />
+                  <span className="ctr-font-mono text-[7.5px] leading-none font-black text-[#f3e600]">
+                    ★{owned?.stars ?? def.rarity}
+                  </span>
                 </div>
-              );
-            })}
-          </div>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Context Action Card: Gacha Ready in Lobby OR Live Chapter Intel in Run */}
+        {/* Glowing Summon Callout OR Chapter Crest */}
         {canMultiSummon ? (
           <button
             type="button"
@@ -267,35 +244,36 @@ export function DesktopSidePanels({ controller }: { controller: GameController }
               controller.selectGachaCategory('unit');
               controller.selectGachaBanner('premium');
             }}
-            className="ctr-desktop-card ctr-desktop-gacha-cta pointer-events-auto cursor-pointer text-left transition hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.98]"
+            className="ctr-desktop-gacha-cta pointer-events-auto relative mt-1 flex cursor-pointer items-center justify-between gap-2 border-2 border-[#f3e600] px-3 py-2.5 text-left transition hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.98]"
           >
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <div className="ctr-font-mono text-[8px] font-black tracking-wider text-[#f3e600] uppercase">
-                  ✦ {Math.floor(save.gems / 1500)}× TEN-PULL READY
-                </div>
-                <div className="ns-font-comic mt-0.5 text-[13px] leading-none text-white uppercase">
-                  SUMMON NEW CHIBIS ›
-                </div>
+            <div>
+              <div className="ctr-font-mono text-[8px] font-black tracking-wider text-[#f3e600] uppercase">
+                ✦ {Math.floor(save.gems / 1500)}× 10-PULL
               </div>
-              <img
-                src={artUrl(ART_MANIFEST.uiKit.gachaIconCrystal)}
-                alt=""
-                className="h-9 w-9 shrink-0 object-contain drop-shadow-[0_2px_8px_rgba(0,229,255,0.7)]"
-              />
+              <div className="ns-font-comic mt-0.5 text-[14px] leading-none text-white uppercase">
+                SUMMON ›
+              </div>
             </div>
+            <img
+              src={artUrl(ART_MANIFEST.uiKit.gachaIconCrystal)}
+              alt=""
+              className="h-10 w-10 shrink-0 object-contain drop-shadow-[0_2px_10px_rgba(0,229,255,0.85)]"
+            />
           </button>
         ) : run && chapterMod ? (
-          <div className="ctr-desktop-card ctr-desktop-hide-short">
+          <div className="ctr-desktop-hide-short border-l-4 border-[#00e5ff] bg-[#070a14]/75 px-2.5 py-2">
             <div className="ctr-font-mono text-[8px] font-black tracking-wider text-[#00e5ff] uppercase">
-              CHAPTER {run.chapter} · {chapterMod.name}
+              CH.{run.chapter} · {chapterMod.name}
             </div>
-            <div className="mt-1 text-[10px] leading-snug font-semibold text-slate-200">
-              {chapterMod.summary}
-            </div>
-            <div className="ctr-font-mono mt-1.5 flex items-center justify-between border-t border-white/10 pt-1 text-[8px] font-bold text-slate-400 uppercase">
-              <span>RELICS: {run.relicIds.length}</span>
-              <span>RUN GOLD: {run.gold.toLocaleString('en-US')}</span>
+            <div className="ctr-font-mono mt-1.5 flex items-center justify-between text-[8px] font-bold text-slate-200 uppercase">
+              <span className="flex items-center gap-1">
+                <img src={artUrl(ART_MANIFEST.relicDefault)} alt="" className="h-3.5 w-3.5 object-contain" />
+                {run.relicIds.length}
+              </span>
+              <span className="flex items-center gap-1 text-[#f3e600]">
+                <img src={artUrl(ART_MANIFEST.currencies.gold)} alt="" className="h-3.5 w-3.5 object-contain" />
+                {run.gold.toLocaleString('en-US')}
+              </span>
             </div>
           </div>
         ) : null}

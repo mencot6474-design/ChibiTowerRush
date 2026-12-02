@@ -20,6 +20,7 @@ import type { CombatState, StatArchetype, StatusKind, StatusMap, TowerRunState }
 import { SKILL_MOD_LABELS, getFleePreview } from '../../game/TowerRunEngine';
 import { getBossPassiveById, getEliteTraitById } from '../../game/TowerSystemsCatalog';
 import type { BattleUiState, GameController } from '../GameStore';
+import { AbilityEffectPills } from '../components/EffectPills';
 import { SkillIcon } from '../components/Icons';
 
 const GuideModal = lazy(() =>
@@ -44,26 +45,26 @@ const STATUS_LABELS: Record<StatusKind, { text: string; tone: string }> = {
   agiUp: { text: 'AGI+', tone: 'text-amber-200' },
   intUp: { text: 'INT+', tone: 'text-violet-300' },
   regen: { text: 'REGEN', tone: 'text-emerald-300' },
-  counter: { text: 'CNTR', tone: 'text-amber-200' },
+  counter: { text: 'COUNTER', tone: 'text-amber-200' },
   chill: { text: 'CHILL', tone: 'text-cyan-200' },
   blind: { text: 'BLIND', tone: 'text-slate-300' },
-  injury: { text: 'INJ', tone: 'text-rose-300' },
-  dizzy: { text: 'DIZZY', tone: 'text-amber-200' },
+  injury: { text: 'INJURY', tone: 'text-rose-300' },
+  dizzy: { text: 'STUN', tone: 'text-amber-200' },
   protectPierced: { text: 'PIERCE', tone: 'text-orange-300' },
   bleed: { text: 'BLEED', tone: 'text-rose-300' },
   curse: { text: 'CURSE', tone: 'text-purple-300' },
-  strVuln: { text: 'STR VULN', tone: 'text-rose-300' },
-  agiVuln: { text: 'AGI VULN', tone: 'text-amber-200' },
-  intVuln: { text: 'INT VULN', tone: 'text-violet-300' },
-  mhpVuln: { text: 'MHP VULN', tone: 'text-sky-300' },
+  strVuln: { text: 'STR WEAK', tone: 'text-rose-300' },
+  agiVuln: { text: 'AGI WEAK', tone: 'text-amber-200' },
+  intVuln: { text: 'INT WEAK', tone: 'text-violet-300' },
+  mhpVuln: { text: 'DEF WEAK', tone: 'text-sky-300' },
   strSigil: { text: 'STR', tone: 'text-rose-300' },
   agiSigil: { text: 'AGI', tone: 'text-amber-200' },
   intSigil: { text: 'INT', tone: 'text-violet-300' },
   mhpSigil: { text: 'MHP', tone: 'text-sky-300' },
-  strAction: { text: 'STR ACT', tone: 'text-rose-300' },
-  agiAction: { text: 'AGI ACT', tone: 'text-amber-200' },
-  intAction: { text: 'INT ACT', tone: 'text-violet-300' },
-  mhpAction: { text: 'MHP ACT', tone: 'text-sky-300' },
+  strAction: { text: 'STR BUFF', tone: 'text-rose-300' },
+  agiAction: { text: 'AGI BUFF', tone: 'text-amber-200' },
+  intAction: { text: 'INT BUFF', tone: 'text-violet-300' },
+  mhpAction: { text: 'DEF BUFF', tone: 'text-sky-300' },
 };
 
 const STAT_HEX: Record<StatArchetype | 'SKILL', string> = {
@@ -120,10 +121,10 @@ function formatCompactSkillPreview(raw: string): string {
     .replace(/\bregen\b/g, 'Regen');
 }
 
-/** Splits live skill preview into a clear headline metric + plain 1-line effect for Spotlight Card. */
+/** Splits live skill preview into a clear headline metric + short live secondary tag (no prose sentences). */
 function extractSpotlightCardText(
   rawSummary: string,
-  fallbackDesc: string,
+  archetypeLabel: string,
 ): { primary: string; effectLine: string } {
   const cleaned = formatCompactSkillPreview(rawSummary);
   const tokens = cleaned.split(' · ').filter(Boolean);
@@ -132,12 +133,12 @@ function extractSpotlightCardText(
   if (first) {
     return {
       primary: first.slice(0, 18),
-      effectLine: rest || fallbackDesc,
+      effectLine: rest || archetypeLabel,
     };
   }
   return {
     primary: 'SKILL',
-    effectLine: fallbackDesc,
+    effectLine: archetypeLabel,
   };
 }
 
@@ -262,15 +263,24 @@ function ComboCoachStrip({
   if (!activeStat || count <= 0) {
     return (
       <div
-        className="flex h-[24px] min-w-0 flex-1 items-center gap-1.5 overflow-hidden border border-white/25 bg-[#0c101c]/90 px-2"
+        className="flex h-[24px] min-w-0 flex-1 items-center justify-between gap-2 overflow-hidden border border-white/25 bg-[#0c101c]/90 px-2"
         style={{ borderLeftWidth: '3px', borderLeftColor: STAT_HEX[activeArchetype] }}
       >
-        <span className="ns-font-comic shrink-0 text-[8.5px] leading-none tracking-wide text-[#f3e600] uppercase">
-          COMBO
-        </span>
-        <span className="truncate text-[8px] leading-none font-semibold text-slate-300">
-          Swipe ↑ or tap a glowing skill
-        </span>
+        <div className="flex items-center gap-1.5">
+          <img
+            src={artUrl(ART_MANIFEST.stats[activeArchetype])}
+            alt={activeArchetype}
+            className="h-3.5 w-3.5 shrink-0 object-contain"
+          />
+          <span className="ns-font-comic text-[9px] leading-none tracking-wide text-[#f3e600] uppercase">
+            COMBO 0
+          </span>
+        </div>
+        <div className="grid w-[72px] grid-cols-5 gap-0.5" aria-hidden="true">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <span key={i} className="h-[5px] -skew-x-10 bg-white/15" />
+          ))}
+        </div>
       </div>
     );
   }
@@ -1364,9 +1374,9 @@ export function BattleHudScreen({
                 <ShibuyaSwapIcon className="h-2.5 w-2.5" />
                 <span>
                   {crossSwapReady
-                    ? 'SWIPE OR TAP FOR CROSS'
+                    ? 'CROSS READY!'
                     : combat.switchCost === 0
-                      ? 'SWIPE OR TAP · FREE'
+                      ? 'FREE SWAP'
                       : `SWAP · ${combat.switchCost} AP`}
                 </span>
               </span>
@@ -1561,14 +1571,11 @@ export function BattleHudScreen({
                 <span>✕</span>
               </button>
             </div>
-            <div className="ctr-font-mono mt-1.5 shrink-0 truncate text-[10px] leading-snug font-bold text-[#f3e600]">
-              {formatCompactSkillPreview(inspectedPreview.liveSummary)}
+            <div className="mt-1.5 shrink-0">
+              <AbilityEffectPills effects={inspectedDef.effects} />
             </div>
-            <div className="ctr-scroll-region mt-1 min-h-0 flex-1 overflow-y-auto text-[10px] leading-snug text-slate-200">
+            <div className="ctr-scroll-region mt-1 min-h-0 flex-1 overflow-y-auto text-[9.5px] leading-snug text-slate-300">
               {inspectedDef.description}
-            </div>
-            <div className="mt-1 shrink-0 text-[8.5px] font-semibold text-slate-400">
-              Tap another skill to inspect · ✕ to close
             </div>
           </div>
         )}
@@ -1712,7 +1719,7 @@ export function BattleHudScreen({
               {combat.skills.map((slot, idx) => {
                 const def = getSkillById(slot.skillId);
                 const preview = getSkillCombatPreview(combat, slot);
-                const cardText = extractSpotlightCardText(preview.liveSummary, def.description);
+                const cardText = extractSpotlightCardText(preview.liveSummary, def.archetype);
                 const onCd = slot.currentCooldown > 0;
                 const isJammed = (slot.lockedTurns ?? 0) > 0;
                 const liveApCost = getEffectiveSkillApCost(combat, def.apCost, slot);

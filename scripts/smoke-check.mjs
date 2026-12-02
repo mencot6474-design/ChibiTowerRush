@@ -2,12 +2,13 @@
  * Automated PixiJS v8 + Game UI/UX Headless Smoke Check & Viewport Sweep.
  * Usage: node scripts/smoke-check.mjs [url] [--out <screenshotDir>]
  */
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
 const args = process.argv.slice(2);
-let url = 'http://localhost:5174/';
+let url = 'http://127.0.0.1:4174/';
 let outDir = path.resolve(process.cwd(), 'smoke-output');
 
 for (let i = 0; i < args.length; i++) {
@@ -20,6 +21,37 @@ for (let i = 0; i < args.length; i++) {
 }
 
 fs.mkdirSync(outDir, { recursive: true });
+
+async function isReachable(targetUrl) {
+  try {
+    const res = await fetch(targetUrl, { signal: AbortSignal.timeout(800) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function ensurePreviewServer(targetUrl) {
+  const parsed = new URL(targetUrl);
+  const isDedicatedSmokePort =
+    (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') &&
+    parsed.port === '4174';
+  if (!isDedicatedSmokePort || (await isReachable(targetUrl))) {
+    return null;
+  }
+  const viteBin = path.resolve(process.cwd(), 'node_modules/vite/bin/vite.js');
+  const child = spawn(
+    process.execPath,
+    [viteBin, 'preview', '--host', '127.0.0.1', '--port', '4174', '--strictPort'],
+    { stdio: 'ignore', windowsHide: true },
+  );
+  for (let i = 0; i < 25; i++) {
+    if (await isReachable(targetUrl)) return child;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  child.kill();
+  throw new Error(`Preview server at ${targetUrl} did not respond in time`);
+}
 
 async function launchBrowser() {
   for (const channel of ['chrome', 'msedge']) {
@@ -36,13 +68,15 @@ async function launchBrowser() {
   return await chromium.launch({ headless: true });
 }
 
+const previewServer = await ensurePreviewServer(url);
 const browser = await launchBrowser();
+try {
 const errors = [];
 const failedRequests = [];
 
 const context = await browser.newContext({
   viewport: { width: 390, height: 844 },
-  deviceScaleFactor: 2,
+  deviceScaleFactor: 1,
 });
 const page = await context.newPage();
 
@@ -166,7 +200,20 @@ const viewports = [
 const layoutChecks = [];
 for (const vp of viewports) {
   await page.setViewportSize({ width: vp.width, height: vp.height });
-  await page.waitForTimeout(400);
+  await page
+    .waitForFunction(
+      ({ expectedW, isDesktop }) => {
+        const shell = document.getElementById('stageShell');
+        if (!shell) return false;
+        const rect = shell.getBoundingClientRect();
+        if (isDesktop) return rect.width <= 564 && rect.height <= 938;
+        return Math.abs(rect.width - expectedW) <= 4;
+      },
+      { expectedW: vp.width, isDesktop: vp.width >= 900 && vp.width > vp.height },
+      { timeout: 2500 },
+    )
+    .catch(() => {});
+  await page.waitForTimeout(250);
   const metrics = await page.evaluate(() => {
     const docOverflow = document.documentElement.scrollWidth > window.innerWidth + 1;
     const shell = document.getElementById('stageShell');
@@ -249,8 +296,6 @@ if ((await deployBtn.count()) > 0) {
   }
 }
 
-await browser.close();
-
 const report = {
   url,
   pixiState,
@@ -263,4 +308,12 @@ const report = {
 };
 
 console.log(JSON.stringify(report, null, 2));
-process.exit(report.passed ? 0 : 1);
+if (!report.passed) {
+  process.exitCode = 1;
+}
+} finally {
+  await browser.close().catch(() => {});
+  if (previewServer && !previewServer.killed) {
+    previewServer.kill();
+  }
+}

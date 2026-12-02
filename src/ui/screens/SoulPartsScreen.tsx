@@ -124,6 +124,7 @@ function getStarDisplay(rarity: RarityTier): { src: string; textClass: string; s
 
 export function SoulPartsScreen({ save, lobbyUi, controller }: SoulPartsScreenProps) {
   const [bagExpanded, setBagExpanded] = useState(false);
+  const [showGearLore, setShowGearLore] = useState(false);
   const equippedItems = getEquippedGearItems(save);
   const equippedUidSet = new Set(equippedItems.map((i) => i.uid));
   const synergies = computeSynergyBonuses(equippedItems);
@@ -693,9 +694,16 @@ export function SoulPartsScreen({ save, lobbyUi, controller }: SoulPartsScreenPr
                       SET SYNERGY
                     </span>
                   </div>
-                  <p className="text-[10px] leading-snug text-slate-300">
-                    Equip <b className="text-[#f3e600]">2 / 4 / 6</b> matching parts for Set bonuses.
-                  </p>
+                  <div className="ctr-font-mono flex items-center gap-1 text-[7.5px] font-black uppercase">
+                    {([2, 4, 6] as const).map((tierNum) => (
+                      <span
+                        key={tierNum}
+                        className="border border-[#f3e600]/45 bg-[#090c14] px-1.5 py-[2px] text-[#f3e600]"
+                      >
+                        {tierNum} SET
+                      </span>
+                    ))}
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -759,9 +767,24 @@ export function SoulPartsScreen({ save, lobbyUi, controller }: SoulPartsScreenPr
                           }`}
                         >
                           <span className="inline-block skew-x-7">
-                            {count}/6{tier > 0 ? ` · ${tier}PC` : ''}
+                            {count}/6{tier > 0 ? ` · ${tier} SET` : ''}
                           </span>
                         </span>
+                      </div>
+                      <div className="mb-1.5 grid grid-cols-6 gap-1">
+                        {Array.from({ length: 6 }).map((_, pipIdx) => {
+                          const lit = pipIdx < count;
+                          return (
+                            <span
+                              key={pipIdx}
+                              className="h-[5px] -skew-x-10 border border-black"
+                              style={{
+                                backgroundColor: lit ? meta.color : 'rgba(255,255,255,0.1)',
+                                boxShadow: lit ? `0 0 6px ${meta.color}88` : undefined,
+                              }}
+                            />
+                          );
+                        })}
                       </div>
                       <div className="flex flex-col gap-1">
                         {tiers.map(({ req, text }) => {
@@ -778,7 +801,7 @@ export function SoulPartsScreen({ save, lobbyUi, controller }: SoulPartsScreenPr
                                     : 'bg-black/40 text-slate-400'
                               }`}
                             >
-                              <span>{req}PC SET</span>
+                              <span>{req} SET</span>
                               <span>{text}</span>
                             </div>
                           );
@@ -807,11 +830,11 @@ export function SoulPartsScreen({ save, lobbyUi, controller }: SoulPartsScreenPr
         const salvVal = getEquipmentSalvageValue(selectedItem);
         const power = computeEquipmentPower(selectedItem);
         const modalCardStyle = getRarityCardStyle(def.rarity, isEq);
-        const statBorderColor = (stat: string) => {
-          if (stat === 'maxHp') return '#22C55E';
-          if (stat === 'str') return '#FF1E5A';
-          if (stat === 'int') return '#00E5FF';
-          return '#F3E600';
+        const statIconPath = (stat: string) => {
+          if (stat === 'maxHp') return ART_MANIFEST.uiKit.unitsIconMhp;
+          if (stat === 'str') return ART_MANIFEST.uiKit.unitsIconStr;
+          if (stat === 'int') return ART_MANIFEST.uiKit.unitsIconInt;
+          return ART_MANIFEST.uiKit.unitsIconAgi;
         };
 
         return (
@@ -872,13 +895,26 @@ export function SoulPartsScreen({ save, lobbyUi, controller }: SoulPartsScreenPr
                   <h3 className="ns-equip-title-underline ns-font-comic max-w-full truncate text-lg leading-tight font-black tracking-wide text-white italic uppercase">
                     {def.name}
                   </h3>
-                  <div className="mt-1.5">
+                  <div className="mt-1.5 flex items-center gap-1.5">
                     <span
                       className="ns-stat-chip text-[8px]"
                       style={{ color: traitMeta.color, borderColor: `${traitMeta.color}88` }}
                     >
-                      LV.{selectedItem.level} · {traitMeta.name.toUpperCase()} SET
+                      LV.{selectedItem.level} · {traitMeta.name.toUpperCase()}
                     </span>
+                    <button
+                      type="button"
+                      aria-expanded={showGearLore}
+                      aria-label="Toggle Gear Lore"
+                      onClick={() => setShowGearLore((v) => !v)}
+                      className={`ctr-font-mono inline-flex h-[17px] w-[18px] items-center justify-center border text-[8px] leading-none font-black transition active:scale-95 ${
+                        showGearLore
+                          ? 'border-[#070709] bg-[#f3e600] text-[#070709]'
+                          : 'border-white/35 bg-[#090c14] text-[#00e5ff] hover:border-[#00e5ff]'
+                      }`}
+                    >
+                      i
+                    </button>
                   </div>
                 </div>
 
@@ -924,30 +960,47 @@ export function SoulPartsScreen({ save, lobbyUi, controller }: SoulPartsScreenPr
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
-                  {mods.map((m, i) => (
-                    <div
-                      key={i}
-                      className="ns-equip-stat-tile px-2.5 py-2"
-                      style={{ borderLeft: `4px solid ${statBorderColor(m.stat)}` }}
-                    >
-                      <div className="flex flex-col">
-                        <span className="ctr-font-mono text-[8px] leading-none font-bold text-slate-400 uppercase">
-                          {m.stat === 'maxHp' ? 'HP' : m.stat}
-                        </span>
-                        <span className="ns-font-comic mt-1 text-sm leading-none font-black text-[#f3e600] italic">
-                          +{m.value.toLocaleString('en-US')}
-                          {m.kind === 'pct' ? '%' : ''}
-                        </span>
+                  {mods.map((m, i) => {
+                    const borderColor =
+                      m.stat === 'maxHp'
+                        ? '#22C55E'
+                        : m.stat === 'str'
+                          ? '#FF1E5A'
+                          : m.stat === 'int'
+                            ? '#00E5FF'
+                            : '#F3E600';
+                    return (
+                      <div
+                        key={i}
+                        className="ns-equip-stat-tile px-2.5 py-2"
+                        style={{ borderLeft: `4px solid ${borderColor}` }}
+                      >
+                        <div className="flex flex-col">
+                          <span className="ctr-font-mono flex items-center gap-1 text-[8px] leading-none font-bold text-slate-400 uppercase">
+                            <img
+                              src={artUrl(statIconPath(m.stat))}
+                              alt=""
+                              className="h-2.5 w-2.5 object-contain"
+                            />
+                            {m.stat === 'maxHp' ? 'HP' : m.stat}
+                          </span>
+                          <span className="ns-font-comic mt-1 text-sm leading-none font-black text-[#f3e600] italic">
+                            +{m.value.toLocaleString('en-US')}
+                            {m.kind === 'pct' ? '%' : ''}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* Sharp Violet Left-Accent Lore Quote Strip */}
-              <div className="relative z-10 mt-3.5 border-l-[3px] border-[#8b5cf6] bg-[#0f121a]/85 px-3 py-2 text-[10.5px] leading-relaxed text-slate-300 italic">
-                {def.description}
-              </div>
+              {/* Optional Collapsible Lore Quote Strip (hidden by default for clean game UI) */}
+              {showGearLore && (
+                <div className="relative z-10 mt-3 border-l-[3px] border-[#8b5cf6] bg-[#0f121a]/90 px-3 py-2 text-[10px] leading-relaxed text-slate-300 italic">
+                  {def.description}
+                </div>
+              )}
 
               {/* Slanted Matte-Black Enhance Cost Strip */}
               <div className="ns-equip-cost-bar relative z-10 mt-3 px-3 py-2">
