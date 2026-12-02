@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { getSkillById } from '../../game/AbilityCatalog';
 import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
@@ -12,15 +12,19 @@ import {
   getComboPowerMultiplier,
   getEffectiveSkillApCost,
   getEffectiveSkillCooldown,
+  getEnemyIntentPreview,
   getSkillCombatPreview,
   getSwitchShatterPreview,
 } from '../../game/CombatEngine';
 import type { CombatState, StatArchetype, StatusKind, StatusMap, TowerRunState } from '../../game/GameTypes';
-import { getFleePreview } from '../../game/TowerRunEngine';
+import { SKILL_MOD_LABELS, getFleePreview } from '../../game/TowerRunEngine';
 import { getBossPassiveById, getEliteTraitById } from '../../game/TowerSystemsCatalog';
 import type { BattleUiState, GameController } from '../GameStore';
-import { GuideModal } from '../components/GuideModal';
 import { SkillIcon } from '../components/Icons';
+
+const GuideModal = lazy(() =>
+  import('../components/GuideModal').then((m) => ({ default: m.GuideModal })),
+);
 import { hasOpenModalDialog } from '../components/Modal';
 import { LoadoutModal, RetreatConfirmModal, RunMenuModal, RunTopBar } from '../components/RunOverlays';
 import {
@@ -87,6 +91,9 @@ function formatCompactSkillPreview(raw: string): string {
     .replace(/\bPIERCE DMG\b/g, 'Pierce')
     .replace(/\bBARRAGE ×(\d+)\b/g, 'Barrage ×$1')
     .replace(/\bDETONATE ×(\d+) \(\+([^)]+) PIERCE\)/g, 'Detonate ×$1 (+$2)')
+    .replace(/\bBURST ×(\d+) [A-Z]+ \(\+([^)]+) PIERCE\)/g, 'Burst ×$1 (+$2)')
+    .replace(/\b2× ACT BUFFS\b/g, '2× Act Buff')
+    .replace(/\b2× (STR|AGI|INT|MHP) ACT\b/g, '2× $1 Act')
     .replace(/\bTIME SKIP ×(\d+) \(EoT \+ DoT\)/g, 'Skip ×$1T')
     .replace(/\bOverheal→DMG\b/g, 'Overheal DMG')
     .replace(/\bGuard\b/g, 'Shield')
@@ -692,15 +699,18 @@ export function BattleHudScreen({
     }
   }, [skillCdSig, combat.ap, combat.turn, combat.activeSlotIndex, inspectIdx, cardDragAxis]);
 
-  const intentPrimaryIsDamage = enemy.intent.damage > 0 || isNuke;
-  const totalIncomingDamage =
-    enemy.intent.damage > 0 ? enemy.intent.damage * Math.max(1, enemy.intent.hits || 1) : 0;
-  const intentBlocked = totalIncomingDamage > 0 && shownPlayerGuard >= totalIncomingDamage;
+  const intentPreview = getEnemyIntentPreview(combat);
+  const intentPrimaryIsDamage = intentPreview.perHitDamage > 0 || isNuke;
+  const totalIncomingDamage = intentPreview.totalDamage;
+  const intentBlocked =
+    totalIncomingDamage > 0 &&
+    intentPreview.totalPierceDamage === 0 &&
+    shownPlayerGuard >= totalIncomingDamage;
   const enemyThreatHeavy = isNuke || totalIncomingDamage >= Math.round(combat.playerMaxHp * 0.22);
   const intentPrimaryValueText =
-    enemy.intent.damage > 0
-      ? `${enemy.intent.damage.toLocaleString('en-US')}${enemy.intent.hits > 1 ? ` ×${enemy.intent.hits}` : ''} DMG`
-      : `+${enemy.intent.guard.toLocaleString('en-US')} SHIELD`;
+    intentPreview.perHitDamage > 0
+      ? `${intentPreview.perHitDamage.toLocaleString('en-US')}${intentPreview.hits > 1 ? ` ×${intentPreview.hits}` : ''} DMG`
+      : `+${intentPreview.guardGain.toLocaleString('en-US')} SHIELD`;
   const intentSecondaryLabel = enemy.intent.status
     ? STATUS_LABELS[enemy.intent.status]?.text ?? enemy.intent.status
     : '';
@@ -1159,8 +1169,46 @@ export function BattleHudScreen({
         className="pointer-events-auto relative flex min-h-0 flex-1 flex-col justify-between px-2 pt-2 pb-1.5"
         style={{ touchAction: 'pan-y' }}
       >
-        {/* Upper-Right: Diegetic Floating Enemy Intent directly above Enemy Sprite */}
-        <div className="pointer-events-none flex flex-col items-end gap-1">
+        {/* Upper Arena Row: Left = AUTO & 2× Speed Controls | Right = Diegetic Floating Enemy Intent */}
+        <div className="flex items-start justify-between gap-2">
+          <div
+            className="pointer-events-auto flex items-center gap-1.5"
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              aria-label="Toggle Auto Battle"
+              aria-pressed={battleUi.autoBattle}
+              onClick={controller.toggleAutoBattle}
+              className={`ctr-touch-expand ctr-font-mono inline-flex h-[24px] -skew-x-10 items-center justify-center gap-1 border-2 px-2 text-[8.5px] leading-none font-black uppercase shadow-[2.5px_2.5px_0_#06070b] transition active:scale-95 ${
+                battleUi.autoBattle
+                  ? 'border-[#06070b] bg-[#f3e600] text-[#06070b]'
+                  : 'border-white/45 bg-[#090c14]/90 text-slate-200 hover:border-[#f3e600]'
+              }`}
+            >
+              <span className="inline-flex skew-x-10 items-center gap-1">
+                {battleUi.autoBattle && (
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#ff1e5a]" aria-hidden="true" />
+                )}
+                <span>AUTO</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label="Toggle Battle Speed"
+              aria-pressed={battleUi.battleSpeed === 1.5}
+              onClick={controller.toggleBattleSpeed}
+              className={`ctr-touch-expand ctr-font-mono inline-flex h-[24px] min-w-[34px] -skew-x-10 items-center justify-center border-2 px-1.5 text-[8.5px] leading-none font-black uppercase shadow-[2.5px_2.5px_0_#06070b] transition active:scale-95 ${
+                battleUi.battleSpeed === 1.5
+                  ? 'border-[#06070b] bg-[#00e5ff] text-[#06070b]'
+                  : 'border-white/45 bg-[#090c14]/90 text-slate-200 hover:border-[#00e5ff]'
+              }`}
+            >
+              <span className="skew-x-10">{battleUi.battleSpeed}×</span>
+            </button>
+          </div>
+
+          <div className="pointer-events-none flex flex-col items-end gap-1">
           <div
             aria-label={`Enemy next action: ${enemy.intent.label} ${intentPrimaryValueText}`}
             className={`shb-intent-bubble inline-flex items-center gap-1.5 px-2.5 py-1 ${
@@ -1193,6 +1241,11 @@ export function BattleHudScreen({
                 ✓ BLOCKED
               </span>
             )}
+            {intentPreview.guardPiercePct > 0 && intentPreview.perHitDamage > 0 && (
+              <span className="ctr-font-mono bg-[#ff1e5a] px-1 py-[1px] text-[7px] leading-none font-black text-white uppercase">
+                PIERCE {intentPreview.guardPiercePct}%
+              </span>
+            )}
           </div>
 
           {enemy.intent.status && (
@@ -1205,6 +1258,7 @@ export function BattleHudScreen({
               <span className="text-sky-200">+{enemy.intent.statusStacks ?? 1} {intentSecondaryLabel}</span>
             </div>
           )}
+          </div>
         </div>
 
         {/* Live Directional Chibi Swipe Preview Ghost Pill (appears while dragging horizontally across arena) */}
@@ -1339,7 +1393,7 @@ export function BattleHudScreen({
                     combat.switchCost === 0 ? 'Free' : `${combat.switchCost} AP`
                   }${shatter.stacks > 0 ? ` · Shatter ×${shatter.stacks}` : ''}`}
                   onClick={() => controller.switchSlot(slotIdx)}
-                  className={`group relative flex h-[56px] w-full items-center gap-1.5 overflow-visible border-2 pr-2 pl-1 text-left shadow-[3px_3px_0_#06070b] transition ${
+                  className={`group relative flex h-[56px] w-full items-center gap-1 overflow-visible border-2 pr-1.5 pl-1 text-left shadow-[3px_3px_0_#06070b] transition ${
                     disabled ? 'cursor-not-allowed' : 'active:scale-96'
                   } ${
                     isSwipeTarget
@@ -1388,7 +1442,7 @@ export function BattleHudScreen({
                   <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
                     <div className="flex items-center justify-between gap-1">
                       <span
-                        className={`ns-font-comic truncate text-[10.5px] leading-none tracking-wide uppercase ${
+                        className={`ns-font-comic truncate text-[9.5px] leading-none tracking-normal uppercase ${
                           disabled ? 'text-slate-400' : 'text-white'
                         }`}
                       >
@@ -1473,12 +1527,15 @@ export function BattleHudScreen({
                     ·{' '}
                     {inspectedDef.consumeAllAp
                       ? 'All AP'
-                      : `${getEffectiveSkillApCost(combat, inspectedDef.apCost)} AP`}
+                      : `${getEffectiveSkillApCost(combat, inspectedDef.apCost, inspectedSlot)} AP`}
                   </span>
                   <span>
                     · CD {getEffectiveSkillCooldown(inspectedDef.cooldown, inspectedSlot)}T
                     {(inspectedSlot.cooldownReduction ?? 0) > 0 ? '★' : ''}
                   </span>
+                  {inspectedSlot.mod && (
+                    <span className="text-[#ff1e6e]">· [{SKILL_MOD_LABELS[inspectedSlot.mod].name}]</span>
+                  )}
                 </div>
               </div>
               <button
@@ -1643,9 +1700,10 @@ export function BattleHudScreen({
                 const preview = getSkillCombatPreview(combat, slot);
                 const cardText = extractSpotlightCardText(preview.liveSummary, def.description);
                 const onCd = slot.currentCooldown > 0;
-                const liveApCost = getEffectiveSkillApCost(combat, def.apCost);
+                const isJammed = (slot.lockedTurns ?? 0) > 0;
+                const liveApCost = getEffectiveSkillApCost(combat, def.apCost, slot);
                 const apTaxed = !def.consumeAllAp && liveApCost > def.apCost;
-                const canCast = !onCd && combat.ap >= liveApCost;
+                const canCast = !onCd && !isJammed && combat.ap >= liveApCost;
                 const isCenter = idx === safeFocusedIdx;
                 const isInspected = inspectIdx === idx;
                 const accent = STAT_HEX[def.archetype];
@@ -1681,6 +1739,10 @@ export function BattleHudScreen({
                     coachTone = 'yellow';
                     highlightTone = isInspected ? 'inspect' : 'chain';
                   }
+                }
+                if (!coachTag && slot.mod) {
+                  coachTag = SKILL_MOD_LABELS[slot.mod].short;
+                  coachTone = 'violet';
                 }
 
                 // Circular coverflow position relative to safeFocusedIdx: -1 (left), 0 (center), +1 (right), 2 (back)
@@ -1730,6 +1792,7 @@ export function BattleHudScreen({
                         />
                       }
                       cooldown={slot.currentCooldown}
+                      lockedTurns={slot.lockedTurns ?? 0}
                       primaryMetric={cardText.primary}
                       effectLine={cardText.effectLine}
                       accentHex={accent}
@@ -1830,7 +1893,11 @@ export function BattleHudScreen({
       <LoadoutModal run={run} combat={combat} activeTab={battleUi.backpackTab} controller={controller} />
       <RunMenuModal open={battleUi.runMenuOpen} run={run} muted={battleUi.muted} controller={controller} />
       <RetreatConfirmModal open={battleUi.retreatConfirmOpen} run={run} controller={controller} />
-      <GuideModal open={battleUi.guideOpen} onClose={() => controller.toggleBattleGuide(false)} />
+      {battleUi.guideOpen && (
+        <Suspense fallback={null}>
+          <GuideModal open={battleUi.guideOpen} onClose={() => controller.toggleBattleGuide(false)} />
+        </Suspense>
+      )}
     </>
   );
 }

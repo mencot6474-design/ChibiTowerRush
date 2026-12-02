@@ -4689,3 +4689,81 @@ canvas {
 .ctr-reduced-motion .apex-fuse-cta::after {
   animation: none !important;
 }
+
+/* ================================================================
+   HALL OF FAME LEADERBOARD — OPSI 2 (CHAMPION POSTER + DUEL ROW)
+   ================================================================ */
+@keyframes lbRaysPulse {
+  0%,
+  100% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 0.75;
+  }
+}
+
+@keyframes lbModalCrisp {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.lb-modal-crisp {
+  animation: lbModalCrisp 0.16s ease-out;
+}
+
+.lb-mode-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: #0b0e17;
+  transform: skewX(-8deg);
+  box-shadow: 2.5px 2.5px 0 #050508;
+  transition: background-color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+}
+
+.lb-mode-tab:hover {
+  border-color: #f3e600;
+  opacity: 1;
+}
+
+.lb-mode-tab-active {
+  border-color: #ffffff;
+  background: #151c2e;
+  box-shadow:
+    2.5px 2.5px 0 #06070b,
+    4px 4px 0 var(--p5-tab-shadow, #e6002e);
+  z-index: 2;
+}
+
+.lb-god-rays {
+  position: absolute;
+  inset: 10% 48% 12% 4%;
+  pointer-events: none;
+  background: repeating-conic-gradient(
+    from -28deg at 50% 0%,
+    rgba(243, 230, 0, 0.22) 0deg 9deg,
+    transparent 9deg 22deg
+  );
+  -webkit-mask-image: radial-gradient(ellipse 80% 90% at 50% 0%, #000 18%, transparent 78%);
+  mask-image: radial-gradient(ellipse 80% 90% at 50% 0%, #000 18%, transparent 78%);
+  animation: lbRaysPulse 3.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lb-god-rays,
+  .lb-modal-crisp {
+    animation: none !important;
+  }
+}
+
+.ctr-reduced-motion .lb-god-rays,
+.ctr-reduced-motion .lb-modal-crisp {
+  animation: none !important;
+}

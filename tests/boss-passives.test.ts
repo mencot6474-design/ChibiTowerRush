@@ -267,7 +267,7 @@ describe('12 Signature Chapter Boss Passives, 5 Elite Traits & Tower Run Modifie
   });
 
   it('applies Elite Traits on B11F+ Elites and Tower Anomalies / Curses / Blessings in Combat', () => {
-    expect(ELITE_TRAIT_CATALOG).toHaveLength(5);
+    expect(ELITE_TRAIT_CATALOG).toHaveLength(8);
 
     const elite = createCombatState({
       floor: 15,

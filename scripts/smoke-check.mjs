@@ -191,9 +191,18 @@ for (const vp of viewports) {
   if (metrics.navClipped) {
     errors.push(`[${vp.name}] BottomNav clipped outside viewport`);
   }
-  const maxShellW = vp.width >= 900 && vp.width > vp.height ? 564 : 452;
-  if (metrics.shellSize[0] > maxShellW || metrics.shellSize[1] > 938) {
-    errors.push(`[${vp.name}] stageShell exceeded proportional cap: ${metrics.shellSize.join('x')}`);
+  const isDesktopLandscape = vp.width >= 900 && vp.width > vp.height;
+  if (isDesktopLandscape) {
+    if (metrics.shellSize[0] > 564 || metrics.shellSize[1] > 938) {
+      errors.push(`[${vp.name}] desktop stageShell exceeded proportional cap: ${metrics.shellSize.join('x')}`);
+    }
+  } else {
+    if (metrics.shellSize[0] > vp.width + 2 || metrics.shellSize[1] > vp.height + 2) {
+      errors.push(`[${vp.name}] portrait stageShell exceeded viewport bounds: ${metrics.shellSize.join('x')}`);
+    }
+    if (metrics.shellSize[1] < vp.height * 0.65) {
+      errors.push(`[${vp.name}] portrait stageShell under-filled viewport height: ${metrics.shellSize.join('x')}`);
+    }
   }
   const shotPath = path.join(outDir, `smoke-${vp.name}.png`);
   await page.screenshot({ path: shotPath });

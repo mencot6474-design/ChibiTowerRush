@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ALL_CHIBI_IDS, STARTER_CHIBI_IDS } from '../src/game/ChibiCatalog';
@@ -10,6 +10,7 @@ import {
   ASCENSION_MODIFIER_CATALOG,
   CHAPTER_ENEMY_POOLS,
   WORLD_BACKDROPS,
+  applySkillDraftOrUpgrade,
   buyShopItem,
   chooseAscensionModifier,
   chooseSectorRoute,
@@ -22,9 +23,11 @@ import {
   getChapterBackdropId,
   getChapterEnemyPool,
   getDailyRunSeed,
+  getExpToNextLevel,
   getFleePreview,
   getSectorPriceScale,
   getShrinePrices,
+  getShrineTransmutedSkillId,
   getStartingRunGold,
   loadTowerRun,
   loadTowerRunSafe,
@@ -134,7 +137,7 @@ describe('TowerRunEngine (Skill Bar + Boons)', () => {
     expect(run.phase).toBe('picker');
   });
 
-  it('serializes and restores active v2 runs and rejects corrupt/old/newer/finished saves', () => {
+  it('serializes and restores active v2 runs, migrates v1 run fixtures, and rejects corrupt/invalid/newer/finished saves', () => {
     const run = startTowerRun(makeSlots(), 300, () => 0.3, ['relic-iron-buckle']);
     const restored = loadTowerRun(serializeTowerRun(run));
     expect(restored).not.toBeNull();
@@ -142,9 +145,23 @@ describe('TowerRunEngine (Skill Bar + Boons)', () => {
     expect(restored?.relicIds).toEqual(['relic-iron-buckle']);
 
     expect(loadTowerRun('{corrupt')).toBeNull();
-    expect(loadTowerRun(JSON.stringify({ version: 1, run }))).toBeNull();
+    expect(loadTowerRun(JSON.stringify({ version: 0, run }))).toBeNull();
     expect(loadTowerRun(JSON.stringify({ version: 999, run }))).toBeNull();
     expect(loadTowerRun(serializeTowerRun(retreatFromRun(run)))).toBeNull();
+
+    // Migrate shipped v1 run fixture cleanly to v2 schema without losing progress
+    const v1Raw = readFileSync(resolve(process.cwd(), 'tests/fixtures/run-save-v1.json'), 'utf8');
+    const migrated = loadTowerRunSafe(v1Raw);
+    expect(migrated.status).toBe('ok');
+    expect(migrated.run).not.toBeNull();
+    expect(migrated.run?.floor).toBe(4);
+    expect(migrated.run?.difficulty).toBe('normal');
+    expect(migrated.run?.startingFloor).toBe(1);
+    expect(migrated.run?.floorsCleared).toBe(3);
+    expect(migrated.run?.relicIds).toEqual(['relic-iron-buckle']);
+    expect(migrated.run?.activePacts).toEqual([]);
+    expect(migrated.run?.expToNext).toBe(getExpToNextLevel(3));
+    expect(loadTowerRun(serializeTowerRun(migrated.run!))?.floor).toBe(4);
   });
 
   it('persists gainMaxHp event bonus into combat stats and across save/load round-trips', () => {
@@ -807,7 +824,7 @@ describe('TowerRunEngine (Skill Bar + Boons)', () => {
     expect(reloaded.save.owned[slots[0].chibiId].claimedMilestones).toEqual([10]);
   });
 
-  it('enforces Jobmania 10-Floor Sector Pacing (anchored Shop x3/x7, Elite x5, Rest x9, Boss x10, zero same-floor duplicates, signal tiers)', () => {
+  it('enforces 10-Floor Sector Pacing (anchored Shop x3/x7, Elite x5, Rest x9, Boss x10, zero same-floor duplicates, signal tiers)', () => {
     const slots = makeSlots();
     for (let seed = 1; seed <= 80; seed++) {
       const rng = createSeededRng(seed * 7919);
@@ -1008,5 +1025,54 @@ describe('TowerRunEngine (Skill Bar + Boons)', () => {
     const loadedBad = loadTowerRunSafe(serializeTowerRun(withBadEnemy));
     expect(loadedBad.status).toBe('corrupted');
     expect(loadedBad.run).toBeNull();
+  });
+
+  it('supports in-run Duplicate Skill Mastery (+3 LV / -1T CD), Skill Draft swap, and Tech Shrine transmuteSkill', () => {
+    const run = startTowerRun(makeSlots(), 500, () => 0.4, [], [], [
+      { skillId: 'slash-strike', level: 1, currentCooldown: 0, runBonusPct: 40, mod: 'broken' },
+      { skillId: 'obsidian-fortress', level: 1, currentCooldown: 0, runBonusPct: 20, mod: 'echo' },
+      { skillId: 'arcane-bolt', level: 1, currentCooldown: 0, runBonusPct: 0 },
+      { skillId: 'shield-bash', level: 1, currentCooldown: 0, runBonusPct: 0 },
+    ], 54321);
+
+    // 1. Duplicate Skill Mastery: obsidian-fortress has CD 2 -> gains +3 LV & -1T CD
+    const dupRes = applySkillDraftOrUpgrade(run.equippedSkills, 'obsidian-fortress', 0);
+    expect(dupRes.upgraded).toBe(true);
+    expect(dupRes.nextSkills[1].level).toBe(4);
+    expect(dupRes.nextSkills[1].cooldownReduction).toBe(1);
+
+    // 2. New Skill Draft via pickRewardBoon preserves Slot Mod & 50% runBonusPct on replaced slot
+    const draftRun = {
+      ...run,
+      phase: 'reward' as const,
+      rewardBoons: [
+        {
+          id: 'boon-draft-test',
+          kind: 'draftSkill' as const,
+          skillId: 'phantom-slash',
+          name: 'Draft: Phantom Slash',
+          description: 'Swap slot',
+          value: 2,
+        },
+      ],
+    };
+    const afterDraft = pickRewardBoon(draftRun, 'boon-draft-test', () => 0.5, 0);
+    expect(afterDraft.equippedSkills[0].skillId).toBe('phantom-slash');
+    expect(afterDraft.equippedSkills[0].level).toBe(2);
+    expect(afterDraft.equippedSkills[0].mod).toBe('broken');
+    expect(afterDraft.equippedSkills[0].runBonusPct).toBe(20);
+
+    // 3. Tech Shrine transmuteSkill swaps slot deterministically matching getShrineTransmutedSkillId
+    const expectedTransmuteId = getShrineTransmutedSkillId(afterDraft, 1);
+    const shrinePrice = getShrinePrices(afterDraft).transmuteSkill;
+    const afterTransmute = resolveShrineAction(
+      { ...afterDraft, phase: 'shrine', gold: 500, shrineUsedServices: [] },
+      'transmuteSkill',
+      1,
+    );
+    expect(afterTransmute.gold).toBe(500 - shrinePrice);
+    expect(afterTransmute.equippedSkills[1].skillId).toBe(expectedTransmuteId);
+    expect(afterTransmute.equippedSkills[1].mod).toBe('echo');
+    expect(afterTransmute.shrineUsedServices).toContain('transmuteSkill');
   });
 });

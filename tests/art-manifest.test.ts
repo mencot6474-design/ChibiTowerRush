@@ -31,6 +31,13 @@ describe('ArtManifest (Zero SVG & No Legacy Icons)', () => {
       const diskPath = path.resolve(process.cwd(), 'public', relPath.replace(/^\/+/, ''));
       expect(fs.existsSync(diskPath), `Missing generated raster file: ${diskPath}`).toBe(true);
     }
+
+    // Verify all active uiKit entries exist on disk
+    for (const [key, rawPath] of Object.entries(ART_MANIFEST.uiKit)) {
+      const cleanRel = rawPath.split('?')[0].replace(/^\/+/, '');
+      const diskPath = path.resolve(process.cwd(), 'public', cleanRel);
+      expect(fs.existsSync(diskPath), `Missing uiKit file for "${key}": ${diskPath}`).toBe(true);
+    }
   });
 
   it('maps all 21 crafting materials to unique existing raster PNG/WebP icons', () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { getSkillById } from '../../game/AbilityCatalog';
 import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
 import { getChibiById } from '../../game/ChibiCatalog';
@@ -23,9 +23,14 @@ import {
   getTowerAnomalyById,
 } from '../../game/TowerSystemsCatalog';
 import type { BattleUiState, GameController, SkillPickerMode } from '../GameStore';
-import { EndingCutsceneModal } from '../components/EndingCutsceneModal';
-import { GuideModal } from '../components/GuideModal';
 import { MaterialIcon, ModifierIcon, RelicIcon, SkillIcon } from '../components/Icons';
+
+const EndingCutsceneModal = lazy(() =>
+  import('../components/EndingCutsceneModal').then((m) => ({ default: m.EndingCutsceneModal })),
+);
+const GuideModal = lazy(() =>
+  import('../components/GuideModal').then((m) => ({ default: m.GuideModal })),
+);
 import { rarityTileClasses } from '../components/Rarity';
 import {
   LoadoutModal,
@@ -266,7 +271,11 @@ export function RunPhasesScreen({
       <RunMenuModal open={battleUi.runMenuOpen} run={run} muted={battleUi.muted} controller={controller} />
       <RetreatConfirmModal open={battleUi.retreatConfirmOpen} run={run} controller={controller} />
       <SkillPickerModal run={run} mode={skillPicker} controller={controller} />
-      <GuideModal open={battleUi.guideOpen} onClose={() => controller.toggleBattleGuide(false)} />
+      {battleUi.guideOpen && (
+        <Suspense fallback={null}>
+          <GuideModal open={battleUi.guideOpen} onClose={() => controller.toggleBattleGuide(false)} />
+        </Suspense>
+      )}
     </>
   );
 
@@ -639,19 +648,25 @@ export function RunPhasesScreen({
                       }
                     : it.kind === 'heal' || it.kind === 'purifyCurse'
                       ? {
-                          tag: it.kind === 'purifyCurse' ? 'PURIFY' : 'HEAL',
+                          tag: it.kind === 'purifyCurse' ? 'CLEANSE' : 'HEAL HP',
                           accent: '#34d399',
                           icon: ART_MANIFEST.rooms.rest,
                         }
                       : it.kind === 'blessing'
-                        ? { tag: 'TALISMAN', accent: '#c084fc', icon: ART_MANIFEST.soulInherit }
-                        : it.kind === 'levelUp'
-                          ? { tag: 'LEVEL UP', accent: '#00e5ff', icon: ART_MANIFEST.stats.AGI }
-                          : {
-                              tag: isEmpower ? 'OVERCLOCK' : 'BOOST',
-                              accent: '#38bdf8',
-                              icon: isEmpower ? ART_MANIFEST.stats.SKILL : ART_MANIFEST.stats.STR,
-                            };
+                        ? { tag: 'TEMP BUFF', accent: '#c084fc', icon: ART_MANIFEST.soulInherit }
+                        : it.kind === 'draftSkill'
+                          ? {
+                              tag: run.equippedSkills.some((sk) => sk.skillId === it.skillId) ? 'SKILL +3 LV' : 'NEW SKILL',
+                              accent: '#c084fc',
+                              icon: ART_MANIFEST.stats.SKILL,
+                            }
+                          : it.kind === 'levelUp'
+                            ? { tag: 'LEVEL UP', accent: '#00e5ff', icon: ART_MANIFEST.stats.AGI }
+                            : {
+                                tag: isEmpower ? 'BOOST SKILL' : 'STAT UP',
+                                accent: '#38bdf8',
+                                icon: isEmpower ? ART_MANIFEST.stats.SKILL : ART_MANIFEST.stats.STR,
+                              };
 
                 const artSizeCls = isCompactShop ? 'h-9 w-9' : 'h-11 w-11';
                 return (
@@ -669,6 +684,11 @@ export function RunPhasesScreen({
                       it.kind === 'relic' && it.refId ? (
                         <RelicIcon
                           relicId={it.refId}
+                          className={`${artSizeCls} object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.95)]`}
+                        />
+                      ) : it.kind === 'draftSkill' && it.skillId ? (
+                        <SkillIcon
+                          skillId={it.skillId}
                           className={`${artSizeCls} object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.95)]`}
                         />
                       ) : (
@@ -912,7 +932,15 @@ export function RunPhasesScreen({
                             accent: '#00e5ff',
                             icon: ART_MANIFEST.stats.SKILL,
                           }
-                        : boon.kind === 'statBoost' || boon.kind === 'cursePower'
+                        : boon.kind === 'draftSkill'
+                          ? {
+                              title: boon.name,
+                              value: run.equippedSkills.some((sk) => sk.skillId === boon.skillId) ? 'MASTER' : 'DRAFT',
+                              valueTone: 'text-[#c084fc]',
+                              accent: '#c084fc',
+                              icon: ART_MANIFEST.stats.SKILL,
+                            }
+                          : boon.kind === 'statBoost' || boon.kind === 'cursePower'
                           ? {
                               title: boon.name,
                               value: `+${boon.value}%`,
@@ -984,6 +1012,8 @@ export function RunPhasesScreen({
                       icon={
                         targetSkill ? (
                           <SkillIcon skillId={targetSkill.skillId} className="h-7 w-7 object-contain" />
+                        ) : boon.kind === 'draftSkill' && boon.skillId ? (
+                          <SkillIcon skillId={boon.skillId} className="h-7 w-7 object-contain" />
                         ) : (
                           <img src={artUrl(meta.icon)} className="h-7 w-7 object-contain" alt="" />
                         )
@@ -1043,8 +1073,8 @@ export function RunPhasesScreen({
           },
           {
             id: 'temper',
-            title: 'Temper Gear',
-            desc: '+12% All Stats · Safe',
+            title: 'Power Up (+12%)',
+            desc: '+12% All Stats · 100% Safe',
             badge: '+12% STATS',
             border: '#f3e600',
             bg: 'bg-[#1d1a0f]',
@@ -1053,9 +1083,9 @@ export function RunPhasesScreen({
           },
           {
             id: 'overclock',
-            title: 'Overclock',
-            desc: '1 Skill +30% Power (this run)',
-            badge: '+30% PWR',
+            title: 'Boost Skill (+30%)',
+            desc: '1 Skill +30% DMG · Safe',
+            badge: '+30% DMG',
             border: '#00e5ff',
             bg: 'bg-[#0e1924]',
             tone: 'text-[#00e5ff]',
@@ -1155,12 +1185,12 @@ export function RunPhasesScreen({
                     style={{ borderLeftWidth: '5px', borderLeftColor: opt.border }}
                   >
                     <div className="flex items-center justify-between gap-1 pr-1.5">
-                      <span className="ns-font-comic truncate text-[10px] leading-none text-white uppercase">
+                      <span className="ns-font-comic truncate text-[10.5px] leading-none text-white uppercase">
                         {opt.title}
                       </span>
-                      <span className={`ctr-font-mono shrink-0 text-[7.5px] font-black ${opt.tone}`}>{opt.badge}</span>
+                      <span className={`ctr-font-mono shrink-0 text-[8px] font-black ${opt.tone}`}>{opt.badge}</span>
                     </div>
-                    <div className="mt-1 line-clamp-2 text-[8px] leading-snug text-slate-300">{opt.desc}</div>
+                    <div className="mt-1 line-clamp-2 text-[9px] leading-snug text-slate-200">{opt.desc}</div>
                   </button>
                 ))}
               </div>
@@ -1255,18 +1285,18 @@ export function RunPhasesScreen({
                 style={{ boxShadow: `4px 4px 0 ${tMeta.color}` }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="ns-font-comic text-[12px] leading-none tracking-wide uppercase" style={{ color: tMeta.color }}>
+                  <span className="ns-font-comic text-[13px] leading-none tracking-wide uppercase" style={{ color: tMeta.color }}>
                     {ev.title}
                   </span>
                 </div>
-                <p className="mt-1 text-[9.5px] leading-snug text-slate-100 [text-wrap:pretty]">{ev.prompt}</p>
+                <p className="mt-1.5 text-[10.5px] leading-snug text-slate-100 [text-wrap:pretty]">{ev.prompt}</p>
               </div>
             </div>
 
             {/* Bottom Shibuya Risk-Coded Choice Deck */}
             <ShibuyaDeck
               accentColor={tMeta.color}
-              className="max-h-[44dvh]"
+              className="max-h-[46dvh]"
               headerLeft={
                 <span className="ns-font-comic text-[11px] leading-none tracking-wider uppercase" style={{ color: tMeta.color }}>
                   CHOOSE RESPONSE
@@ -1288,16 +1318,20 @@ export function RunPhasesScreen({
                       onClick={() => controller.resolveEventOption(idx)}
                       icon={<img src={artUrl(v.icon)} className="h-full w-full object-contain" alt="" />}
                       title={v.cleanTitle}
+                      titleRight={
+                        v.hpCostPct > 0 ? (
+                          <span className="ctr-font-mono border border-[#ff1e5a] bg-[#2a0a16] px-1.5 py-[1px] text-[7.5px] leading-none font-black text-rose-300 uppercase">
+                            PAY -{v.hpCostPct}% HP
+                          </span>
+                        ) : undefined
+                      }
                       description={v.desc}
                       rightContent={
-                        <>
-                          {v.hpCostPct > 0 && (
-                            <span className="ctr-font-mono text-[8px] font-black text-rose-400">-{v.hpCostPct}% HP</span>
-                          )}
-                          <span className={`ctr-font-mono text-[9px] font-black ${v.kickerTone}`}>
-                            {v.rewardBadge}
-                          </span>
-                        </>
+                        <span
+                          className={`ctr-font-mono border border-current/40 bg-[#07090f] px-1.5 py-0.5 text-[8.5px] font-black uppercase ${v.kickerTone}`}
+                        >
+                          {v.rewardBadge}
+                        </span>
                       }
                     />
                   );
@@ -1308,52 +1342,55 @@ export function RunPhasesScreen({
         );
       })()}
 
-      {/* INTERACTIVE VAULT CHAMBER (OPEN TOWER STAGE + BOTTOM DECK) */}
+      {/* INTERACTIVE VAULT CHAMBER (VISUAL 3-CARD RISK-REWARD CHEST CHOICES) */}
       {run.phase === 'vault' && (() => {
         const vault = run.pendingVault ?? { powerRiskPct: 40, bonusGold: 45 + run.floor * 5, fromPortal: false };
         const vaultOpts = [
           {
+            id: 'salvage' as const,
+            tag: 'SAFE',
+            title: 'Safe Salvage',
+            desc: `+${Math.round(vault.bonusGold * 0.5)}G & +15% Heal`,
+            badge: '0% RISK',
+            border: '#38bdf8',
+            tone: 'text-sky-300',
+            icon: ART_MANIFEST.currencies.gold,
+          },
+          {
             id: 'safe' as const,
-            title: 'Precision Unlock',
-            desc: `+${vault.bonusGold}G & 1 Relic · 10% Mimic`,
-            badge: '10% RISK',
+            tag: 'BALANCED',
+            title: 'Careful Unlock',
+            desc: `+${vault.bonusGold}G + 1 Relic`,
+            badge: '10% TRAP',
             border: '#34d399',
             tone: 'text-emerald-300',
             icon: ART_MANIFEST.rooms.treasure,
           },
           {
             id: 'power' as const,
-            title: 'Force Overclock',
-            desc: `+${vault.bonusGold * 2}G · Gems · ${vault.fromPortal ? 'Boss ' : ''}Relic · +2 Mats`,
-            badge: `${vault.powerRiskPct}% MIMIC`,
+            tag: 'JACKPOT!',
+            title: 'Force Open!',
+            desc: `+${vault.bonusGold * 2}G · Gems · ${vault.fromPortal ? 'Boss ' : ''}Relic + Mats`,
+            badge: `${vault.powerRiskPct}% TRAP`,
             border: '#ff1e6e',
-            tone: 'text-[#ff1e6e]',
+            tone: 'text-rose-300',
             icon: ART_MANIFEST.relicDefault,
-          },
-          {
-            id: 'salvage' as const,
-            title: 'Safe Salvage',
-            desc: `+${Math.round(vault.bonusGold * 0.5)}G & +15% HP · Safe`,
-            badge: '0% RISK',
-            border: '#38bdf8',
-            tone: 'text-sky-300',
-            icon: ART_MANIFEST.currencies.gold,
           },
         ];
 
         return (
           <>
-            <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center justify-end px-3 pb-3">
+            <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center justify-center px-3 pb-2">
               <div className="mb-auto mt-1">
                 <ShibuyaRibbon
                   variant="yellow"
                   size="md"
-                  title={vault.fromPortal ? 'RIFT POWER VAULT' : 'OVERCLOCK VAULT'}
-                  subtitle={`RELICS ${run.relicIds.length}/${MAX_ACTIVE_RELICS}`}
+                  title={vault.fromPortal ? 'RIFT POWER VAULT' : 'TREASURE VAULT'}
+                  subtitle={`RELICS ${run.relicIds.length}/${MAX_ACTIVE_RELICS} · PICK 1 WAY TO OPEN`}
                 />
               </div>
 
-              <div className="relative flex flex-col items-center pb-2">
+              <div className="relative my-auto flex flex-col items-center">
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute -inset-6 rounded-full opacity-80 blur-2xl"
@@ -1362,7 +1399,7 @@ export function RunPhasesScreen({
                 <img
                   src={artUrl(ART_MANIFEST.uiKit.runRoomTreasure)}
                   alt=""
-                  className="ns-mirror-float relative z-10 h-26 w-26 object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.95)]"
+                  className="ns-mirror-float relative z-10 h-28 w-28 object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.95)]"
                 />
               </div>
             </div>
@@ -1371,34 +1408,48 @@ export function RunPhasesScreen({
               accentColor="#f3e600"
               headerLeft={
                 <span className="ns-font-comic text-[11px] leading-none tracking-wider text-[#f3e600] uppercase">
-                  BREACH PROTOCOL
+                  OPEN TREASURE VAULT
                 </span>
               }
               headerRight={
                 <span className="ctr-font-mono text-[8.5px] leading-none font-black text-white/75 uppercase">
-                  PICK 1 ACTION
+                  TAP 1 OPTION
                 </span>
               }
             >
-              {vaultOpts.map((opt) => (
-                <ShibuyaChoiceRow
-                  key={opt.id}
-                  accentHex={opt.border}
-                  onClick={() => controller.resolveVault(opt.id)}
-                  icon={<img src={artUrl(opt.icon)} className="h-full w-full object-contain" alt="" />}
-                  title={opt.title}
-                  description={opt.desc}
-                  rightContent={
-                    <span className={`ctr-font-mono text-[8.5px] font-black ${opt.tone}`}>{opt.badge}</span>
-                  }
-                />
-              ))}
+              <div className="flex flex-col gap-1.5">
+                {vaultOpts.map((opt) => (
+                  <ShibuyaChoiceRow
+                    key={opt.id}
+                    accentHex={opt.border}
+                    onClick={() => controller.resolveVault(opt.id)}
+                    icon={<img src={artUrl(opt.icon)} className="h-full w-full object-contain" alt="" />}
+                    title={opt.title}
+                    titleRight={
+                      <span
+                        className="ctr-font-mono -skew-x-8 px-1.5 py-[1.5px] text-[7.5px] leading-none font-black text-[#06070b] uppercase"
+                        style={{ backgroundColor: opt.border }}
+                      >
+                        <span className="inline-block skew-x-8">{opt.tag}</span>
+                      </span>
+                    }
+                    description={opt.desc}
+                    rightContent={
+                      <span
+                        className={`ctr-font-mono border border-current/45 bg-[#07090f] px-1.5 py-0.5 text-[8.5px] font-black uppercase ${opt.tone}`}
+                      >
+                        {opt.badge}
+                      </span>
+                    }
+                  />
+                ))}
+              </div>
             </ShibuyaDeck>
           </>
         );
       })()}
 
-      {/* TECH SHRINE — STAGE-FIRST CYBER ALTAR + ILLUSTRATED COMIC OFFERING CARDS */}
+      {/* TECH SHRINE — COMPACT SHRINE ALTAR + VISUAL 2-COLUMN OFFERING GRID */}
       {run.phase === 'shrine' && (() => {
         const prices = getShrinePrices(run);
         const used = run.shrineUsedServices ?? [];
@@ -1411,75 +1462,92 @@ export function RunPhasesScreen({
         const services = [
           {
             id: 'train' as const,
-            title: 'Neural Training (+3 LV)',
+            tag: 'LEVEL UP',
+            title: '+3 Level Up',
             desc: `LV.${run.runLevel} → LV.${Math.min(run.maxLevelCap, run.runLevel + 3)} (+Stats & HP)`,
             badge: used.includes('train')
-              ? 'DONE'
+              ? 'DONE ✓'
               : run.runLevel >= run.maxLevelCap
                 ? 'MAX LV'
                 : `${prices.train}G`,
-            badgeTone: used.includes('train')
-              ? 'text-emerald-300'
-              : run.gold < prices.train
-                ? 'text-rose-300'
-                : 'text-[#f3e600]',
+            canAfford: run.gold >= prices.train,
             disabled: used.includes('train') || run.gold < prices.train || run.runLevel >= run.maxLevelCap,
             icon: ART_MANIFEST.stats.AGI,
-            isGold: true,
+            accent: '#f3e600',
             onClick: () => controller.resolveShrine('train'),
           },
           {
             id: 'forgeCd' as const,
-            title: 'Cooldown Forge (-1T CD)',
-            desc: hasCdTarget ? '1 Skill -1T Cooldown (min 1T)' : 'All equipped skills already at 1T CD',
-            badge: used.includes('forgeCd') ? 'DONE' : !hasCdTarget ? 'MIN CD' : `${prices.forgeCd}G`,
-            badgeTone: used.includes('forgeCd')
-              ? 'text-emerald-300'
-              : !hasCdTarget || run.gold < prices.forgeCd
-                ? 'text-slate-400'
-                : 'text-[#00e5ff]',
+            tag: 'COOLDOWN',
+            title: 'Faster Skill (-1T)',
+            desc: hasCdTarget ? '1 Skill Cooldown -1 Turn' : 'Skills already at min 1T CD',
+            badge: used.includes('forgeCd') ? 'DONE ✓' : !hasCdTarget ? 'MAXED' : `${prices.forgeCd}G`,
+            canAfford: run.gold >= prices.forgeCd && hasCdTarget,
             disabled: used.includes('forgeCd') || run.gold < prices.forgeCd || !hasCdTarget,
             icon: ART_MANIFEST.stats.SKILL,
-            isGold: false,
+            accent: '#00e5ff',
             onClick: () => controller.openSkillPicker({ kind: 'shrine-cd', cost: prices.forgeCd }),
           },
           {
+            id: 'forgeMod' as const,
+            tag: 'TRAIT MOD',
+            title: 'Mod 1 Skill',
+            desc: 'Add -1 AP, Echo, or Bonus Trait',
+            badge: used.includes('forgeMod') ? 'DONE ✓' : `${prices.forgeMod}G`,
+            canAfford: run.gold >= prices.forgeMod,
+            disabled: used.includes('forgeMod') || run.gold < prices.forgeMod,
+            icon: ART_MANIFEST.stats.STR,
+            accent: '#ff1e6e',
+            onClick: () => controller.openSkillPicker({ kind: 'shrine-mod', cost: prices.forgeMod }),
+          },
+          {
+            id: 'transmuteSkill' as const,
+            tag: 'REFORGE',
+            title: 'Upgrade Skill',
+            desc: 'Swap 1 Skill to higher tier LV.2',
+            badge: used.includes('transmuteSkill') ? 'DONE ✓' : `${prices.transmuteSkill}G`,
+            canAfford: run.gold >= prices.transmuteSkill,
+            disabled: used.includes('transmuteSkill') || run.gold < prices.transmuteSkill,
+            icon: ART_MANIFEST.stats.SKILL,
+            accent: '#c084fc',
+            onClick: () => controller.openSkillPicker({ kind: 'shrine-transmute-skill', cost: prices.transmuteSkill }),
+          },
+          {
             id: 'transmuteRelic' as const,
-            title: 'Relic Transmuter',
-            desc: hasTradeableRelic ? 'Swap 1 Relic (50% Boss Relic)' : 'Requires at least 1 non-boss Relic',
-            badge: used.includes('transmuteRelic') ? 'DONE' : !hasTradeableRelic ? 'NO RELIC' : 'FREE',
-            badgeTone: used.includes('transmuteRelic')
-              ? 'text-emerald-300'
-              : !hasTradeableRelic
-                ? 'text-slate-400'
-                : 'text-[#f3e600]',
+            tag: 'FREE SWAP',
+            title: 'Trade Relic',
+            desc: hasTradeableRelic ? 'Swap 1 Relic (50% Boss Relic!)' : 'Need 1 non-boss Relic first',
+            badge: used.includes('transmuteRelic') ? 'DONE ✓' : !hasTradeableRelic ? 'NO RELIC' : 'FREE',
+            canAfford: hasTradeableRelic,
             disabled: used.includes('transmuteRelic') || !hasTradeableRelic,
             icon: ART_MANIFEST.relicDefault,
-            isGold: true,
+            accent: '#34d399',
             onClick: () => controller.resolveShrine('transmuteRelic'),
           },
           ...(cursesCount > 0
             ? [
                 {
                   id: 'purify' as const,
-                  title: 'Purify Corruption',
+                  tag: 'CLEANSE',
+                  title: 'Purify Curse',
                   desc: 'Remove 1 Curse & +15% HP',
-                  badge: used.includes('purify') ? 'DONE' : `${prices.purify}G`,
-                  badgeTone: used.includes('purify') ? 'text-emerald-300' : 'text-emerald-300',
+                  badge: used.includes('purify') ? 'DONE ✓' : `${prices.purify}G`,
+                  canAfford: run.gold >= prices.purify,
                   disabled: used.includes('purify') || run.gold < prices.purify,
                   icon: ART_MANIFEST.rooms.rest,
-                  isGold: false,
+                  accent: '#34d399',
                   onClick: () => controller.resolveShrine('purify'),
                 },
                 {
                   id: 'embraceCurse' as const,
-                  title: `Hex Resonance (+${cursesCount * 15}% Stats)`,
-                  desc: `Turn ${cursesCount} Curse(s) into +Stats`,
-                  badge: used.includes('embraceCurse') ? 'DONE' : 'FREE',
-                  badgeTone: used.includes('embraceCurse') ? 'text-emerald-300' : 'text-[#ff1e6e]',
+                  tag: 'POWER PACT',
+                  title: `Curse → +${cursesCount * 15}%`,
+                  desc: `Convert ${cursesCount} Curse(s) into +Stats`,
+                  badge: used.includes('embraceCurse') ? 'DONE ✓' : 'FREE',
+                  canAfford: true,
                   disabled: used.includes('embraceCurse'),
                   icon: ART_MANIFEST.statuses.curse,
-                  isGold: true,
+                  accent: '#ff1e6e',
                   onClick: () => controller.resolveShrine('embraceCurse'),
                 },
               ]
@@ -1488,70 +1556,103 @@ export function RunPhasesScreen({
 
         return (
           <>
-            {/* Open Living Cyber Shrine Stage */}
-            <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center justify-end px-3 pb-2">
-              <div className="mb-auto mt-1">
+            {/* Compact Living Shrine Altar Header */}
+            <div className="pointer-events-none relative flex min-h-0 flex-1 flex-col items-center justify-center px-3 pb-1">
+              <div className="mt-1">
                 <ShibuyaRibbon
                   variant="cyan"
-                  size="md"
+                  size="sm"
                   title={`TECH SHRINE · B${run.floor}F`}
-                  subtitle="TAP OFFERING TO ACTIVATE · LEAVE WHEN READY"
+                  subtitle="CHOOSE UPGRADES BELOW · LEAVE WHEN DONE"
                 />
               </div>
 
-              {/* Compact Glowing Shrine Altar Emblem */}
-              <div className="relative mb-2 flex flex-col items-center">
+              <div className="relative my-auto flex items-center justify-center py-1">
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -inset-5 rounded-full opacity-80 blur-2xl"
+                  className="pointer-events-none absolute -inset-5 rounded-full opacity-75 blur-2xl"
                   style={{ background: 'radial-gradient(circle, rgba(0,229,255,0.42) 0%, transparent 72%)' }}
                 />
                 <img
-                  src={artUrl(ART_MANIFEST.soulInherit)}
+                  src={artUrl(ART_MANIFEST.uiKit.runRoomShrine)}
                   alt=""
-                  className="ns-mirror-float relative z-10 h-18 w-18 object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.95)]"
+                  className="ns-mirror-float relative z-10 h-22 w-22 object-contain drop-shadow-[0_8px_16px_rgba(0,0,0,0.95)]"
                 />
               </div>
             </div>
 
-            {/* Bottom Shibuya Shrine Offerings Deck (thumb-zone!) */}
+            {/* Bottom 2-Column Visual Shrine Offering Grid (Thumb-Zone!) */}
             <ShibuyaDeck
               accentColor="#00e5ff"
-              className="max-h-[50dvh]"
+              className="max-h-[60dvh]"
               headerLeft={
                 <span className="ns-font-comic text-[11px] leading-none tracking-wider text-[#00e5ff] uppercase">
-                  SHRINE OFFERINGS
+                  SHRINE UPGRADES
                 </span>
               }
               headerRight={
-                <span className="ctr-font-mono text-[9px] leading-none font-black text-[#f3e600]">
-                  {run.gold.toLocaleString('en-US')}G
+                <span className="ctr-font-mono text-[9.5px] leading-none font-black text-[#f3e600]">
+                  {run.gold.toLocaleString('en-US')}G AVAILABLE
                 </span>
               }
             >
-              <div className="ctr-scroll-region flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pr-0.5">
-                {services.map((srv) => (
-                  <ShibuyaChoiceRow
-                    key={srv.id}
-                    accentHex={srv.isGold ? '#f3e600' : '#00e5ff'}
-                    disabled={srv.disabled}
-                    onClick={srv.onClick}
-                    icon={
-                      <img
-                        src={artUrl(srv.icon)}
-                        className={`h-7 w-7 object-contain ${srv.disabled ? 'opacity-65' : ''}`}
-                        alt=""
-                      />
-                    }
-                    title={srv.title}
-                    description={srv.desc}
-                    rightContent={
-                      <span className={`ctr-font-mono text-[9.5px] font-black uppercase ${srv.badgeTone}`}>
-                        {srv.badge}
-                      </span>
-                    }
-                  />
-                ))}
+              <div className="ctr-scroll-region grid min-h-0 flex-1 grid-cols-2 gap-1.5 overflow-y-auto pr-0.5">
+                {services.map((srv) => {
+                  const isDone = used.includes(srv.id);
+                  return (
+                    <button
+                      key={srv.id}
+                      type="button"
+                      disabled={srv.disabled}
+                      onClick={srv.onClick}
+                      className={`pop-comic-choice relative flex min-h-[82px] flex-col justify-between p-2 text-left text-white transition ${
+                        srv.disabled ? 'cursor-not-allowed opacity-55 grayscale-[30%]' : 'hover:brightness-110 active:scale-[0.98]'
+                      }`}
+                      style={{ borderLeftWidth: '4px', borderLeftColor: srv.accent }}
+                    >
+                      {/* Top Row: Price/Status Badge + Category Pill */}
+                      <div className="flex items-center justify-between gap-1">
+                        <span
+                          className={`ctr-font-mono -skew-x-8 border border-[#06070b] px-1.5 py-[2px] text-[8px] leading-none font-black uppercase ${
+                            isDone
+                              ? 'bg-emerald-400 text-[#06070b]'
+                              : srv.badge === 'FREE'
+                                ? 'bg-[#34d399] text-[#06070b]'
+                                : srv.canAfford
+                                  ? 'bg-[#f3e600] text-[#06070b]'
+                                  : 'bg-[#2a0c16] text-rose-300'
+                          }`}
+                        >
+                          <span className="inline-block skew-x-8">{srv.badge}</span>
+                        </span>
+                        <span
+                          className="ctr-font-mono truncate px-1 py-[1.5px] text-[6.8px] leading-none font-black text-[#06070b] uppercase"
+                          style={{ backgroundColor: srv.accent }}
+                        >
+                          {srv.tag}
+                        </span>
+                      </div>
+
+                      {/* Middle: Icon + Clear Title & Effect */}
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <span
+                          className="flex h-8 w-8 shrink-0 items-center justify-center border bg-[#07090f] p-1"
+                          style={{ borderColor: `${srv.accent}aa` }}
+                        >
+                          <img src={artUrl(srv.icon)} className="h-full w-full object-contain" alt="" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="ns-font-comic line-clamp-1 text-[10.5px] leading-tight text-white uppercase">
+                            {srv.title}
+                          </div>
+                          <div className="mt-0.5 line-clamp-2 text-[8px] leading-snug text-slate-200">
+                            {srv.desc}
+                          </div>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
 
               <ShibuyaCtaButton
@@ -1817,12 +1918,14 @@ export function RunPhasesScreen({
 
         if (showCutscene) {
           return (
-            <EndingCutsceneModal
-              run={run}
-              endingCutsceneStep={endingCutsceneStep}
-              reducedMotion={reducedMotion}
-              controller={controller}
-            />
+            <Suspense fallback={null}>
+              <EndingCutsceneModal
+                run={run}
+                endingCutsceneStep={endingCutsceneStep}
+                reducedMotion={reducedMotion}
+                controller={controller}
+              />
+            </Suspense>
           );
         }
 

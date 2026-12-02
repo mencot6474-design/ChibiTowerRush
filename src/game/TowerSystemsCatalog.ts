@@ -189,6 +189,24 @@ export const ELITE_TRAIT_CATALOG: readonly EliteTraitDef[] = [
     shortDesc: 'First Switch costs +1 AP & starts combat with Chill 1.',
     accentHex: '#facc15',
   },
+  {
+    id: 'slot-jammer',
+    name: 'Slot Jam',
+    shortDesc: 'Locks 1 random Skill slot for 1T at Turn 1 & End of Enemy Turn.',
+    accentHex: '#e879f9',
+  },
+  {
+    id: 'mana-tax',
+    name: 'Mana Vortex',
+    shortDesc: 'Your 3rd+ Skill cast each turn costs +1 AP.',
+    accentHex: '#38bdf8',
+  },
+  {
+    id: 'buff-pilfer',
+    name: 'Soul Pilfer',
+    shortDesc: 'Enemy hits steal 1 Player Buff/ACT into Boss Guard & +1 STR+.',
+    accentHex: '#f43f5e',
+  },
 ];
 
 const ELITE_TRAIT_MAP = new Map<EliteTraitId, EliteTraitDef>(ELITE_TRAIT_CATALOG.map((t) => [t.id, t]));
@@ -202,7 +220,7 @@ export function pickEliteTrait(rng: () => number): EliteTraitId {
 }
 
 /**
- * 8 Pre-Run Tower Pacts (Jobmania-style Lobby Challenge Modifiers).
+ * 8 Pre-Run Tower Pacts (Lobby Challenge Modifiers).
  * Players can freely toggle 0–5+ Pacts before entering the Tower to scale Meta Gold, Gems & Material rewards (capped at +100%).
  */
 export const MAX_PACT_LOOT_BONUS_PCT = 100;
@@ -306,7 +324,7 @@ export function getThreatRank(pactCount: number): { label: string; colorHex: str
 }
 
 /**
- * 12 Color-Coded Tower Sector Rules (Jobmania-style Green · Gold · Red Rules on Mirror Glass Portals).
+ * 12 Color-Coded Tower Sector Rules (Green · Gold · Red Rules on Mirror Glass Portals).
  * - GREEN (3): Safe / Tempo-enhancing rules on Portal 1 (+0% bonus loot)
  * - GOLD (5): Symmetrical risk-reward rules on Portal 2 (+25% bonus loot)
  * - RED (4): Hard anti-cheese / high-stakes laws on Portal 3 (+45% bonus loot)

@@ -1,10 +1,11 @@
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
 import type { MetaSaveState, TowerRunState, TutorialStage } from '../../game/GameTypes';
 import { TUTORIAL_COMPLETION_GEMS, TUTORIAL_COMPLETION_GOLD } from '../../game/MetaEngine';
 import { soundFx } from '../../game/SoundFx';
 import type { GameController, LobbyTab } from '../GameStore';
 import type { ComboBookLang } from './ComboBookData';
+import { useModalFocusTrap } from './Modal';
 
 export const HAS_PROLOGUE_VIDEO = false;
 
@@ -168,6 +169,10 @@ export function TutorialOverlay({
 
   const stage: TutorialStage = save.tutorialStage ?? 'done';
   const isId = lang === 'id';
+  const modalDialogRef = useRef<HTMLDivElement | null>(null);
+  const isModalStage =
+    stage === 'prologue_video' || stage === 'prologue_story' || stage === 'reward_popup';
+  useModalFocusTrap(modalDialogRef, isModalStage, { closeOnEscape: false });
 
   // Determine whether a spotlight stage should be visible in the current screen context
   const activeSpotlightStage: TutorialStage | null = (() => {
@@ -253,10 +258,12 @@ export function TutorialOverlay({
 
     return (
       <div
+        ref={modalDialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Starter Gift Welcome"
-        className="pointer-events-auto absolute inset-0 z-[75] flex flex-col justify-between overflow-hidden bg-[#06070d] text-white select-none"
+        className="pointer-events-auto absolute inset-0 z-[75] flex flex-col justify-between overflow-hidden bg-[#06070d] text-white outline-none select-none"
       >
         {/* Vivid Neo-Shibuya Backdrop */}
         <img
@@ -349,10 +356,10 @@ export function TutorialOverlay({
           <div className="p5-zine-shell p-3">
             <div className="text-center">
               <div className="ctr-font-mono text-[8.5px] font-black tracking-[0.16em] text-[#00e5ff] uppercase">
-                ✦ {isId ? 'BONUS START INSTAN · SIAP GACHA 30×!' : 'INSTANT STARTER PACK · 30+ SUMMONS!'} ✦
+                ✦ {isId ? 'MENANG 1× BATTLE → DAPAT 30× GACHA!' : 'WIN 1 BATTLE → UNLOCK 30+ SUMMONS!'} ✦
               </div>
               <div className="ns-font-comic mt-1 text-[16px] leading-none font-black text-white uppercase">
-                {isId ? 'KLAIM HADIAH & LANGSUNG MAIN!' : 'CLAIM GIFT & JUMP RIGHT IN!'}
+                {isId ? 'SERBU B1F & KLAIM HADIAH!' : 'FIGHT B1F & CLAIM YOUR PACK!'}
               </div>
             </div>
 
@@ -391,25 +398,25 @@ export function TutorialOverlay({
               </div>
             </div>
 
-            {/* 2 Instant 1-Click CTAs: Gacha Rush OR Instant Battle */}
+            {/* 2 Instant 1-Click CTAs: Battle First (Primary) OR Gacha First (Secondary) */}
             <div className="mt-3 flex flex-col gap-2">
               <button
                 type="button"
-                onClick={controller.claimStarterAndOpenGacha}
+                onClick={controller.startTutorialBattle}
                 className="inline-flex h-11 w-full -skew-x-8 items-center justify-center border-2 border-[#06070b] bg-[#f3e600] px-4 text-[#06070b] shadow-[3.5px_3.5px_0_#e6002e] transition hover:-translate-y-0.5 hover:brightness-105 active:scale-95"
               >
                 <span className="ns-font-comic skew-x-8 text-[13px] leading-none font-black tracking-wider uppercase">
-                  {isId ? 'KLAIM & GACHA 10× SEKARANG ›' : 'CLAIM & SUMMON 10× NOW ›'}
+                  {isId ? 'BERTARUNG B1F SEKARANG! ›' : 'FIGHT B1F NOW! (INSTANT BATTLE) ›'}
                 </span>
               </button>
 
               <button
                 type="button"
-                onClick={controller.startTutorialBattle}
+                onClick={controller.claimStarterAndOpenGacha}
                 className="inline-flex h-9 w-full -skew-x-8 items-center justify-center border-2 border-[#00e5ff] bg-[#0b1929] px-4 text-[#00e5ff] shadow-[3px_3px_0_#06070b] transition hover:-translate-y-0.5 hover:brightness-115 active:scale-95"
               >
                 <span className="ns-font-comic skew-x-8 text-[11px] leading-none font-black tracking-wider uppercase">
-                  {isId ? 'KLAIM & LANGSUNG BATTLE B1F ›' : 'CLAIM & JUMP TO B1F BATTLE ›'}
+                  {isId ? 'ATAU KLAIM & GACHA 10× DULU ›' : 'OR CLAIM & SUMMON 10× FIRST ›'}
                 </span>
               </button>
             </div>
@@ -423,18 +430,20 @@ export function TutorialOverlay({
   if (stage === 'reward_popup') {
     return (
       <div
+        ref={modalDialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Tutorial Complete Reward"
-        className="pointer-events-auto absolute inset-0 z-[75] flex items-center justify-center bg-black/75 p-4 backdrop-blur-[2px]"
+        className="pointer-events-auto absolute inset-0 z-[75] flex items-center justify-center bg-black/75 p-4 backdrop-blur-[2px] outline-none"
       >
         <div className="p5-zine-shell nt-modal-in w-full max-w-[336px] overflow-hidden text-white">
           <div className="p5-zine-header px-3 py-2.5 text-center">
             <div className="ctr-font-mono text-[8px] font-black tracking-[0.2em] text-[#00e5ff] uppercase">
-              ✦ {isId ? 'HADIAH SIAP' : 'STARTER BONUS'} ✦
+              ✦ {isId ? 'KEMENANGAN PERTAMA!' : 'FIRST VICTORY UNLOCKED!'} ✦
             </div>
             <h2 className="ns-font-comic mt-1 text-[16px] leading-none font-black text-[#f3e600] italic uppercase">
-              {isId ? 'BONUS COMMANDER BARU!' : 'ROOKIE COMMANDER BONUS!'}
+              {isId ? 'BONUS COMMANDER BARU!' : 'ROOKIE VICTORY BONUS!'}
             </h2>
           </div>
 
@@ -464,19 +473,31 @@ export function TutorialOverlay({
 
             <p className="mt-3 text-[10.5px] leading-relaxed text-slate-200">
               {isId
-                ? 'Langsung buka tab GACHA untuk Summon 10× dan bangun skuad terkuatmu!'
-                : 'Jump into the GACHA tab for instant 10× Summons and build your dream squad!'}
+                ? 'B1F selesai! Pakai hadiahmu untuk Summon 10× Hero sekarang — atau lanjut panjat B2F!'
+                : 'B1F cleared! Spend your reward on 10× Hero Summons now — or keep climbing B2F!'}
             </p>
 
-            <button
-              type="button"
-              onClick={controller.dismissTutorialReward}
-              className="mt-4 inline-flex h-10 w-full -skew-x-8 items-center justify-center border-2 border-[#06070b] bg-[#f3e600] text-[#06070b] shadow-[3px_3px_0_#e6002e] transition hover:brightness-105 active:scale-95"
-            >
-              <span className="ns-font-comic skew-x-8 text-[12px] leading-none font-black tracking-wider italic uppercase">
-                {isId ? 'BUKA GACHA ›' : 'OPEN GACHA ›'}
-              </span>
-            </button>
+            <div className="mt-4 flex w-full flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => controller.dismissTutorialReward(true)}
+                className="inline-flex h-10 w-full -skew-x-8 items-center justify-center border-2 border-[#06070b] bg-[#f3e600] text-[#06070b] shadow-[3px_3px_0_#e6002e] transition hover:brightness-105 active:scale-95"
+              >
+                <span className="ns-font-comic skew-x-8 text-[12px] leading-none font-black tracking-wider italic uppercase">
+                  {isId ? 'SUMMON 10× HERO SEKARANG ›' : 'OPEN 10× GACHA NOW ›'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => controller.dismissTutorialReward(false)}
+                className="inline-flex h-8 w-full -skew-x-8 items-center justify-center border-2 border-[#00e5ff] bg-[#0b1929] text-[#00e5ff] shadow-[2.5px_2.5px_0_#06070b] transition hover:brightness-115 active:scale-95"
+              >
+                <span className="ctr-font-mono skew-x-8 text-[9.5px] leading-none font-black tracking-wider uppercase">
+                  {isId ? 'LANJUT PANJAT B2F ›' : 'KEEP CLIMBING B2F ›'}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

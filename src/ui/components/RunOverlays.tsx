@@ -5,9 +5,12 @@ import { computeSquadResonance, getChibiById } from '../../game/ChibiCatalog';
 import { getEffectiveSkillCooldown, getEffectiveStat } from '../../game/CombatEngine';
 import {
   SECTOR_PACING_BEATS,
+  SKILL_MOD_LABELS,
   getAscensionModifierById,
   getChapterModifier,
   getExtractionRetention,
+  getShrineSkillModForSlot,
+  getShrineTransmutedSkillId,
 } from '../../game/TowerRunEngine';
 import { computeSynergyBonuses, getEquipmentById, TRAIT_SYNERGY_META } from '../../game/EquipmentCatalog';
 import type { CombatState, TowerRunState } from '../../game/GameTypes';
@@ -1099,21 +1102,45 @@ export function SkillPickerModal({
   if (!mode) return null;
   const isShop = mode.kind === 'shop-empower';
   const isShrineCd = mode.kind === 'shrine-cd';
+  const isShrineMod = mode.kind === 'shrine-mod';
+  const isShrineTransmute = mode.kind === 'shrine-transmute-skill';
+  const isSwap = mode.kind === 'reward-swap-skill' || mode.kind === 'shop-swap-skill';
+  const fixedDraftDef = isSwap ? getSkillById(mode.newSkillId) : null;
   const bonusPct = isShop ? 25 : 30;
 
   return (
     <ModalBackdrop
       onClose={() => controller.openSkillPicker(null)}
       zClass="z-40"
-      ariaLabel={isShrineCd ? 'Select Skill to Reduce Cooldown' : 'Select Skill to Overclock'}
+      ariaLabel={
+        isShrineTransmute
+          ? 'Select Skill Slot to Transmute'
+          : isSwap
+            ? 'Select Skill Slot to Replace'
+            : isShrineMod
+              ? 'Select Skill to Infuse Trait Mod'
+              : isShrineCd
+                ? 'Select Skill to Reduce Cooldown'
+                : 'Select Skill to Overclock'
+      }
       dialogId="skill-picker"
       dialogClassName="pop-comic-modal nt-modal-in flex h-[min(80%,520px)] max-h-[86%] w-full max-w-[366px] flex-col overflow-hidden p-0 pt-[7px] text-white"
     >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b-2 border-white/85 bg-[#07090f] px-3 py-2">
         <ShibuyaRibbon
-          variant={isShrineCd ? 'cyan' : 'yellow'}
+          variant={isShrineCd || isShrineTransmute ? 'cyan' : isShrineMod || isSwap ? 'pink' : 'yellow'}
           size="sm"
-          title={isShrineCd ? 'CD FORGE · PICK SKILL' : 'OVERCLOCK · PICK SKILL'}
+          title={
+            isShrineTransmute
+              ? 'SKILL FORGE · TRANSMUTE'
+              : isSwap
+                ? `REPLACE WITH ${fixedDraftDef?.name.toUpperCase() ?? 'SKILL'}`
+                : isShrineMod
+                  ? 'TRAIT FORGE · PICK SKILL'
+                  : isShrineCd
+                    ? 'CD FORGE · PICK SKILL'
+                    : 'OVERCLOCK · PICK SKILL'
+          }
         />
         <button
           type="button"
@@ -1127,11 +1154,17 @@ export function SkillPickerModal({
 
       <div className="px-3 pt-2.5">
         <div className="pop-comic-speech ctr-font-mono px-2.5 py-1.5 text-[9px] font-bold text-[#00e5ff] shadow-[3px_3px_0_#f3e600]">
-          {isShrineCd
-            ? `Pick 1 Skill: -1T Cooldown (${mode.cost}G · min 1T)`
-            : isShop
-              ? `Pick 1 Skill: +25% Power (${mode.cost}G)`
-              : 'Pick 1 Skill: +30% Power (this run)'}
+          {isShrineTransmute
+            ? `Pick 1 Slot to Transmute (${mode.cost}G · Keeps Slot Mod & 50% OC Bonus)`
+            : isSwap && fixedDraftDef
+              ? `Pick 1 Slot to replace with [${fixedDraftDef.name}] (LV.2 · Keeps Mod & 50% OC Bonus)`
+              : isShrineMod
+                ? `Pick 1 Skill: Infuse Trait Mod (${mode.cost}G · Broken/Momentum/Relay/1st/Echo)`
+                : isShrineCd
+                  ? `Pick 1 Skill: -1T Cooldown (${mode.cost}G · min 1T)`
+                  : isShop
+                    ? `Pick 1 Skill: +25% Power (${mode.cost}G)`
+                    : 'Pick 1 Skill: +30% Power (this run)'}
         </div>
       </div>
 
@@ -1142,10 +1175,16 @@ export function SkillPickerModal({
           const nextBonus = curBonus + bonusPct;
           const effCd = getEffectiveSkillCooldown(def.cooldown, sk);
           const cdBlocked = isShrineCd && effCd <= 1;
+          const previewMod = isShrineMod ? getShrineSkillModForSlot(run, idx) : null;
+          const previewModMeta = previewMod ? SKILL_MOD_LABELS[previewMod] : null;
+          const previewSwapDef = isShrineTransmute
+            ? getSkillById(getShrineTransmutedSkillId(run, idx))
+            : fixedDraftDef;
+          const curModMeta = sk.mod ? SKILL_MOD_LABELS[sk.mod] : null;
           return (
             <ShibuyaChoiceRow
               key={`${sk.skillId}-${idx}`}
-              accentHex={isShrineCd ? '#00e5ff' : '#f3e600'}
+              accentHex={isShrineMod ? '#ff1e6e' : isShrineCd || isShrineTransmute ? '#00e5ff' : isSwap ? '#c084fc' : '#f3e600'}
               disabled={cdBlocked}
               onClick={() => controller.pickSkillForPicker(idx)}
               icon={<SkillIcon skillId={sk.skillId} className="h-7 w-7 object-contain" />}
@@ -1155,6 +1194,11 @@ export function SkillPickerModal({
                   <span className="ctr-font-mono border border-white/25 bg-[#090b10] px-1 py-[1px] text-[7px] leading-none font-extrabold text-slate-300">
                     LV.{sk.level}
                   </span>
+                  {curModMeta && (
+                    <span className="ctr-font-mono bg-[#ff1e6e] px-1 py-[1px] text-[7px] leading-none font-black text-white">
+                      {curModMeta.short}
+                    </span>
+                  )}
                   {curBonus > 0 && (
                     <span className="ctr-font-mono bg-[#00e5ff] px-1 py-[1px] text-[7px] leading-none font-black text-[#06070b]">
                       OC +{curBonus}%
@@ -1162,9 +1206,27 @@ export function SkillPickerModal({
                   )}
                 </>
               }
-              description={def.description}
+              description={
+                previewSwapDef
+                  ? `→ [${previewSwapDef.name}]: ${previewSwapDef.description}`
+                  : previewModMeta
+                    ? `Infuse [${previewModMeta.name}]: ${previewModMeta.desc}`
+                    : def.description
+              }
               rightContent={
-                isShrineCd ? (
+                isShrineTransmute && previewSwapDef ? (
+                  <span className="ctr-font-mono border border-[#00e5ff] bg-[#00e5ff] px-1.5 py-0.5 text-[7.5px] leading-none font-black text-[#06070b]">
+                    → {previewSwapDef.archetype}
+                  </span>
+                ) : isSwap && previewSwapDef ? (
+                  <span className="ctr-font-mono border border-[#c084fc] bg-[#c084fc] px-1.5 py-0.5 text-[7.5px] leading-none font-black text-[#06070b]">
+                    REPLACE
+                  </span>
+                ) : isShrineMod && previewModMeta ? (
+                  <span className="ctr-font-mono border border-[#ff1e6e] bg-[#ff1e6e] px-1.5 py-0.5 text-[8px] leading-none font-black text-white">
+                    → {previewModMeta.short}
+                  </span>
+                ) : isShrineCd ? (
                   <span
                     className={`ctr-font-mono border px-1.5 py-0.5 text-[8px] leading-none font-black ${
                       cdBlocked

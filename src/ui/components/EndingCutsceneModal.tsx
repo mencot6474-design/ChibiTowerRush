@@ -5,6 +5,7 @@ import type { TowerRunState } from '../../game/GameTypes';
 import { soundFx } from '../../game/SoundFx';
 import type { GameController } from '../GameStore';
 import { CutsceneVideoOverlay } from './CutsceneVideoOverlay';
+import { useModalFocusTrap } from './Modal';
 import { SlantedButton, SlantedPlate } from './SlantedPlate';
 
 interface EndingCutsceneModalProps {
@@ -192,8 +193,10 @@ function EndingCinematicCanvas({
   onComplete: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
+  useModalFocusTrap(dialogRef, true, { onClose: () => onCompleteRef.current(), closeOnEscape: true });
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -716,10 +719,12 @@ function EndingCinematicCanvas({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="Tower Conquered Ending Cinematic"
-      className="pointer-events-auto absolute inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#05070e]"
+      className="pointer-events-auto absolute inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#05070e] outline-none"
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
       <div className="pointer-events-auto absolute top-3 right-3 z-50">

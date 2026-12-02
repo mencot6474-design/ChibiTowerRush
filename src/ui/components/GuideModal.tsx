@@ -78,13 +78,13 @@ const GUIDE_SLIDES: readonly GuideSlideMeta[] = [
         en: 'Equip 4 active Skills using AP + Turn Cooldown. Basic Strike is always ready (1 AP, 0 CD).',
       },
       {
-        id: 'Duplikat skill dari Gacha dipakai untuk Level Up (+5% power per Lv) agar damage makin tajam.',
-        en: 'Duplicate skill pulls fuel Level Ups (+5% power per Lv) to scale damage, Guard, and healing.',
+        id: 'Draft/Duplikat Skill di Reward, Shop, & Shrine langsung menaikkan Level (+3 LV & -CD) atau swap slot, plus Forge Mod (Broken, Momentum, Auto-Relay, 1st Strike, Echo).',
+        en: 'Draft/Duplicate Skills in Rewards, Shop & Shrine boost Mastery (+3 LV & -CD) or swap slots, plus Engineer Mods (Broken, Momentum, Auto-Relay, 1st Strike, Echo).',
       },
     ],
     tip: {
-      id: 'Gabungkan 1–2 skill 0-AP Catalyst dengan skill burst utama supaya Combo cepat menembus Milestone.',
-      en: 'Pair 1–2 zero-AP Catalysts with your main finisher so your Combo reaches Milestones fast.',
+      id: 'Semua 10 kartu SKILL memakai Combo Blend, plus skill Status-BURST (Curse/Bleed), 2× ACT Buff, & Self-HP Pact.',
+      en: 'All 10 SKILL cards feature Combo Blend, alongside Status-BURST finishers, 2× ACT Buff doublers, & Self-HP Pacts.',
     },
   },
   {
@@ -98,12 +98,12 @@ const GUIDE_SLIDES: readonly GuideSlideMeta[] = [
     activeShadow: '#f3e600',
     bullets: [
       {
-        id: 'Rangkai skill stat sama untuk Milestone (INT +1 AP · AGI -CD · STR Pierce · MHP Heal/Guard) hingga ×10 BREAK!',
-        en: 'Chain same-stat skills for Milestones (INT +1 AP · AGI -CD · STR Pierce · MHP Heal/Guard) up to ×10 BREAK!',
+        id: 'Rangkai stat sama hingga ×10 BREAK & ×20 OVERDRIVE RESET (Switch 0 AP, -2 CD, +1 AP)!',
+        en: 'Chain matching stats up to ×10 BREAK & ×20 OVERDRIVE RESET (0-AP Switch, -2 CD, +1 AP)!',
       },
       {
-        id: 'Ganti stat di ×2+ untuk memicu Cross-Combo (Guard Break + Bonus), dan ledakkan Sigil lewat serangan stat cocok.',
-        en: 'Swap stats at ×2+ for Cross-Combo (Guard Break + Bonus), and detonate enemy Sigils on matching hits.',
+        id: 'Cross di ×5+ memicu Guard Break (Exact ×5 = Hero Haste; Exact ×10 = True Break tembus Invuln Boss).',
+        en: 'Cross-Combo at ×5+ breaks Guard (Exact ×5 = Hero Haste; Exact ×10 = True Break vs Boss Invuln).',
       },
     ],
     tip: {

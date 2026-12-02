@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useModalFocusTrap } from './Modal';
 
 interface SummonCanvasVfxProps {
   maxRarity: number;
@@ -107,6 +108,8 @@ function drawTaperedSlash(
 
 export function SummonCanvasVfx({ maxRarity, reducedMotion, onSkip }: SummonCanvasVfxProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useModalFocusTrap(dialogRef, true, { onClose: onSkip, closeOnEscape: true });
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -317,11 +320,13 @@ export function SummonCanvasVfx({ maxRarity, reducedMotion, onSkip }: SummonCanv
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label="Summoning Animation"
       data-modal-dialog="gacha-summon"
-      className="pointer-events-auto absolute inset-0 z-50 overflow-hidden"
+      className="pointer-events-auto absolute inset-0 z-50 overflow-hidden outline-none"
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
       <button

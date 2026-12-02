@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { assetUrl } from '../../game/AssetUrl';
+import { useModalFocusTrap } from './Modal';
 
 export type CutsceneVideoId =
   | 'summon-standard'
@@ -26,6 +27,7 @@ export function CutsceneVideoOverlay({
   onComplete,
   onFallback,
 }: CutsceneVideoOverlayProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const finishedRef = useRef(false);
   const mountedRef = useRef(true);
@@ -36,6 +38,8 @@ export function CutsceneVideoOverlay({
     finishedRef.current = true;
     onComplete();
   };
+
+  useModalFocusTrap(dialogRef, !failed, { onClose: finishOnce, closeOnEscape: true });
 
   useEffect(() => {
     mountedRef.current = true;
@@ -88,9 +92,13 @@ export function CutsceneVideoOverlay({
 
   return (
     <div
-      role="presentation"
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-label={label ? `${label} Cutscene` : 'Cutscene Video'}
       onClick={finishOnce}
-      className={`pointer-events-auto absolute inset-0 ${zClass} overflow-hidden bg-[#05060a]`}
+      className={`pointer-events-auto absolute inset-0 ${zClass} overflow-hidden bg-[#05060a] outline-none`}
     >
       <video
         ref={videoRef}

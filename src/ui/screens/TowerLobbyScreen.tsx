@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { getPassiveById } from '../../game/AbilityCatalog';
 import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
 import { computeSquadResonance, getChibiById } from '../../game/ChibiCatalog';
@@ -15,12 +15,20 @@ import {
 } from '../../game/TowerSystemsCatalog';
 import type { GameController, LobbyUiState, RosterStatFilter } from '../GameStore';
 import { BottomNav } from '../components/BottomNav';
-import { ComboBookModal } from '../components/ComboBookModal';
-import { GuideModal } from '../components/GuideModal';
 import { LoginRewardModal } from '../components/LoginRewardModal';
 import { ModifierIcon, RelicIcon } from '../components/Icons';
 import { ModalBackdrop } from '../components/Modal';
 import { getChibiCardTheme, rarityTileClasses } from '../components/Rarity';
+
+const ComboBookModal = lazy(() =>
+  import('../components/ComboBookModal').then((m) => ({ default: m.ComboBookModal })),
+);
+const GuideModal = lazy(() =>
+  import('../components/GuideModal').then((m) => ({ default: m.GuideModal })),
+);
+const LeaderboardModal = lazy(() =>
+  import('../components/LeaderboardModal').then((m) => ({ default: m.LeaderboardModal })),
+);
 
 const LOADOUT_STAT_FILTERS: readonly RosterStatFilter[] = ['ALL', 'STR', 'AGI', 'INT', 'MHP'];
 
@@ -43,6 +51,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
   const [statFilter, setStatFilter] = useState<RosterStatFilter>('ALL');
   const [leadPassiveExpanded, setLeadPassiveExpanded] = useState(false);
   const [comboBookOpen, setComboBookOpen] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const combatPower = computeMetaCombatPower(save);
   const ownedIds = Object.keys(save.owned).sort((a, b) => {
     const ca = getChibiById(a);
@@ -181,8 +190,26 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
           </div>
         )}
 
-        {/* Floating Right-Edge Illustrated HUD Emblems: COMBO BOOK + 7-DAY LOGIN */}
-        <div className="mt-2.5 flex flex-col items-end gap-3 pr-0.5">
+        {/* Floating Left/Right HUD Emblems: RANK (Left) + COMBO BOOK & 7-DAY LOGIN (Right) */}
+        <div className="mt-2.5 flex items-start justify-between px-0.5">
+          <button
+            type="button"
+            aria-label="Open Global Tower Leaderboard"
+            onClick={() => setLeaderboardOpen(true)}
+            className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center hover:opacity-90"
+          >
+            <img
+              src={artUrl(ART_MANIFEST.uiKit.towerBtnRank)}
+              alt=""
+              aria-hidden="true"
+              className="h-full w-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.92)]"
+            />
+            <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#f3e600] italic uppercase">
+              RANK
+            </span>
+          </button>
+
+          <div className="flex flex-col items-end gap-3">
           <button
             type="button"
             aria-label="Open Combo Book Guide"
@@ -228,6 +255,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
               7-DAY
             </span>
           </button>
+          </div>
         </div>
       </header>
 
@@ -1394,8 +1422,26 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
         </ModalBackdrop>
       )}
 
-      <GuideModal open={lobbyUi.guideOpen} onClose={() => controller.toggleLobbyGuide(false)} />
-      <ComboBookModal open={comboBookOpen} onClose={() => setComboBookOpen(false)} />
+      {lobbyUi.guideOpen && (
+        <Suspense fallback={null}>
+          <GuideModal open={lobbyUi.guideOpen} onClose={() => controller.toggleLobbyGuide(false)} />
+        </Suspense>
+      )}
+      {comboBookOpen && (
+        <Suspense fallback={null}>
+          <ComboBookModal open={comboBookOpen} onClose={() => setComboBookOpen(false)} />
+        </Suspense>
+      )}
+      {leaderboardOpen && (
+        <Suspense fallback={null}>
+          <LeaderboardModal
+            open={leaderboardOpen}
+            save={save}
+            defaultDifficulty={activeDiff}
+            onClose={() => setLeaderboardOpen(false)}
+          />
+        </Suspense>
+      )}
       <LoginRewardModal
         open={lobbyUi.loginModalOpen}
         save={save}

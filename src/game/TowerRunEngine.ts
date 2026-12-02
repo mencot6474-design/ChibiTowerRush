@@ -1,4 +1,4 @@
-import { STARTER_SKILL_IDS, getPassiveById, getSkillById } from './AbilityCatalog';
+import { SKILL_CATALOG, STARTER_SKILL_IDS, getPassiveById, getSkillById } from './AbilityCatalog';
 import {
   getChibiById,
   getMaxLevelCapForStars,
@@ -24,6 +24,7 @@ import type {
   SectorRouteOption,
   ShopItem,
   SignalTier,
+  SkillSlotMod,
   TowerAnomalyId,
   TowerDifficulty,
   TowerPactId,
@@ -91,7 +92,7 @@ export function getStartingRunGold(startingFloor = 1): number {
 }
 
 /**
- * Jobmania-style continuous per-floor economy scaling (+14.5% per floor, uncapped for endless climbs)
+ * Continuous per-floor economy scaling (+14.5% per floor, uncapped for endless climbs)
  * so Shop, Tech Shrine, Reroll, and Salvage stay tightly proportioned to combat Coin income at every floor.
  */
 export function getSectorPriceScale(floor: number): number {
@@ -463,7 +464,7 @@ export type RelicOfferAction =
 
 /**
  * Converts inflated in-run Tower Coins into stable Lobby Meta Gold on extraction:
- * prevents deep-floor Shop coin inflation from flooding Lobby Gacha (Jobmania-style Dungeon Coin vs Meta Gold split).
+ * prevents deep-floor Shop coin inflation from flooding Lobby Gacha (Dungeon Coin vs Meta Gold split).
  */
 export function toMetaGoldReward(runGold: number, difficulty: TowerDifficulty = 'normal'): number {
   if (runGold <= 0) return 0;
@@ -575,7 +576,7 @@ export interface SectorPacingBeat {
 }
 
 /**
- * Jobmania-style 10-Floor Sector Pacing Blueprint (single source of truth for generator + Mini Pacing Strip UI).
+ * Structured 10-Floor Sector Pacing Blueprint (single source of truth for generator + Mini Pacing Strip UI).
  */
 export const SECTOR_PACING_BEATS: readonly SectorPacingBeat[] = [
   { pos: 1, tag: 'OPEN', anchor: 'opener', shortLabel: 'Loot' },
@@ -737,7 +738,7 @@ export function generateFloorChoices(
     enemyId: combatEnemyId,
   });
 
-  // Jobmania-style structured 10-Floor Sector Pacing:
+  // Structured 10-Floor Sector Pacing:
   // Slot 2 = Risk / Twist · Slot 3 = Economy / Sustain · Zero duplicate kinds on the same floor!
   let kind2: FloorNodeKind = 'event';
   let kind3: FloorNodeKind = 'treasure';
@@ -1057,6 +1058,84 @@ export function startTowerRun(
 }
 
 /**
+ * Picks a Skill Draft candidate weighted toward squad archetypes + SKILL cards
+ * and rarity >= 2, allowing duplicates to drop for in-run Mastery upgrades.
+ */
+function pickDraftSkillId(
+  run: Pick<TowerRunState, 'slots' | 'equippedSkills'>,
+  isBoss: boolean,
+  rng: () => number,
+): string {
+  const squadArchs = new Set<string>(
+    run.slots.map((s) => getChibiById(s.chibiId).archetype),
+  );
+  squadArchs.add('SKILL');
+  const pool = SKILL_CATALOG.filter((sk) =>
+    isBoss ? sk.rarity >= 2 && squadArchs.has(sk.archetype) : squadArchs.has(sk.archetype),
+  );
+  const candidates = pool.length > 0 ? pool : SKILL_CATALOG;
+  return candidates[Math.floor(rng() * candidates.length)].id;
+}
+
+/**
+ * Applies a drafted Skill ID: if already equipped, merges as a Duplicate Mastery upgrade
+ * (+3 LV / +15% power, plus -1T CD or +15% run bonus); otherwise swaps into `targetSlotIndex`
+ * while preserving existing Slot Mod & 50% of runBonusPct.
+ */
+export function applySkillDraftOrUpgrade(
+  equippedSkills: readonly CombatSkillSlot[],
+  skillId: string,
+  targetSlotIndex = 0,
+): { nextSkills: CombatSkillSlot[]; upgraded: boolean; skillName: string } {
+  const def = getSkillById(skillId);
+  const dupIdx = equippedSkills.findIndex((s) => s.skillId === skillId);
+  if (dupIdx !== -1) {
+    const nextSkills = equippedSkills.map((sk, idx) => {
+      if (idx !== dupIdx) return sk;
+      const canDropCd = getEffectiveSkillCooldown(def.cooldown, sk) > 1;
+      return {
+        ...sk,
+        level: sk.level + 3,
+        cooldownReduction: canDropCd ? (sk.cooldownReduction ?? 0) + 1 : sk.cooldownReduction,
+        runBonusPct: canDropCd ? sk.runBonusPct : sk.runBonusPct + 15,
+      };
+    });
+    return { nextSkills, upgraded: true, skillName: def.name };
+  }
+  const safeIdx = Math.max(0, Math.min(equippedSkills.length - 1, targetSlotIndex));
+  const nextSkills = equippedSkills.map((sk, idx) =>
+    idx === safeIdx
+      ? {
+          skillId,
+          level: 2,
+          currentCooldown: 0,
+          runBonusPct: Math.round((sk.runBonusPct ?? 0) * 0.5),
+          mod: sk.mod,
+        }
+      : sk,
+  );
+  return { nextSkills, upgraded: false, skillName: def.name };
+}
+
+export function getShrineTransmutedSkillId(
+  run: Pick<TowerRunState, 'floor' | 'runSeed' | 'slots' | 'equippedSkills'>,
+  skillIndex: number,
+): string {
+  const equippedIds = new Set(run.equippedSkills.map((s) => s.skillId));
+  const squadArchs = new Set<string>(
+    run.slots.map((s) => getChibiById(s.chibiId).archetype),
+  );
+  squadArchs.add('SKILL');
+  const preferred = SKILL_CATALOG.filter(
+    (sk) => !equippedIds.has(sk.id) && sk.rarity >= 2 && squadArchs.has(sk.archetype),
+  );
+  const unowned = SKILL_CATALOG.filter((sk) => !equippedIds.has(sk.id) && sk.rarity >= 2);
+  const pool = preferred.length > 0 ? preferred : unowned.length > 0 ? unowned : SKILL_CATALOG;
+  const seed = ((run.runSeed ?? 1) + run.floor * 29 + skillIndex * 13) >>> 0;
+  return pool[seed % pool.length].id;
+}
+
+/**
  * Dynamic 10-type Victory Boon Pool — always drafts 3 distinct, build-defining options!
  */
 function buildRewardBoons(run: TowerRunState, isBoss: boolean, rng: () => number): RewardBoon[] {
@@ -1103,6 +1182,20 @@ function buildRewardBoons(run: TowerRunState, isBoss: boolean, rng: () => number
     name: `Blessing: ${randBless.name}`,
     description: randBless.shortDesc,
     value: randBless.defaultCharges,
+  });
+  const draftId = pickDraftSkillId(run, isBoss, rng);
+  const draftDef = getSkillById(draftId);
+  const dupSlot = run.equippedSkills.find((s) => s.skillId === draftId);
+  const dupCanCd = dupSlot ? getEffectiveSkillCooldown(draftDef.cooldown, dupSlot) > 1 : false;
+  slot1Pool.push({
+    id: `boon-draft-skill-${draftId}`,
+    kind: 'draftSkill',
+    skillId: draftId,
+    name: dupSlot ? `Master: ${draftDef.name} (+3 LV)` : `Draft: ${draftDef.name}`,
+    description: dupSlot
+      ? `Duplicate! ${draftDef.name} → LV.${dupSlot.level + 3} (+15% Power${dupCanCd ? ' & -1T CD' : ' & +15% Bonus'}).`
+      : `Swap 1 slot → ${draftDef.name} (LV.2, keeps Mod & 50% Bonus).`,
+    value: dupSlot ? 3 : 2,
   });
   const boon1 = slot1Pool[Math.floor(rng() * slot1Pool.length)];
 
@@ -1278,6 +1371,22 @@ function buildShopItems(run: TowerRunState, rng: () => number): ShopItem[] {
     });
   }
 
+  const shopDraftId = pickDraftSkillId(run, isBlackMarket, rng);
+  const shopDraftDef = getSkillById(shopDraftId);
+  const shopDup = run.equippedSkills.find((s) => s.skillId === shopDraftId);
+  items.push({
+    id: `shop-draft-${shopDraftId}`,
+    kind: 'draftSkill',
+    skillId: shopDraftId,
+    name: shopDup ? `Master: ${shopDraftDef.name}` : `Scroll: ${shopDraftDef.name}`,
+    description: shopDup
+      ? `Duplicate Upgrade: ${shopDraftDef.name} +3 LV (+15% Power / -1T CD).`
+      : `Replace 1 slot with ${shopDraftDef.name} (LV.2, keeps Mod).`,
+    cost: applyPriceModifier(run, 75),
+    value: shopDup ? 3 : 2,
+    sold: false,
+  });
+
   return items;
 }
 
@@ -1285,8 +1394,35 @@ export function getShrinePrices(run: Pick<TowerRunState, 'floor' | 'curses' | 'a
   return {
     train: applyPriceModifier(run, 70),
     forgeCd: applyPriceModifier(run, 85),
+    forgeMod: applyPriceModifier(run, 95),
+    transmuteSkill: applyPriceModifier(run, 75),
     purify: applyPriceModifier(run, 55),
   };
+}
+
+export const SKILL_MOD_LABELS: Record<SkillSlotMod, { short: string; name: string; desc: string }> = {
+  broken: { short: 'BRK', name: 'Broken', desc: '-1 AP Cost (min 0 AP)' },
+  momentum: { short: 'MOM', name: 'Momentum', desc: '+15% Power per cast in battle (max +75%)' },
+  autoRelay: { short: 'RLY', name: 'Auto-Relay', desc: 'Auto-cast @ 50% power on Switch if CD=0' },
+  firstStrike: { short: '1ST', name: 'First Strike', desc: 'Auto-cast @ 65% power at Turn 1 start' },
+  echo: { short: 'ECH', name: 'Echo', desc: '+1 extra Combo stack when cast' },
+};
+
+export function getShrineSkillModForSlot(
+  run: Pick<TowerRunState, 'floor' | 'runSeed' | 'equippedSkills'>,
+  skillIndex: number,
+): SkillSlotMod {
+  const slot = run.equippedSkills[skillIndex];
+  if (!slot) return 'echo';
+  const def = getSkillById(slot.skillId);
+  const candidates: SkillSlotMod[] = ['momentum', 'autoRelay', 'firstStrike', 'echo'];
+  if (def.apCost >= 1 && !def.consumeAllAp) {
+    candidates.unshift('broken');
+  }
+  const filtered = candidates.filter((m) => m !== slot.mod);
+  const pool = filtered.length > 0 ? filtered : candidates;
+  const seed = ((run.runSeed ?? 1) + run.floor * 31 + skillIndex * 17) >>> 0;
+  return pool[seed % pool.length];
 }
 
 function buildSectorRouteChoices(run: TowerRunState, rng: () => number): SectorRouteOption[] {
@@ -1751,7 +1887,7 @@ export function resolveVaultAction(
 
 export function resolveShrineAction(
   run: TowerRunState,
-  action: 'train' | 'forgeCd' | 'transmuteRelic' | 'purify' | 'embraceCurse' | 'leave',
+  action: 'train' | 'forgeCd' | 'forgeMod' | 'transmuteSkill' | 'transmuteRelic' | 'purify' | 'embraceCurse' | 'leave',
   skillIndex = 0,
   rng?: () => number,
 ): TowerRunState {
@@ -1805,6 +1941,38 @@ export function resolveShrineAction(
       equippedSkills: nextSkills,
       shrineUsedServices: [...used, 'forgeCd'],
       lastEventMessage: `Cooldown Forged: ${def.name} (-1T Base CD)!`,
+    };
+  }
+
+  if (action === 'forgeMod') {
+    if (run.gold < prices.forgeMod || run.equippedSkills.length === 0) return run;
+    const safeIdx = Math.max(0, Math.min(run.equippedSkills.length - 1, skillIndex));
+    const slot = run.equippedSkills[safeIdx];
+    const def = getSkillById(slot.skillId);
+    const nextMod = getShrineSkillModForSlot(run, safeIdx);
+    const nextSkills = run.equippedSkills.map((sk, i) => (i === safeIdx ? { ...sk, mod: nextMod } : sk));
+    const modMeta = SKILL_MOD_LABELS[nextMod];
+    return {
+      ...run,
+      gold: run.gold - prices.forgeMod,
+      equippedSkills: nextSkills,
+      shrineUsedServices: [...used, 'forgeMod'],
+      lastEventMessage: `Trait Infused: ${def.name} → [${modMeta.name}] (${modMeta.desc})!`,
+    };
+  }
+
+  if (action === 'transmuteSkill') {
+    if (run.gold < prices.transmuteSkill || run.equippedSkills.length === 0) return run;
+    const safeIdx = Math.max(0, Math.min(run.equippedSkills.length - 1, skillIndex));
+    const oldDef = getSkillById(run.equippedSkills[safeIdx].skillId);
+    const nextSkillId = getShrineTransmutedSkillId(run, safeIdx);
+    const { nextSkills, skillName } = applySkillDraftOrUpgrade(run.equippedSkills, nextSkillId, safeIdx);
+    return {
+      ...run,
+      gold: run.gold - prices.transmuteSkill,
+      equippedSkills: nextSkills,
+      shrineUsedServices: [...used, 'transmuteSkill'],
+      lastEventMessage: `Skill Transmuted: ${oldDef.name} → ${skillName} (LV.2)!`,
     };
   }
 
@@ -1928,7 +2096,7 @@ export function fleeCombat(run: TowerRunState, rng?: () => number): TowerRunStat
     ? run.roomChoices.filter((c) => c.id !== escapedChoiceId)
     : run.roomChoices.filter((c) => c.kind !== 'combat' && c.kind !== 'elite');
 
-  // Jobmania-style anti-skip: fleeing returns to the SAME floor's remaining nodes (never grants free floor progress).
+  // Tactical anti-skip: fleeing returns to the SAME floor's remaining nodes (never grants free floor progress).
   if (remainingChoices.length > 0) {
     return {
       ...run,
@@ -2197,7 +2365,7 @@ function buildFinalRunSummary(
 }
 
 /**
- * Jobmania-style Safe Extraction (100% Resource Retention):
+ * Safe Extraction (100% Resource Retention):
  * Available at Safehouse Rest, Post-Boss Sector Route Fork, Ending/Ascension, and Extraction Beacon Event.
  */
 export function safeExtractFromRun(run: TowerRunState): TowerRunState {
@@ -2230,7 +2398,7 @@ export function resolveCombatDefeat(run: TowerRunState): TowerRunState {
 }
 
 /**
- * Forced Abort from Menu outside safe points: applies Jobmania-style resource penalty
+ * Forced Abort from Menu outside safe points: applies standard resource penalty
  * (50% during combat to prevent rage-abort cheesing defeat; 70% Gold/Essence & 65% Gems/Mats outside combat, 0 Depth Gems).
  */
 export function retreatFromRun(run: TowerRunState): TowerRunState {
@@ -2252,6 +2420,7 @@ export function pickRewardBoon(
   run: TowerRunState,
   boonId: string | null,
   rng?: () => number,
+  skillIndex?: number,
 ): TowerRunState {
   if (run.phase !== 'reward') return run;
   let nextGold = run.gold;
@@ -2282,6 +2451,12 @@ export function pickRewardBoon(
         i === idx ? { ...sk, cooldownReduction: (sk.cooldownReduction ?? 0) + boon.value } : sk,
       );
       msg = `Tuned ${getSkillById(run.equippedSkills[idx].skillId).name} (-1T Base CD)!`;
+    } else if (boon.kind === 'draftSkill' && boon.skillId) {
+      const res = applySkillDraftOrUpgrade(run.equippedSkills, boon.skillId, skillIndex ?? boon.skillIndex ?? 0);
+      nextSkills = res.nextSkills;
+      msg = res.upgraded
+        ? `Mastery Upgraded: ${res.skillName} (+3 LV)!`
+        : `Skill Swapped → ${res.skillName} (LV.2)!`;
     } else if (boon.kind === 'statBoost' || boon.kind === 'cursePower') {
       nextStatBonus += boon.value;
       msg = `Gained +${boon.value}% All Stats!`;
@@ -2567,6 +2742,8 @@ export function buyShopItem(run: TowerRunState, itemId: string, skillIndex = 0):
     nextSkills = run.equippedSkills.map((sk, i) =>
       i === safeIdx ? { ...sk, cooldownReduction: (sk.cooldownReduction ?? 0) + 1 } : sk,
     );
+  } else if (item.kind === 'draftSkill' && item.skillId) {
+    nextSkills = applySkillDraftOrUpgrade(run.equippedSkills, item.skillId, skillIndex).nextSkills;
   } else if (item.kind === 'purifyCurse') {
     nextCurses = removeOneRunCurse(nextCurses).next;
   } else if (item.kind === 'blessing' && item.blessingId) {
@@ -2950,22 +3127,64 @@ export function serializeTowerRun(run: TowerRunState): string {
   return JSON.stringify({ version: RUN_SAVE_VERSION, run });
 }
 
+function migrateTowerRunV1ToV2(raw: Partial<TowerRunState>): Partial<TowerRunState> {
+  const floor = Math.max(1, Math.floor(Number(raw.floor) || 1));
+  const runLevel = Math.max(1, Math.floor(Number(raw.runLevel) || 1));
+  const backdropId = typeof raw.backdropId === 'string' && raw.backdropId ? raw.backdropId : getChapterBackdropId(floor);
+  return {
+    ...raw,
+    floor,
+    chapter: Math.max(1, Math.floor(Number(raw.chapter) || Math.ceil(floor / 10))),
+    backdropId,
+    difficulty: raw.difficulty === 'nightmare' ? 'nightmare' : 'normal',
+    startingFloor: Math.max(1, Math.floor(Number(raw.startingFloor) || 1)),
+    floorsCleared: Math.max(0, Math.floor(Number(raw.floorsCleared) || Math.max(0, floor - 1))),
+    combatWins: Math.max(0, Math.floor(Number(raw.combatWins) || 0)),
+    ascensionCycle: Math.max(0, Math.floor(Number(raw.ascensionCycle) || 0)),
+    ascensionModifiers: Array.isArray(raw.ascensionModifiers) ? raw.ascensionModifiers : [],
+    activePacts: Array.isArray(raw.activePacts) ? raw.activePacts : [],
+    activeAnomalies: Array.isArray(raw.activeAnomalies) ? raw.activeAnomalies : [],
+    prevFloorKinds: Array.isArray(raw.prevFloorKinds) ? raw.prevFloorKinds : [],
+    curses: Array.isArray(raw.curses) ? raw.curses : [],
+    blessings: Array.isArray(raw.blessings) ? raw.blessings : [],
+    visitedBackdrops: Array.isArray(raw.visitedBackdrops) && raw.visitedBackdrops.length > 0 ? raw.visitedBackdrops : [backdropId],
+    pendingRouteChoices: Array.isArray(raw.pendingRouteChoices) ? raw.pendingRouteChoices : [],
+    shrineUsedServices: Array.isArray(raw.shrineUsedServices) ? raw.shrineUsedServices : [],
+    pendingRelicOffers: Array.isArray(raw.pendingRelicOffers) ? raw.pendingRelicOffers : [],
+    runLevel,
+    maxLevelCap: Math.max(runLevel, Math.floor(Number(raw.maxLevelCap) || 50)),
+    exp: Math.max(0, Math.floor(Number(raw.exp) || 0)),
+    expToNext: Math.max(1, Math.floor(Number(raw.expToNext) || getExpToNextLevel(runLevel))),
+    encounteredEnemyIds: Array.isArray(raw.encounteredEnemyIds) ? raw.encounteredEnemyIds : [],
+    roomChoices: Array.isArray(raw.roomChoices) ? raw.roomChoices : [],
+    rewardBoons: Array.isArray(raw.rewardBoons) ? raw.rewardBoons : [],
+    rewardRelicId: raw.rewardRelicId ?? null,
+    shopItems: Array.isArray(raw.shopItems) ? raw.shopItems : [],
+    activeEventId: raw.activeEventId ?? null,
+    lastEventMessage: raw.lastEventMessage ?? null,
+    summary: null,
+  };
+}
+
 function parseTowerRunStrict(rawJson: string): ParseTowerRunOutcome {
   try {
     const parsed = JSON.parse(rawJson) as { version?: unknown; run?: Partial<TowerRunState> };
     if (!parsed || typeof parsed !== 'object') return { ok: false, reason: 'corrupted' };
-    const ver = Number(parsed.version);
+    let ver = Math.floor(Number(parsed.version));
     if (!Number.isFinite(ver) || ver < 1) {
       return { ok: false, reason: 'corrupted' };
     }
     if (ver > RUN_SAVE_VERSION) {
       return { ok: false, reason: 'newer_version', detectedVersion: ver };
     }
-    if (ver !== RUN_SAVE_VERSION) {
-      return { ok: false, reason: 'corrupted' };
-    }
-    const r = parsed.run;
+    let r = parsed.run;
     if (!r || typeof r !== 'object') return { ok: false, reason: 'corrupted' };
+    while (ver < RUN_SAVE_VERSION) {
+      if (ver === 1) {
+        r = migrateTowerRunV1ToV2(r);
+      }
+      ver += 1;
+    }
     if (r.phase === 'summary' || !r.phase) return { ok: false, reason: 'corrupted' };
     if (!Array.isArray(r.slots) || r.slots.length !== 3) return { ok: false, reason: 'corrupted' };
     if (!Array.isArray(r.equippedSkills) || r.equippedSkills.length === 0) return { ok: false, reason: 'corrupted' };

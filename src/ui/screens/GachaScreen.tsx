@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { SKILL_CATALOG, getSkillById } from '../../game/AbilityCatalog';
 import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
 import { CHIBI_CATALOG, getChibiById } from '../../game/ChibiCatalog';
@@ -21,7 +21,7 @@ import type { GameController, LobbyUiState } from '../GameStore';
 import { BottomNav } from '../components/BottomNav';
 import { CutsceneVideoOverlay } from '../components/CutsceneVideoOverlay';
 import { EquipmentIcon, SkillIcon } from '../components/Icons';
-import { ModalBackdrop } from '../components/Modal';
+import { ModalBackdrop, useModalFocusTrap } from '../components/Modal';
 import { SummonCanvasVfx } from '../components/SummonCanvasVfx';
 
 interface GachaScreenProps {
@@ -108,6 +108,11 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
         : lobbyUi.lastPullResults.length;
 
   const showRevealModal = !lobbyUi.gachaSummoning && activeResultsCount > 0;
+  const revealDialogRef = useRef<HTMLDivElement | null>(null);
+  useModalFocusTrap(revealDialogRef, showRevealModal, {
+    onClose: controller.clearPullResults,
+    closeOnEscape: true,
+  });
 
   const highestRarity =
     category === 'equip'
@@ -743,11 +748,13 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
 
         return (
           <div
+            ref={revealDialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label="Summon Reveal Results"
             data-modal-dialog="gacha-results"
-            className="pointer-events-auto absolute inset-0 z-45 flex h-full w-full flex-col overflow-hidden bg-[#060911]/97 text-white"
+            className="pointer-events-auto absolute inset-0 z-45 flex h-full w-full flex-col overflow-hidden bg-[#060911]/97 text-white outline-none"
           >
             <img
               src={artUrl(ART_MANIFEST.uiKit.gachaBgCosmic)}
@@ -982,32 +989,48 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
               )}
             </div>
 
-            <div className="relative z-10 flex shrink-0 items-center gap-3 border-t border-white/15 bg-[#07080d]/90 px-3.5 py-3">
+            <div className="relative z-10 flex shrink-0 flex-col gap-2 border-t border-white/15 bg-[#07080d]/92 px-3.5 py-2.5">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={!canAgain}
+                  onClick={() => triggerPull(againCount)}
+                  className={`ns-skill-btn-lvup flex flex-1 items-center justify-center transition ${
+                    canAgain ? 'cursor-pointer hover:brightness-125 active:scale-95' : 'cursor-not-allowed opacity-45 grayscale'
+                  }`}
+                >
+                  <span className="ns-font-comic flex items-center gap-1.5 text-xs font-black tracking-wide text-white italic uppercase">
+                    <span>SUMMON ×{againCount}</span>
+                    {againCost > 0 && (
+                      <>
+                        <img src={artUrl(pullCurrIcon)} className="h-3.5 w-3.5 object-contain" alt="" />
+                        <span className="text-[#f3e600]">{againCost}</span>
+                      </>
+                    )}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={controller.clearPullResults}
+                  className="ns-equip-btn-enhance flex flex-1 items-center justify-center transition hover:brightness-105 active:scale-95"
+                >
+                  <span className="ns-font-comic text-xs font-black tracking-wider text-[#070709] italic uppercase">
+                    CONFIRM
+                  </span>
+                </button>
+              </div>
+
               <button
                 type="button"
-                disabled={!canAgain}
-                onClick={() => triggerPull(againCount)}
-                className={`ns-skill-btn-lvup flex flex-1 items-center justify-center transition ${
-                  canAgain ? 'cursor-pointer hover:brightness-125 active:scale-95' : 'cursor-not-allowed opacity-45 grayscale'
-                }`}
+                onClick={() => controller.autoEquipAfterGacha(category, true)}
+                className="inline-flex h-9 w-full -skew-x-8 items-center justify-center border-2 border-[#06070b] bg-[#00e5ff] px-3 text-[#06070b] shadow-[3px_3px_0_#ff1e5a] transition hover:brightness-110 active:scale-95"
               >
-                <span className="ns-font-comic flex items-center gap-1.5 text-xs font-black tracking-wide text-white italic uppercase">
-                  <span>SUMMON ×{againCount}</span>
-                  {againCost > 0 && (
-                    <>
-                      <img src={artUrl(pullCurrIcon)} className="h-3.5 w-3.5 object-contain" alt="" />
-                      <span className="text-[#f3e600]">{againCost}</span>
-                    </>
-                  )}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={controller.clearPullResults}
-                className="ns-equip-btn-enhance flex flex-1 items-center justify-center transition hover:brightness-105 active:scale-95"
-              >
-                <span className="ns-font-comic text-xs font-black tracking-wider text-[#070709] italic uppercase">
-                  CONFIRM
+                <span className="ns-font-comic skew-x-8 text-[11.5px] leading-none font-black tracking-wider italic uppercase">
+                  {category === 'unit'
+                    ? 'AUTO-EQUIP TOP 3 SQUAD & GO TOWER ›'
+                    : category === 'equip'
+                      ? 'AUTO-EQUIP BEST GEAR & GO TOWER ›'
+                      : 'AUTO-EQUIP BEST SKILLS & GO TOWER ›'}
                 </span>
               </button>
             </div>

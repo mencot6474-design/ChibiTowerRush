@@ -12,6 +12,7 @@ import {
   applyRunCompletion,
   autoEquipBestGear,
   autoEquipBestSkills,
+  autoEquipBestTeam,
   awakenChibi,
   buyShopMaterial,
   claimSevenDayLoginReward,
@@ -295,11 +296,18 @@ describe('MetaEngine (Equipment, Skill Loadout, Gacha & Save Migration)', () => 
     expect(getEquippedGearBySlot(v2Res.save, 'weapon')?.uid).toBe('fixture-wpn-1');
   });
 
-  it('supports Meta Shop (2500 Gems), 6-material ★6 Crafting, 3x ★6 -> ★7 Fusion with consumption, and re-crafting ★6', () => {
+  it('supports Meta Shop (1250 Gems), 6-material ★6 Crafting (50% nerfed mats), 3x ★6 -> ★7 Fusion with consumption, and re-crafting ★6', () => {
     expect(META_SHOP_MATERIALS).toHaveLength(3);
+    expect(META_SHOP_MATERIAL_GEM_PRICE).toBe(1250);
     expect(SIX_STAR_RECIPES).toHaveLength(21);
     for (const r of SIX_STAR_RECIPES) {
       expect(r.ingredients).toHaveLength(6);
+      expect(r.ingredients[0].count).toBe(4);
+      expect(r.ingredients[1].count).toBe(4);
+      expect(r.ingredients[2].count).toBe(60);
+      expect(r.ingredients[3].count).toBe(45);
+      expect(r.ingredients[4].count).toBe(30);
+      expect(r.ingredients[5].count).toBe(1);
     }
 
     let save = { ...createInitialMetaSave(), gold: 150000, gems: 10000 };
@@ -457,21 +465,23 @@ describe('MetaEngine (Equipment, Skill Loadout, Gacha & Save Migration)', () => 
     expect(save.nightmareUnlocked).toBe(true);
 
     save = applyRunCompletion(save, {
-      reachedFloor: 37,
+      reachedFloor: 169,
       difficulty: 'nightmare',
-      defeatedBosses: 3,
+      defeatedBosses: 16,
       earnedGold: 900,
       earnedGems: 300,
       earnedEssence: 120,
       encounteredEnemyIds: [],
       victory: false,
     });
-    expect(save.nightmareBestFloor).toBe(37);
+    expect(save.bestFloor).toBe(120);
+    expect(save.nightmareBestFloor).toBe(169);
 
     const reloaded = loadMetaSaveSafe(serializeMetaSave(save));
     expect(reloaded.status).toBe('ok');
     expect(reloaded.save.nightmareUnlocked).toBe(true);
-    expect(reloaded.save.nightmareBestFloor).toBe(37);
+    expect(reloaded.save.bestFloor).toBe(120);
+    expect(reloaded.save.nightmareBestFloor).toBe(169);
   });
 
   it('sanitizes unknown inheritedPassiveId on load while preserving valid passives (save-systems)', () => {
@@ -573,5 +583,76 @@ describe('MetaEngine (Equipment, Skill Loadout, Gacha & Save Migration)', () => 
     expect(v2Res.status).toBe('ok');
     expect(v2Res.save.tutorialStage).toBe('done');
     expect(v2Res.save.tutorialRewardClaimed).toBe(true);
+  });
+
+  it('stores Squad Chibis and Artifact per LoadoutPreset and preserves backward compatibility', () => {
+    let save = {
+      ...createInitialMetaSave(),
+      gold: 50000,
+      gems: 5000,
+      artifactShards: 100,
+    };
+    // Unlock extra Chibis & Artifacts
+    save = pullGacha(save, 'premium', 10, () => 0.15).save;
+    const f1 = forgeArtifact(save, () => 0.0);
+    save = f1.save;
+    const f2 = forgeArtifact(save, () => 0.9);
+    save = f2.save;
+    expect(save.unlockedArtifactIds.length).toBe(2);
+
+    const extraChibi = Object.keys(save.owned).find((id) => !save.teamIds.includes(id))!;
+    expect(extraChibi).toBeDefined();
+
+    const p0Team = [...save.teamIds];
+    const p0Art = save.equippedArtifactId;
+    expect(p0Art).toBe(f1.relicId);
+
+    // Switch to Preset 2, change Squad Lead + Artifact
+    save = setActivePreset(save, 1);
+    save = setTeamSlot(save, 0, extraChibi);
+    save = setEquippedArtifact(save, f2.relicId);
+    expect(save.teamIds[0]).toBe(extraChibi);
+    expect(save.equippedArtifactId).toBe(f2.relicId);
+
+    // Switch back to Preset 1 — original Squad + Artifact restored
+    save = setActivePreset(save, 0);
+    expect(save.teamIds).toEqual(p0Team);
+    expect(save.equippedArtifactId).toBe(p0Art);
+
+    // Round-trip save/load preserves per-preset squads & artifacts
+    const reloaded = loadMetaSave(serializeMetaSave(save));
+    expect(reloaded.teamIds).toEqual(p0Team);
+    expect(reloaded.equippedArtifactId).toBe(p0Art);
+    const reloadedP2 = setActivePreset(reloaded, 1);
+    expect(reloadedP2.teamIds[0]).toBe(extraChibi);
+    expect(reloadedP2.equippedArtifactId).toBe(f2.relicId);
+
+    // ★7 Fusion sanitizes any sacrificed ★6 parked in an inactive preset
+    const sacIds: [string, string, string] = [
+      SIX_STAR_CHIBI_IDS[0],
+      SIX_STAR_CHIBI_IDS[1],
+      SIX_STAR_CHIBI_IDS[2],
+    ];
+    let sacSave = setActivePreset(reloaded, 1);
+    for (const sid of sacIds) {
+      sacSave = {
+        ...sacSave,
+        owned: {
+          ...sacSave.owned,
+          [sid]: { chibiId: sid, stars: 6, shards: 0, inheritedPassiveId: null },
+        },
+      };
+    }
+    sacSave = setTeamSlot(sacSave, 1, sacIds[0]);
+    sacSave = setActivePreset(sacSave, 0); // Preset 2 now inactive with sacIds[0]
+    const fused = fuseSevenStarChibi(sacSave, SEVEN_STAR_CHIBI_IDS[0], sacIds);
+    expect(fused.fused).toBe(true);
+    const afterFusionP2 = setActivePreset(fused.save, 1);
+    expect(afterFusionP2.teamIds.every((id) => Boolean(fused.save.owned[id]))).toBe(true);
+
+    // autoEquipBestTeam equips highest-tier owned Chibis into both teamIds & active preset
+    const autoTeamSave = autoEquipBestTeam(fused.save);
+    expect(autoTeamSave.teamIds).toContain(SEVEN_STAR_CHIBI_IDS[0]);
+    expect(autoTeamSave.presets[autoTeamSave.activePresetIndex].teamIds).toEqual(autoTeamSave.teamIds);
   });
 });

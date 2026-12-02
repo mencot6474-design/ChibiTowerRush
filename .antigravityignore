@@ -1,0 +1,13 @@
+node_modules/
+dist/
+build/
+.git/
+*.min.js
+*.map
+*.png
+*.jpg
+*.webp
+*.mp3
+*.ogg
+*.mp4
+*.zip

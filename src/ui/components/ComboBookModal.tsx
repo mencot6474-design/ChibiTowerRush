@@ -821,8 +821,8 @@ export function ComboBookModal({ open, onClose }: ComboBookModalProps) {
               </div>
               <div className="mt-2 flex flex-wrap gap-1">
                 {(lang === 'id'
-                  ? ['HAPUS BUFF', 'PIERCE 2T', 'DIZZY 1T', '-1 CD', 'SWITCH 0 AP']
-                  : ['DISPEL BUFFS', 'PIERCE 2T', 'DIZZY 1T', '-1 CD', '0-AP SWITCH']
+                  ? ['EXACT ×5 HASTE', 'EXACT ×10 TRUE BREAK', 'HAPUS BUFF', 'PIERCE 2T', '×20 OVERDRIVE (-2 CD +1 AP)']
+                  : ['EXACT ×5 HASTE', 'EXACT ×10 TRUE BREAK', 'DISPEL BUFFS', 'PIERCE 2T', '×20 OVERDRIVE (-2 CD +1 AP)']
                 ).map((tag) => (
                   <span
                     key={tag}

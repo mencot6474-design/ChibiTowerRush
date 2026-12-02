@@ -6,6 +6,7 @@ import type { CombatSkillSlot, EquippedChibiSlot, OwnedEquipmentItem, PassiveTri
 import {
   COMBAT_ACTION_PACING_SEC,
   castEquippedSkill,
+  chooseAutoCombatAction,
   computeCombatEventSchedule,
   countSkillComboSteps,
   createCombatState,
@@ -17,12 +18,15 @@ import {
   getCombatSigils,
   getComboMilestoneThresholds,
   getComboPowerMultiplier,
+  getEffectiveSkillApCost,
+  getEnemyIntentPreview,
   getSkillCombatPreview,
   getSwitchShatterPreview,
   switchActiveChibi,
   toEchoPassive,
   useBasicAttack,
 } from '../src/game/CombatEngine';
+import { resolveShrineAction, startTowerRun } from '../src/game/TowerRunEngine';
 
 function makeSlots(): [EquippedChibiSlot, EquippedChibiSlot, EquippedChibiSlot] {
   return [
@@ -683,7 +687,7 @@ describe('CombatEngine (Skill Bar + Equipment Modifiers)', () => {
     expect(state.secondChanceCharges).toBe(0);
   });
 
-  it('keeps Combo separate from Jobmania Sigils, stacks Sigils on enemy persistently, and detonates on matching stat damage', () => {
+  it('keeps Combo separate from Sigils, stacks Sigils on enemy persistently, and detonates on matching stat damage', () => {
     // Slot 0: azure-esper (INT), Slot 1: solar-striker (STR, Switch = Crimson Rush STR dmg), Slot 2: frost-vanguard (MHP, Switch = Iron Aegis Guard only)
     const slots: [EquippedChibiSlot, EquippedChibiSlot, EquippedChibiSlot] = [
       { chibiId: 'azure-esper', stars: 1, inheritedPassiveId: null },
@@ -733,18 +737,18 @@ describe('CombatEngine (Skill Bar + Equipment Modifiers)', () => {
     state = castEquippedSkill(state, 1, () => 0.5); // +2 STR Sigil -> 7 total
     expect(state.enemy.statuses.strSigil).toBe(7);
 
-    // 3. Switching to frost-vanguard (Iron Aegis = Guard +2 MHP Sigil, NO MHP damage) must NOT waste MHP Sigils and adds +2 MHP Sigil!
+    // 3. Switching to frost-vanguard (Iron Aegis = Guard +2 MHP Sigil + Prism Pact +1 MHP Sigil = +3)
     expect(getSwitchShatterPreview(state, 2).stacks).toBe(0);
     state = switchActiveChibi(state, 2, () => 0.5);
-    expect(state.enemy.statuses.mhpSigil).toBe(4);
+    expect(state.enemy.statuses.mhpSigil).toBe(5);
     expect(state.enemy.statuses.strSigil).toBe(7);
 
-    // 4. Switching to solar-striker (Crimson Rush = STR dmg) DETONATES all 7 STR Sigils & pierces Guard!
+    // 4. Switching to solar-striker (Crimson Rush = STR dmg) DETONATES all 7 STR Sigils & pierces Guard, then Prism Pact plants +1 STR Sigil!
     expect(getSwitchShatterPreview(state, 1)).toEqual({ stat: 'STR', stacks: 7, bonusPct: 140, isOmni: false });
     const guardBefore = state.enemy.guard;
     const afterDetonate = switchActiveChibi(state, 1, () => 0.5);
-    expect(afterDetonate.enemy.statuses.strSigil).toBeUndefined();
-    expect(afterDetonate.enemy.statuses.mhpSigil).toBe(4); // untouched!
+    expect(afterDetonate.enemy.statuses.strSigil).toBe(1);
+    expect(afterDetonate.enemy.statuses.mhpSigil).toBe(5); // untouched!
     expect(
       afterDetonate.lastEvents.some(
         (e) =>
@@ -789,14 +793,14 @@ describe('CombatEngine (Skill Bar + Equipment Modifiers)', () => {
     state = castEquippedSkill(state, 0, () => 0.5); // +2 MHP Sigil
     expect(state.enemy.statuses.mhpSigil).toBe(2);
 
-    // Switch to Slot 1 (Sigil Overcharge +50% + Iron Aegis +2 MHP Combo hits MHP x4 minor +1 MHP Sigil & +2 MHP Sigil -> 5 total!)
+    // Switch to Slot 1 (Iron Aegis +2 MHP Combo -> MHP x4 minor +1 MHP Sigil, +2 Iron Aegis, & +1 Prism Pact = 6 total!)
     state = switchActiveChibi(state, 1, () => 0.5);
     const preview = getSkillCombatPreview(state, state.skills[1]);
-    expect(preview.liveSummary).toContain('DETONATE ×5');
+    expect(preview.liveSummary).toContain('DETONATE ×6');
     state = castEquippedSkill(state, 1, () => 0.5);
-    // 5 MHP Sigils detonated, then Retribution Slam planted 2 new MHP Sigils!
+    // 6 MHP Sigils detonated, then Retribution Slam planted 2 new MHP Sigils!
     expect(state.enemy.statuses.mhpSigil).toBe(2);
-    expect(state.lastEvents.some((e) => e.type === 'sigilShatter' && e.stat === 'MHP' && e.stacks === 5)).toBe(true);
+    expect(state.lastEvents.some((e) => e.type === 'sigilShatter' && e.stat === 'MHP' && e.stacks === 6)).toBe(true);
 
     // Also add +2 AGI Sigil, then switch to Slot 2 (Omni Detonator + Arcane Pulse INT dmg) -> detonates ALL remaining Sigils (STR + MHP + AGI)!
     state = castEquippedSkill(state, 2, () => 0.5); // +2 AGI Sigil
@@ -804,9 +808,9 @@ describe('CombatEngine (Skill Bar + Equipment Modifiers)', () => {
     expect(omniPreview.isOmni).toBe(true);
     expect(omniPreview.stacks).toBeGreaterThanOrEqual(5);
 
-    // Omni Detonator detonated all existing STR+MHP+AGI Sigils, then Arcane Pulse planted +1 fresh INT Sigil!
+    // Omni Detonator detonated all existing STR+MHP+AGI Sigils, then Arcane Pulse (+1) + Prism Pact (+1) = +2 INT Sigil!
     const afterOmni = switchActiveChibi(state, 2, () => 0.5);
-    expect(getCombatSigils(afterOmni)).toEqual({ STR: 0, AGI: 0, INT: 1, MHP: 0 });
+    expect(getCombatSigils(afterOmni)).toEqual({ STR: 0, AGI: 0, INT: 2, MHP: 0 });
     expect(afterOmni.lastEvents.some((e) => e.type === 'sigilShatter' && e.maxOverbreak)).toBe(true);
   });
 
@@ -843,19 +847,19 @@ describe('CombatEngine (Skill Bar + Equipment Modifiers)', () => {
     expect(state.enemy.statuses.mhpSigil).toBe(2);
     expect(state.enemy.statuses.intSigil).toBe(1);
 
-    // Switch to Slot 1 (azure-esper: Mend Wave [+2 INT Combo, +2 INT Sigil] + Echo Abyssal Seal [+1 INT Sigil] + Detonator Core [+1 INT Sigil] = 5 INT Sigils!)
+    // Switch to Slot 1 (Mend Wave +2 + Echo Abyssal Seal +1 + Detonator Core +1 + Prism Pact +1 = 6 INT Sigils!)
     state = { ...state, ap: 6, enemy: { ...state.enemy, hp: 5000, maxHp: 5000 } };
     state = switchActiveChibi(state, 1, () => 0.5);
-    expect(state.enemy.statuses.intSigil).toBe(5);
+    expect(state.enemy.statuses.intSigil).toBe(6);
 
-    // Cast Arcane Bolt -> advances INT x3 (+1 INT Sigil -> 6) and detonates all 6 INT Sigils with +40% Detonator Core burst bonus!
+    // Cast Arcane Bolt -> advances INT x3 (+1 INT Sigil -> 7) and detonates all 7 INT Sigils!
     const afterInt = castEquippedSkill(state, 1, () => 0.5);
     expect(afterInt.enemy.statuses.intSigil).toBeUndefined();
-    expect(afterInt.lastEvents.some((e) => e.type === 'sigilShatter' && e.stat === 'INT' && e.stacks === 6)).toBe(true);
+    expect(afterInt.lastEvents.some((e) => e.type === 'sigilShatter' && e.stat === 'INT' && e.stacks === 7)).toBe(true);
 
-    // Switch to Slot 2 (frost-vanguard with Iron Aegis [+2 MHP] + relic-detonator-core [+1 MHP]) -> stacks MHP Sigils to 5!
+    // Switch to Slot 2 (Iron Aegis +2 + Detonator Core +1 + Prism Pact +1) -> stacks MHP Sigils to 6!
     const afterTankSwitch = switchActiveChibi(afterInt, 2, () => 0.5);
-    expect(afterTankSwitch.enemy.statuses.mhpSigil).toBe(5);
+    expect(afterTankSwitch.enemy.statuses.mhpSigil).toBe(6);
   });
 
   it('converts healing into Guard (Protective Heal) and excess Overheal into piercing damage (Offensive Heal) including Injury & EoA', () => {
@@ -1139,7 +1143,7 @@ describe('CombatEngine (Skill Bar + Equipment Modifiers)', () => {
     expect(afterCast.enemy.statuses.strSigil).toBe(20);
   });
 
-  it('supports Jobmania 0-AP Catalysts, Artifact Combo Synergies, 10-Combo Break, and Seamless Cross-Combo Handoff', () => {
+  it('supports 0-AP Catalysts, Artifact Combo Synergies, 10-Combo Break, and Seamless Cross-Combo Handoff', () => {
     const slots = makeSlots();
     // Crimson Fang (+1 STR Combo) + Sovereign Crown (All-Stat Master)
     expect(countSkillComboSteps('blood-surge')).toBe(3);
@@ -1174,7 +1178,7 @@ describe('CombatEngine (Skill Bar + Equipment Modifiers)', () => {
     expect(state.combo).toMatchObject({ activeStat: 'STR', count: 4 });
     expect(state.playerStatuses.strAction).toBeGreaterThanOrEqual(1);
 
-    // Push to x10 Combo -> Universal Jobmania 10-Combo Break strips enemy buffs, inflicts Pierce+Dizzy, -1 CD & Free Switch
+    // Push to x10 Combo -> Universal 10-Combo Break strips enemy buffs, inflicts Pierce+Dizzy, -1 CD & Free Switch
     state = { ...state, combo: { activeStat: 'STR', count: 9, crossCount: 0, maxStreak: 9 } };
     const apBeforeTen = state.ap;
     state = castEquippedSkill(state, 3, () => 0.5); // slash-strike (+1 base +1 Crimson Fang = +2 -> crosses 10!)
@@ -1267,7 +1271,7 @@ describe('CombatEngine (Skill Bar + Equipment Modifiers)', () => {
       expect(expanded.length, `★6 ${id} (${passive.id}) should have compound synergy`).toBeGreaterThanOrEqual(2);
       expect(
         expanded.some((e) => COMBO_TRIGGERS.has(e.trigger)),
-        `★6 ${id} (${passive.id}) must connect to at least one Jobmania Combo engine`,
+        `★6 ${id} (${passive.id}) must connect to at least one Combo engine`,
       ).toBe(true);
     }
 
@@ -1279,7 +1283,7 @@ describe('CombatEngine (Skill Bar + Equipment Modifiers)', () => {
       expect(expanded.length, `★7 ${id} (${passive.id}) must have 3+ compound Apex effects`).toBeGreaterThanOrEqual(3);
       expect(
         expanded.some((e) => COMBO_TRIGGERS.has(e.trigger)),
-        `★7 ${id} (${passive.id}) must connect to a Jobmania Combo engine`,
+        `★7 ${id} (${passive.id}) must connect to a Combo engine`,
       ).toBe(true);
     }
 
@@ -1584,5 +1588,565 @@ describe('CombatEngine (Skill Bar + Equipment Modifiers)', () => {
     const withCombo = { ...state, combo: { ...state.combo, activeStat: preview.stat, count: 2 } };
     expect(getBasicAttackPreview(withCombo).comboRelation).toBe('continue');
     expect(getBasicAttackPreview(withCombo).damage).toBeGreaterThanOrEqual(preview.damage);
+  });
+
+  it('syncs getEnemyIntentPreview 1:1 with endPlayerTurn damage under strUp, chill, dizzy, pacts, and Guard Pierce', () => {
+    const base = createCombatState({
+      floor: 10,
+      slots: makeSlots(),
+      skills: makeSkills(['slash-strike', 'iron-guard', 'arcane-bolt', 'swift-cut']),
+      runLevel: 10,
+      currentHp: 5000,
+      relicIds: [],
+      enemyChibiId: 'bramble-cat',
+      isBoss: false,
+      isElite: false,
+      activePacts: ['glass-protocol'],
+      activeAnomalies: ['crimson-overdrive'],
+      rng: () => 0.4,
+    });
+    const buffed = {
+      ...base,
+      playerGuard: 0,
+      enemy: {
+        ...base.enemy,
+        intent: { kind: 'attack' as const, damage: 100, hits: 1, guard: 0, label: 'Heavy Strike' },
+        statuses: { ...base.enemy.statuses, strUp: 3 },
+        bossPassiveId: 'shatter-gaze' as const,
+      },
+    };
+    const preview = getEnemyIntentPreview(buffed);
+    expect(preview.isBuffed).toBe(true);
+    expect(preview.perHitDamage).toBe(Math.round(100 * 1.3 * 1.25 * 1.3));
+    expect(preview.guardPiercePct).toBe(50);
+    expect(preview.totalPierceDamage).toBe(Math.floor(preview.perHitDamage * 0.5));
+
+    const afterTurn = endPlayerTurn(buffed, () => 0.9);
+    const enemyHitEv = afterTurn.lastEvents.find((e) => e.type === 'enemyAttack');
+    expect(enemyHitEv && enemyHitEv.type === 'enemyAttack' ? enemyHitEv.damage : -1).toBe(preview.perHitDamage);
+
+    // Chilled + Dizzy enemy reduces preview and actual damage identically
+    const debuffed = {
+      ...buffed,
+      enemy: {
+        ...buffed.enemy,
+        statuses: { chill: 2, dizzy: 1 },
+      },
+    };
+    const weakPreview = getEnemyIntentPreview(debuffed);
+    expect(weakPreview.isWeakened).toBe(true);
+    const afterWeakTurn = endPlayerTurn(debuffed, () => 0.9);
+    const weakHitEv = afterWeakTurn.lastEvents.find((e) => e.type === 'enemyAttack');
+    expect(weakHitEv && weakHitEv.type === 'enemyAttack' ? weakHitEv.damage : -1).toBe(weakPreview.perHitDamage);
+  });
+
+  it('syncs getSkillCombatPreview and getBasicAttackPreview 1:1 under anomalies, pacts, boss passives, elite traits, and curses', () => {
+    const base = createCombatState({
+      floor: 20,
+      slots: makeSlots(),
+      skills: makeSkills(['slash-strike', 'iron-guard', 'radiant-verdict', 'arcane-bolt']),
+      runLevel: 20,
+      currentHp: 100,
+      relicIds: [],
+      enemyChibiId: 'solaris-queen',
+      isBoss: true,
+      isElite: false,
+      activePacts: ['glass-protocol', 'blood-tax'],
+      activeAnomalies: ['crimson-overdrive', 'shield-fracture'],
+      activeCurses: ['cracked-aegis', 'dampened-mend'],
+      rng: () => 0.4,
+    });
+
+    // 1. Damage parity under crimson-overdrive + glass-protocol + shield-fracture + radiant-aegis Solar Barrier
+    const barrierState = {
+      ...base,
+      enemy: {
+        ...base.enemy,
+        hp: 99999,
+        maxHp: 99999,
+        guard: 500,
+        bossPassiveId: 'radiant-aegis' as const,
+        bossInvincibleTurns: 1,
+      },
+    };
+    const skillPrev = getSkillCombatPreview(barrierState, barrierState.skills[0]);
+    const afterSkill = castEquippedSkill(barrierState, 0, () => 0.99);
+    const skillHit = afterSkill.lastEvents.find((e) => e.type === 'playerAttack');
+    expect(skillHit && skillHit.type === 'playerAttack' ? skillPrev.liveSummary : '').toContain(
+      `${skillHit && skillHit.type === 'playerAttack' ? skillHit.damage : -1}`,
+    );
+
+    const basicPrev = getBasicAttackPreview(barrierState);
+    const afterBasic = useBasicAttack(barrierState, () => 0.99);
+    const basicHit = afterBasic.lastEvents.find((e) => e.type === 'playerAttack');
+    expect(basicHit && basicHit.type === 'playerAttack' ? basicHit.damage : -1).toBe(basicPrev.damage);
+
+    // 2. Guard preview parity under cracked-aegis (-20% guard)
+    const guardPrev = getSkillCombatPreview(barrierState, barrierState.skills[1]);
+    const afterGuard = castEquippedSkill(barrierState, 1, () => 0.99);
+    const guardEv = afterGuard.lastEvents.find((e) => e.type === 'playerGuard');
+    expect(guardEv && guardEv.type === 'playerGuard' ? guardPrev.liveSummary : '').toContain(
+      `+${guardEv && guardEv.type === 'playerGuard' ? guardEv.amount : -1} Guard`,
+    );
+
+    // 3. Heal preview parity under blood-tax + dampened-mend + hemorrhage-aura (-50% heal & blocks Overheal)
+    const bloodSealState = {
+      ...base,
+      playerHp: 50,
+      enemy: {
+        ...base.enemy,
+        hp: 99999,
+        maxHp: 99999,
+        bossPassiveId: 'hemorrhage-aura' as const,
+      },
+    };
+    const healPrev = getSkillCombatPreview(bloodSealState, bloodSealState.skills[2]);
+    const afterHeal = castEquippedSkill(bloodSealState, 2, () => 0.99);
+    const healEv = afterHeal.lastEvents.find((e) => e.type === 'playerHeal');
+    expect(healEv && healEv.type === 'playerHeal' ? healPrev.liveSummary : '').toContain(
+      `+${healEv && healEv.type === 'playerHeal' ? healEv.amount : -1} HP`,
+    );
+    expect(healPrev.liveSummary).not.toContain('Overheal');
+  });
+
+  it('supports Exact x5/x10 Cross-Combo Breaks, x20 Overdrive Reset, Skill Slot Trait Mods, and Grudge/ComboScale preview parity', () => {
+    // 1. Exact x5 Cross-Combo triggers Hero Haste (-3 CD on highest-CD skill) & Exact x10 shatters Solar Aegis invuln
+    const slots = makeSlots();
+    const base = createCombatState({
+      floor: 20,
+      slots,
+      skills: [
+        { skillId: 'slash-strike', level: 1, currentCooldown: 0, runBonusPct: 0, mod: 'echo' },
+        { skillId: 'swift-cut', level: 1, currentCooldown: 0, runBonusPct: 0, mod: 'broken' },
+        { skillId: 'overdrive-slash', level: 1, currentCooldown: 4, runBonusPct: 0, mod: 'momentum' },
+        { skillId: 'eclipse-breaker', level: 1, currentCooldown: 0, runBonusPct: 0 },
+      ],
+      runLevel: 20,
+      currentHp: 500,
+      relicIds: [],
+      enemyChibiId: 'solaris-queen',
+      isBoss: true,
+      isElite: false,
+      rng: () => 0.5,
+    });
+
+    // Broken reduces swift-cut (1 AP -> 0 AP); Echo boosts slash-strike (+1 -> +2 STR Combo)
+    expect(getEffectiveSkillApCost(base, 1, base.skills[1])).toBe(0);
+    expect(countSkillComboSteps('slash-strike', [], [], 'echo')).toBe(2);
+
+    // Exact x5 Cross-Combo: STR x5 interrupted by Broken AGI swift-cut -> drops overdrive-slash CD 4 -> 1 (-3 total)!
+    const exactFiveReady: typeof base = {
+      ...base,
+      skills: base.skills.map((sk, i) => (i === 2 ? { ...sk, currentCooldown: 4 } : sk)),
+      combo: { activeStat: 'STR', count: 5, crossCount: 0, maxStreak: 5 },
+      enemy: { ...base.enemy, hp: 50000, maxHp: 50000 },
+    };
+    const afterExactFive = castEquippedSkill(exactFiveReady, 1, () => 0.5);
+    expect(afterExactFive.skills[2].currentCooldown).toBe(1);
+    expect(afterExactFive.lastEvents.some((e) => e.type === 'comboMilestone' && e.label.includes('EXACT'))).toBe(true);
+
+    // Non-exact x6 Cross-Combo only drops CD by -2 (4 -> 2)
+    const nonExactSix: typeof base = {
+      ...base,
+      skills: base.skills.map((sk, i) => (i === 2 ? { ...sk, currentCooldown: 4 } : sk)),
+      combo: { activeStat: 'STR', count: 6, crossCount: 0, maxStreak: 6 },
+      enemy: { ...base.enemy, hp: 50000, maxHp: 50000 },
+    };
+    const afterNonExactSix = castEquippedSkill(nonExactSix, 1, () => 0.5);
+    expect(afterNonExactSix.skills[2].currentCooldown).toBe(2);
+
+    // Exact x10 Cross-Combo: STR x10 interrupted by AGI swift-cut shatters bossInvincibleTurns -> 0!
+    const exactTenReady: typeof base = {
+      ...base,
+      combo: { activeStat: 'STR', count: 10, crossCount: 0, maxStreak: 10 },
+      enemy: { ...base.enemy, hp: 50000, maxHp: 50000, bossPassiveId: 'radiant-aegis', bossInvincibleTurns: 1 },
+    };
+    const afterExactTen = castEquippedSkill(exactTenReady, 1, () => 0.5);
+    expect(afterExactTen.enemy.bossInvincibleTurns).toBe(0);
+    expect(afterExactTen.lastEvents.some((e) => e.type === 'bossPassive' && e.name === 'TRUE COMBO BREAK!')).toBe(true);
+
+    // 2. First Strike (T1 auto-opener) & Auto-Relay (0-AP 50% cast on Switch)
+    const modCombat = createCombatState({
+      floor: 10,
+      slots,
+      skills: [
+        { skillId: 'slash-strike', level: 1, currentCooldown: 0, runBonusPct: 0, mod: 'firstStrike' },
+        { skillId: 'swift-cut', level: 1, currentCooldown: 0, runBonusPct: 0, mod: 'autoRelay' },
+        { skillId: 'arcane-bolt', level: 1, currentCooldown: 0, runBonusPct: 0 },
+        { skillId: 'shield-bash', level: 1, currentCooldown: 0, runBonusPct: 0 },
+      ],
+      runLevel: 10,
+      currentHp: 500,
+      relicIds: [],
+      enemyChibiId: 'bramble-cat',
+      isBoss: false,
+      isElite: false,
+      rng: () => 0.5,
+    });
+    expect(modCombat.enemy.hp).toBeLessThan(modCombat.enemy.maxHp);
+    expect(modCombat.combo).toMatchObject({ activeStat: 'STR', count: 1 });
+    expect(modCombat.ap).toBe(modCombat.maxAp);
+    const afterRelaySwitch = switchActiveChibi({ ...modCombat, enemy: { ...modCombat.enemy, hp: 50000, maxHp: 50000 } }, 1, () => 0.5);
+    expect(afterRelaySwitch.lastEvents.filter((e) => e.type === 'playerAttack').length).toBeGreaterThanOrEqual(2);
+
+    // 2b. x20 Overdrive Reset: reaching STR x20 resets switchCost -> 0, drops CDs, and grants +1 AP
+    const twentyReady: typeof base = {
+      ...base,
+      ap: 2,
+      switchCost: 3,
+      skills: base.skills.map((sk, i) => (i === 2 ? { ...sk, currentCooldown: 3 } : sk)),
+      combo: { activeStat: 'STR', count: 19, crossCount: 0, maxStreak: 19 },
+      enemy: { ...base.enemy, hp: 50000, maxHp: 50000 },
+    };
+    const afterTwenty = castEquippedSkill(twentyReady, 0, () => 0.5);
+    expect(afterTwenty.combo.count).toBeGreaterThanOrEqual(20);
+    expect(afterTwenty.switchCost).toBe(0);
+    expect(afterTwenty.ap).toBe(2); // 2 - 1 (cast) + 1 (x20 Overdrive) = 2
+    expect(afterTwenty.skills[2].currentCooldown).toBe(1); // 3 - 2 = 1
+
+    // 3. Tech Shrine forgeMod infuses a SkillSlotMod onto the selected equipped skill
+    const run = startTowerRun(slots, 0, () => 0.5, [], [], [
+      { skillId: 'slash-strike', level: 1, currentCooldown: 0, runBonusPct: 0 },
+      { skillId: 'swift-cut', level: 1, currentCooldown: 0, runBonusPct: 0 },
+      { skillId: 'arcane-bolt', level: 1, currentCooldown: 0, runBonusPct: 0 },
+      { skillId: 'shield-bash', level: 1, currentCooldown: 0, runBonusPct: 0 },
+    ], 12345);
+    const shrineRun = resolveShrineAction({ ...run, phase: 'shrine', gold: 500 }, 'forgeMod', 0);
+    expect(shrineRun.equippedSkills[0].mod).toBeTruthy();
+
+    // 4. Grudge / ComboScale preview parity on low-HP eclipse-breaker
+    const grudgeState: typeof base = {
+      ...base,
+      playerHp: Math.round(base.playerMaxHp * 0.25),
+      combo: { activeStat: 'STR', count: 6, crossCount: 0, maxStreak: 6 },
+      enemy: { ...base.enemy, hp: 50000, maxHp: 50000 },
+    };
+    const grudgePrev = getSkillCombatPreview(grudgeState, grudgeState.skills[3]);
+    const afterGrudge = castEquippedSkill(grudgeState, 3, () => 0.5);
+    const grudgeAtk = afterGrudge.lastEvents.find((e) => e.type === 'playerAttack');
+    expect(grudgeAtk && grudgeAtk.type === 'playerAttack' ? grudgePrev.liveSummary : '').toContain(
+      `${grudgeAtk && grudgeAtk.type === 'playerAttack' ? grudgeAtk.damage : -1}`,
+    );
+  });
+
+  it('supports advanced skill mechanics: comboBlend SKILL cards, consumeStatus burst, doubleActionBuff, selfHpCost, & +4 Combo', () => {
+    // 1. Every SKILL-archetype card (all 10) participates in Combo via comboBlend + comboGain >= 1
+    const skillCards = SKILL_CATALOG.filter((s) => s.archetype === 'SKILL');
+    expect(skillCards).toHaveLength(10);
+    for (const card of skillCards) {
+      expect(card.comboBlend).toBe(true);
+      expect(card.comboGain).toBeGreaterThanOrEqual(1);
+    }
+
+    const slots: [EquippedChibiSlot, EquippedChibiSlot, EquippedChibiSlot] = [
+      { chibiId: 'solar-striker', stars: 1, inheritedPassiveId: null },
+      { chibiId: 'chrono-maiden', stars: 1, inheritedPassiveId: null },
+      { chibiId: 'frost-vanguard', stars: 1, inheritedPassiveId: null },
+    ];
+    let state = createCombatState({
+      floor: 5,
+      slots,
+      skills: makeSkills(['evasive-roll', 'shadow-fang', 'crimson-ritual', 'blood-aegis']),
+      runLevel: 6,
+      currentHp: 1000,
+      relicIds: [],
+      enemyChibiId: 'abyssal-leviathan',
+      isBoss: true,
+      isElite: false,
+      rng: () => 0.5,
+    });
+    state = {
+      ...state,
+      ap: 12,
+      combo: { activeStat: 'STR', count: 2, crossCount: 0, maxStreak: 2 },
+      playerStatuses: { ...state.playerStatuses, strAction: 4, intAction: 10 },
+      enemy: {
+        ...state.enemy,
+        hp: 20000,
+        maxHp: 20000,
+        guard: 500,
+        statuses: { ...state.enemy.statuses, curse: 5 },
+      },
+    };
+
+    // 2. comboBlend SKILL card (evasive-roll) extends active STR combo without breaking it
+    state = castEquippedSkill(state, 0, () => 0.5);
+    expect(state.combo.activeStat).toBe('STR');
+    expect(state.combo.count).toBe(3);
+
+    // 3. consumeStatus on shadow-fang matches preview BURST damage & consumes existing Curse stacks (reapplying +2)
+    const fangPrev = getSkillCombatPreview(state, state.skills[1]);
+    expect(fangPrev.liveSummary).toContain('BURST ×5 CURSE');
+    const hpBeforeFang = state.enemy.hp;
+    const guardBeforeFang = state.enemy.guard;
+    state = castEquippedSkill(state, 1, () => 0.5);
+    expect(state.enemy.statuses.curse).toBe(2);
+    const piercedAttacks = state.lastEvents.filter((e) => e.type === 'playerAttack' && e.pierced);
+    expect(piercedAttacks.length).toBeGreaterThanOrEqual(1);
+    const burstAtk = piercedAttacks[piercedAttacks.length - 1];
+    if (burstAtk && burstAtk.type === 'playerAttack') {
+      expect(fangPrev.liveSummary).toContain(`(+${burstAtk.damage} PIERCE)`);
+    }
+    expect(state.enemy.hp).toBeLessThan(hpBeforeFang);
+    expect(state.enemy.guard).toBeLessThan(guardBeforeFang);
+
+    // 4. doubleActionBuff on crimson-ritual (Zone Focus) doubles strAction (4 -> 8) & caps +maxAdd (10 -> 18)
+    const ritualPrev = getSkillCombatPreview(state, state.skills[2]);
+    expect(ritualPrev.liveSummary).toContain('2× ACT BUFFS');
+    state = castEquippedSkill(state, 2, () => 0.5);
+    expect(state.playerStatuses.strAction).toBe(8);
+    expect(state.playerStatuses.intAction).toBe(18);
+
+    // 5. selfHpCost on blood-aegis (Seafloor Pact) sacrifices 25% current HP (>= 1) & grants Guard + MHP Action + Bleed
+    const hpBeforePact = state.playerHp;
+    const pactPrev = getSkillCombatPreview(state, state.skills[3]);
+    expect(pactPrev.liveSummary).toContain('-25% HP');
+    state = castEquippedSkill(state, 3, () => 0.5);
+    expect(state.playerHp).toBe(Math.max(1, hpBeforePact - Math.round(hpBeforePact * 0.25)));
+    expect(state.playerGuard).toBeGreaterThan(0);
+    expect(state.playerStatuses.mhpAction).toBeGreaterThanOrEqual(3);
+    expect(state.enemy.statuses.bleed).toBeGreaterThanOrEqual(4);
+
+    // 6. phantom-slash delivers 4-hit +4 AGI Combo catalyst
+    const phantom = SKILL_CATALOG.find((s) => s.id === 'phantom-slash');
+    expect(phantom?.comboGain).toBe(4);
+  });
+
+  it('executes Elite Counterplay Traits: slot-jammer (1T Lock), mana-tax (+1 AP after 2 actions), and buff-pilfer (steals 1 Buff)', () => {
+    const slots: [EquippedChibiSlot, EquippedChibiSlot, EquippedChibiSlot] = [
+      { chibiId: 'solar-striker', stars: 1, inheritedPassiveId: null },
+      { chibiId: 'chrono-maiden', stars: 1, inheritedPassiveId: null },
+      { chibiId: 'frost-vanguard', stars: 1, inheritedPassiveId: null },
+    ];
+    const base = createCombatState({
+      floor: 13,
+      slots,
+      skills: makeSkills(['slash-strike', 'swift-cut', 'arcane-bolt', 'iron-guard']),
+      runLevel: 10,
+      currentHp: 1200,
+      relicIds: [],
+      enemyChibiId: 'frost-vanguard',
+      isBoss: false,
+      isElite: true,
+      rng: () => 0.5,
+    });
+
+    // 1. slot-jammer: locks 1 slot for 1T, blocks castEquippedSkill on jammed slot, and unlocks next turn
+    const jamState = {
+      ...base,
+      ap: 8,
+      skills: base.skills.map((sk, idx) => (idx === 1 ? { ...sk, lockedTurns: 1 } : { ...sk, lockedTurns: 0 })),
+      enemy: {
+        ...base.enemy,
+        hp: 8000,
+        maxHp: 8000,
+        eliteTraitId: 'slot-jammer' as const,
+        intent: { kind: 'guard' as const, damage: 0, hits: 0, guard: 50, label: 'Guard' },
+      },
+    };
+    const blockedCast = castEquippedSkill(jamState, 1, () => 0.5);
+    expect(blockedCast).toBe(jamState);
+    const afterJamTurn = endPlayerTurn(jamState, () => 0.5);
+    expect(afterJamTurn.skills[1].lockedTurns ?? 0).toBe(0);
+    expect(afterJamTurn.skills.filter((sk) => (sk.lockedTurns ?? 0) > 0)).toHaveLength(1);
+
+    // 2. mana-tax: 0 AP penalty on first 2 actions, +1 AP on 3rd+ action
+    const manaState = {
+      ...base,
+      enemy: { ...base.enemy, eliteTraitId: 'mana-tax' as const },
+    };
+    expect(getEffectiveSkillApCost({ ...manaState, playerActionsThisTurn: 1 }, 1, manaState.skills[0])).toBe(1);
+    expect(getEffectiveSkillApCost({ ...manaState, playerActionsThisTurn: 2 }, 1, manaState.skills[0])).toBe(2);
+
+    // 3. buff-pilfer: steals 1 player Buff stack into Guard + STR+1 when attacking
+    const pilferState = {
+      ...base,
+      playerStatuses: { strAction: 2 },
+      enemy: {
+        ...base.enemy,
+        hp: 8000,
+        maxHp: 8000,
+        guard: 0,
+        eliteTraitId: 'buff-pilfer' as const,
+        intent: { kind: 'attack' as const, damage: 50, hits: 1, guard: 0, label: 'Strike' },
+      },
+    };
+    const afterPilfer = endPlayerTurn(pilferState, () => 0.5);
+    expect(afterPilfer.playerStatuses.strAction).toBe(1);
+    expect(afterPilfer.enemy.guard).toBeGreaterThan(0);
+    expect(afterPilfer.enemy.statuses.strUp).toBeGreaterThanOrEqual(1);
+  });
+
+  it('activates Tri-Trait Prism Pact (+5% All Stats, +1 matching Sigil on Switch, +20% Sigil Burst)', () => {
+    const triTraitSlots: [EquippedChibiSlot, EquippedChibiSlot, EquippedChibiSlot] = [
+      { chibiId: 'solar-striker', stars: 1, inheritedPassiveId: null }, // crimson (STR)
+      { chibiId: 'frost-vanguard', stars: 1, inheritedPassiveId: null }, // frost (MHP)
+      { chibiId: 'azure-esper', stars: 1, inheritedPassiveId: null }, // astral (INT)
+    ];
+    const dualTraitSlots: [EquippedChibiSlot, EquippedChibiSlot, EquippedChibiSlot] = [
+      { chibiId: 'solar-striker', stars: 1, inheritedPassiveId: null }, // crimson (STR)
+      { chibiId: 'crimson-ronin', stars: 1, inheritedPassiveId: null }, // crimson (STR)
+      { chibiId: 'frost-vanguard', stars: 1, inheritedPassiveId: null }, // frost (MHP)
+    ];
+    const prismCombat = createCombatState({
+      floor: 5,
+      slots: triTraitSlots,
+      skills: makeSkills(['slash-strike', 'swift-cut', 'arcane-bolt', 'shield-bash']),
+      runLevel: 10,
+      currentHp: 1000,
+      relicIds: [],
+      enemyChibiId: 'bramble-cat',
+      isBoss: false,
+      isElite: false,
+      rng: () => 0.5,
+    });
+    expect(prismCombat.squadResonance?.traitResonance).toMatchObject({
+      trait: 'prism',
+      allStatsPct: 5,
+      onSwitchSigil: 1,
+      sigilBurstPct: 20,
+    });
+
+    // Dual Crimson has +6% STR Pact ONLY (not Prism +5% All Stats / onSwitchSigil)
+    const dualCombat = createCombatState({
+      floor: 5,
+      slots: dualTraitSlots,
+      skills: makeSkills(['slash-strike', 'swift-cut', 'arcane-bolt', 'shield-bash']),
+      runLevel: 10,
+      currentHp: 1000,
+      relicIds: [],
+      enemyChibiId: 'bramble-cat',
+      isBoss: false,
+      isElite: false,
+      rng: () => 0.5,
+    });
+    expect(dualCombat.squadResonance?.traitResonance?.trait).toBe('crimson');
+
+    // Switching to frost-vanguard (MHP) adds +2 Iron Aegis + +1 Prism Pact = +3 MHP Sigil
+    const switchedMhp = switchActiveChibi(
+      { ...prismCombat, enemy: { ...prismCombat.enemy, hp: 5000, maxHp: 5000 } },
+      1,
+      () => 0.5,
+    );
+    expect(switchedMhp.enemy.statuses.mhpSigil).toBe(3);
+
+    // Detonating 3 MHP Sigils via Shield Bash includes +20% Sigil Burst & matches getSkillCombatPreview 1:1
+    const preCast = {
+      ...switchedMhp,
+      combo: { activeStat: null, count: 0, crossCount: 0, maxStreak: 0 },
+    };
+    const prev = getSkillCombatPreview(preCast, preCast.skills[3]);
+    const afterBurst = castEquippedSkill(preCast, 3, () => 0.5);
+    const shatter = afterBurst.lastEvents.find((e) => e.type === 'sigilShatter');
+    expect(shatter && shatter.type === 'sigilShatter' ? prev.liveSummary : '').toContain(
+      `(+${shatter && shatter.type === 'sigilShatter' ? shatter.damage : -1} PIERCE)`,
+    );
+    expect(shatter && shatter.type === 'sigilShatter' ? shatter.damage : 0).toBeGreaterThan(
+      Math.round(preCast.playerMaxHp * 0.04 * 3), // Strictly boosted by +20% Prism Sigil Burst
+    );
+  });
+
+  it('chooses smart Auto-Battle actions (streak preservation, Major Cross-Combo, Sigil Shatter, Boss counterplay) and halves timelines at 2x speed', () => {
+    const slots = makeSlots();
+    const state = createCombatState({
+      floor: 1,
+      slots,
+      skills: makeSkills(['slash-strike', 'iron-guard', 'arcane-bolt', 'swift-cut']),
+      runLevel: 2,
+      currentHp: 300,
+      relicIds: [],
+      enemyChibiId: 'bramble-cat',
+      isBoss: false,
+      isElite: false,
+      rng: () => 0.5,
+    });
+
+    // 1. At x2 STR (below Minor), Auto preserves the streak with STR skill instead of breaking early via Switch
+    const streakState = {
+      ...state,
+      ap: 3,
+      switchCost: 0,
+      combo: { activeStat: 'STR' as const, count: 2, crossCount: 0, maxStreak: 2 },
+    };
+    expect(chooseAutoCombatAction(streakState)).toEqual({ kind: 'skill', skillIndex: 0 });
+
+    // 2. At Major+ (x8 STR) with switchCost 0 & enemy Guard (no Counter/low HP), Auto triggers Cross-Combo Switch to DPS (INT slot 2, not MHP slot 1)
+    const majorCrossState = {
+      ...state,
+      ap: 3,
+      switchCost: 0,
+      combo: { activeStat: 'STR' as const, count: 8, crossCount: 0, maxStreak: 8 },
+      enemy: { ...state.enemy, guard: 120 },
+    };
+    expect(chooseAutoCombatAction(majorCrossState)).toEqual({ kind: 'switch', slotIndex: 2 });
+
+    // 3. When enemy has 6 INT Sigils stacked, Auto prioritizes arcane-bolt (INT) to detonate Sigils
+    const sigilState = {
+      ...state,
+      ap: 3,
+      switchCost: 2,
+      combo: { activeStat: null, count: 0, crossCount: 0, maxStreak: 0 },
+      enemy: { ...state.enemy, statuses: { intSigil: 6 } },
+    };
+    expect(chooseAutoCombatAction(sigilState)).toEqual({ kind: 'skill', skillIndex: 2 });
+
+    // 4. Against Counter/Thorns boss with 0 Guard, Auto switches to MHP Shield unit first; once Shielded on MHP, switches back to DPS!
+    const thornsCombat = createCombatState({
+      floor: 20,
+      slots,
+      skills: makeSkills(['slash-strike', 'arcane-bolt', 'swift-cut', 'quick-flurry']),
+      runLevel: 10,
+      currentHp: 600,
+      relicIds: [],
+      enemyChibiId: 'obsidian-sovereign',
+      isBoss: true,
+      isElite: false,
+      rng: () => 0.5,
+    });
+    expect(chooseAutoCombatAction({ ...thornsCombat, playerGuard: 0, switchCost: 0 })).toEqual({
+      kind: 'switch',
+      slotIndex: 1, // frost-vanguard (MHP Shield-on-Switch)
+    });
+    const shieldedOnMhp = chooseAutoCombatAction({
+      ...thornsCombat,
+      activeSlotIndex: 1,
+      playerGuard: 120,
+      switchCost: 0,
+      combo: { activeStat: 'MHP', count: 2, crossCount: 0, maxStreak: 2 },
+    });
+    expect(shieldedOnMhp.kind).toBe('switch');
+    if (shieldedOnMhp.kind === 'switch') {
+      expect(shieldedOnMhp.slotIndex).not.toBe(1); // switches back to STR/INT DPS unit!
+    }
+    // Even if activeComboStat shifted to STR while standing on MHP with Shield up, Auto tags into STR DPS unit (slot 0)!
+    expect(
+      chooseAutoCombatAction({
+        ...thornsCombat,
+        activeSlotIndex: 1,
+        playerGuard: 120,
+        switchCost: 0,
+        combo: { activeStat: 'STR', count: 1, crossCount: 0, maxStreak: 1 },
+      }),
+    ).toEqual({ kind: 'switch', slotIndex: 0 });
+
+    // 5. With AP >= 1 & all skills on CD -> basic strike; at AP 0 -> endTurn when healthy, free Shield Switch when low HP
+    const allCd = state.skills.map((s) => ({ ...s, currentCooldown: 2 }));
+    expect(chooseAutoCombatAction({ ...state, ap: 1, switchCost: 1, skills: allCd })).toEqual({ kind: 'basic' });
+    expect(chooseAutoCombatAction({ ...state, ap: 0, switchCost: 0, skills: allCd })).toEqual({ kind: 'endTurn' });
+    expect(
+      chooseAutoCombatAction({ ...state, ap: 0, switchCost: 0, playerHp: 80, playerMaxHp: 300, skills: allCd }),
+    ).toEqual({ kind: 'switch', slotIndex: 1 });
+
+    // 6. 1.5x speed schedule scales multi-hit cadence & lock duration cleanly while staying above reduced-motion floor
+    const multiEvents = [
+      { type: 'playerAttack' as const, chibiId: 'solar-striker', damage: 20, pierced: false, crit: false, stat: 'AGI' as const },
+      { type: 'playerAttack' as const, chibiId: 'solar-striker', damage: 20, pierced: false, crit: false, stat: 'AGI' as const },
+      { type: 'playerAttack' as const, chibiId: 'solar-striker', damage: 20, pierced: false, crit: false, stat: 'AGI' as const },
+    ];
+    const sched1x = computeCombatEventSchedule(multiEvents, false, 1);
+    const sched15x = computeCombatEventSchedule(multiEvents, false, 1.5);
+    expect(sched15x.playerHitStepSec).toBeCloseTo(sched1x.playerHitStepSec / 1.5, 4);
+    expect(sched15x.delays[2]).toBeCloseTo(sched1x.delays[2] / 1.5, 4);
+    expect(sched15x.lockDurationSec).toBeLessThan(sched1x.lockDurationSec);
   });
 });

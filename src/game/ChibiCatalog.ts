@@ -252,36 +252,59 @@ const STARTER_DECK_BY_COMBO: Record<`${StatArchetype}:${ChibiTrait}`, readonly [
   'MHP:astral': ['shield-bash', 'aegis-blessing', 'vital-fortify'],
 };
 
-// Jobmania-synergistic Passive pools mapped by Archetype:Trait
-// Index 0 = core ★1-★2 synergy, Index 1 = ★3 advanced engine, Index 2 = ★4-★5 Mastery / Legendary engine
+// Combo-synergistic Passive pools mapped by Archetype:Trait (Zero Flat Stat Sticks)
+// Index 0 = ★1-★2 Starter/Enabler, Index 1 = ★3 Core Engine, Index 2 = ★4 Mastery/Specialty
 const PASSIVE_BY_COMBO: Record<`${StatArchetype}:${ChibiTrait}`, readonly [string, string, string]> = {
-  'STR:crimson': ['passive-eot-str-echo', 'passive-eot-bleed', 'passive-crimson-sigil'],
-  'STR:frost': ['passive-frost-chill', 'passive-frost-sigil', 'passive-str-master'],
+  'STR:crimson': ['passive-eoa-strike', 'passive-eot-bleed', 'passive-crimson-sigil'],
+  'STR:frost': ['passive-cross-guard', 'passive-frost-sigil', 'passive-str-master'],
   'STR:chrono': ['passive-switch-reset', 'passive-switch-action-buff', 'passive-sigil-amp'],
-  'STR:abyss': ['passive-pierce-edge', 'passive-eot-ap-barrage', 'passive-cross-burst'],
-  'STR:eclipse': ['passive-switch-burst', 'passive-eot-buff-barrage', 'passive-vuln-master'],
+  'STR:abyss': ['passive-str-extra-combo', 'passive-eot-ap-barrage', 'passive-cross-burst'],
+  'STR:eclipse': ['passive-switch-burst', 'passive-eot-buff-barrage', 'passive-cross-burst'],
   'STR:astral': ['passive-combo-blend', 'passive-buff-amp', 'passive-second-chance'],
 
-  'AGI:crimson': ['passive-crit-edge', 'passive-buff-overdrive', 'passive-agi-master'],
-  'AGI:frost': ['passive-switch-draw', 'passive-combo-blend', 'passive-cross-draw'],
-  'AGI:chrono': ['passive-switch-ap', 'passive-switch-action-buff', 'passive-agi-master'],
-  'AGI:abyss': ['passive-abyss-curse', 'passive-cross-ap', 'passive-agi-master'],
-  'AGI:eclipse': ['passive-switch-burst', 'passive-eot-buff-barrage', 'passive-cross-burst'],
+  'AGI:crimson': ['passive-switch-combo', 'passive-buff-overdrive', 'passive-agi-master'],
+  'AGI:frost': ['passive-eoa-agi-flurry', 'passive-switch-draw', 'passive-cross-draw'],
+  'AGI:chrono': ['passive-switch-ap', 'passive-eoa-barrage', 'passive-agi-master'],
+  'AGI:abyss': ['passive-agi-extra-combo', 'passive-cross-ap', 'passive-agi-master'],
+  'AGI:eclipse': ['passive-eclipse-sigil', 'passive-eot-buff-barrage', 'passive-cross-burst'],
   'AGI:astral': ['passive-switch-reset', 'passive-sigil-weaver', 'passive-agi-master'],
 
-  'INT:crimson': ['passive-int-focus', 'passive-vuln-master', 'passive-eot-nova'],
-  'INT:frost': ['passive-frost-chill', 'passive-protective-heal', 'passive-int-master'],
+  'INT:crimson': ['passive-eoa-int-pulse', 'passive-eot-bleed', 'passive-eot-nova'],
+  'INT:frost': ['passive-cross-guard', 'passive-protective-heal', 'passive-int-master'],
   'INT:chrono': ['passive-chrono-draw', 'passive-eot-mend', 'passive-int-master'],
   'INT:abyss': ['passive-abyss-sigil', 'passive-eot-curse', 'passive-eot-nova'],
-  'INT:eclipse': ['passive-vuln-master', 'passive-buff-overdrive', 'passive-sigil-ap'],
-  'INT:astral': ['passive-heal-boost', 'passive-eoa-mend', 'passive-offensive-heal'],
+  'INT:eclipse': ['passive-sigil-ap', 'passive-buff-overdrive', 'passive-cross-ap'],
+  'INT:astral': ['passive-int-extra-combo', 'passive-eoa-mend', 'passive-offensive-heal'],
 
-  'MHP:crimson': ['passive-eot-str-echo', 'passive-bleed-master', 'passive-mhp-master'],
-  'MHP:frost': ['passive-start-guard', 'passive-protect-counter', 'passive-frost-sigil'],
+  'MHP:crimson': ['passive-eoa-mhp-crush', 'passive-bleed-master', 'passive-mhp-master'],
+  'MHP:frost': ['passive-eoa-guard', 'passive-protect-counter', 'passive-frost-sigil'],
   'MHP:chrono': ['passive-switch-guard', 'passive-eot-mhp-mend', 'passive-sigil-omni'],
-  'MHP:abyss': ['passive-mhp-titan', 'passive-abyss-sigil', 'passive-curse-master'],
-  'MHP:eclipse': ['passive-counter-thorns', 'passive-protect-counter', 'passive-second-chance'],
-  'MHP:astral': ['passive-turn-regen', 'passive-buff-amp', 'passive-second-chance'],
+  'MHP:abyss': ['passive-abyss-sigil', 'passive-eot-curse', 'passive-curse-master'],
+  'MHP:eclipse': ['passive-eoa-guard', 'passive-protect-counter', 'passive-second-chance'],
+  'MHP:astral': ['passive-mhp-extra-combo', 'passive-buff-amp', 'passive-second-chance'],
+};
+
+// 19 Bespoke ★5 Gacha Signature Passives (Unique Archetype Signatures)
+const FIVE_STAR_SIGNATURE_PASSIVES: Record<string, string> = {
+  'abyssal-leviathan': 'sig-abyssal-leviathan',
+  'ashen-titan': 'sig-ashen-titan',
+  'chrono-seraph': 'sig-chrono-seraph',
+  'chrono-sovereign': 'sig-chrono-sovereign',
+  'cosmic-monarch': 'sig-cosmic-monarch',
+  'crimson-adjudicator': 'sig-crimson-adjudicator',
+  'crimson-eye-sovereign': 'sig-crimson-eye-sovereign',
+  'crimson-king': 'sig-crimson-king',
+  'draconic-blademaster': 'sig-draconic-blademaster',
+  'eclipse-seraph': 'sig-eclipse-seraph',
+  'eclipse-warlord': 'sig-eclipse-warlord',
+  'ink-seraph': 'sig-ink-seraph',
+  'mantis-monarch': 'sig-mantis-monarch',
+  'nebula-archon': 'sig-nebula-archon',
+  'pyre-kitsune': 'sig-pyre-kitsune',
+  'rime-duchess': 'sig-rime-duchess',
+  'solaris-queen': 'sig-solaris-queen',
+  'spiral-nightmare': 'sig-spiral-nightmare',
+  'spiral-ringmaster': 'sig-spiral-ringmaster',
 };
 
 const OVERLORD_PASSIVE_BY_ARCHETYPE: Record<StatArchetype, readonly string[]> = {
@@ -289,6 +312,30 @@ const OVERLORD_PASSIVE_BY_ARCHETYPE: Record<StatArchetype, readonly string[]> = 
   AGI: ['overlord-agi-tempest', 'overlord-crit-execution', 'overlord-combo-overdrive', 'overlord-agi-conductor'],
   INT: ['overlord-int-singularity', 'overlord-eot-eclipse', 'overlord-chrono-surge', 'overlord-int-seraph'],
   MHP: ['overlord-mhp-citadel', 'overlord-protect-retribution', 'overlord-mhp-exorcist', 'overlord-mhp-sanctuary'],
+};
+
+const SIX_STAR_PASSIVE_OVERRIDES: Record<string, string> = {
+  'crimson-ronin': 'overlord-eoa-phantom',
+  'eclipse-monarch': 'overlord-cross-cataclysm',
+  'vesper-reaver': 'overlord-pierce-annihilator',
+  'chrono-crystallis': 'overlord-chrono-surge',
+  'crimson-clock-marshal': 'overlord-int-seraph',
+  'null-prism': 'overlord-eot-eclipse',
+  'clockwork-twins': 'overlord-agi-tempest',
+  'glitch-cheshire': 'overlord-combo-overdrive',
+  'halcyon-twins': 'overlord-agi-tempest',
+  'lullaby-twins': 'overlord-combo-overdrive',
+  'nocturne-twins': 'overlord-crit-execution',
+  'ocular-maw': 'overlord-crit-execution',
+  'paradox-twins': 'overlord-agi-conductor',
+  'yukikage-twins': 'overlord-agi-tempest',
+  'zephyr-raven': 'overlord-agi-conductor',
+  'aegis-wyrm': 'overlord-mhp-citadel',
+  'gilded-chainking': 'overlord-protect-retribution',
+  'glitch-monarch': 'overlord-mhp-sanctuary',
+  'glitch-warden': 'overlord-mhp-citadel',
+  'seraph-paladin': 'overlord-mhp-exorcist',
+  'singularity': 'overlord-protect-retribution',
 };
 
 function selectSynergisticPassive(
@@ -302,10 +349,14 @@ function selectSynergisticPassive(
   if (SEVEN_STAR_SET.has(id)) {
     return `apex-${id}`;
   }
-  // ★6 Craftable Overlord Chibis receive upgraded Overlord Passives
+  // ★6 Craftable Overlord Chibis receive evenly distributed Overlord Passives
   if (SIX_STAR_SET.has(id)) {
-    const pool = OVERLORD_PASSIVE_BY_ARCHETYPE[archetype];
-    return pool[idx % pool.length];
+    return SIX_STAR_PASSIVE_OVERRIDES[id] ?? OVERLORD_PASSIVE_BY_ARCHETYPE[archetype][idx % 4];
+  }
+  // ★5 Gacha Signature Heroes each carry a bespoke compound passive
+  const sigPassive = FIVE_STAR_SIGNATURE_PASSIVES[id];
+  if (sigPassive) {
+    return sigPassive;
   }
   // Keep starter trio deterministic & showcasing EoT Combo / Guard / Haste
   if (id === 'solar-striker') return 'passive-eot-str-echo';
@@ -313,20 +364,43 @@ function selectSynergisticPassive(
   if (id === 'azure-esper') return 'passive-chrono-draw';
 
   const trio = PASSIVE_BY_COMBO[`${archetype}:${trait}`];
-  if (rarity >= 5) return trio[2];
+  if (rarity >= 4) return trio[2];
   if (rarity >= 3) return trio[1];
-  return trio[idx % 2];
+  return trio[0];
 }
 
-const SWITCH_BY_ARCHETYPE: Record<StatArchetype, readonly string[]> = {
-  STR: ['switch-crimson-rush', 'switch-pierce-strike', 'switch-war-cry'],
-  AGI: ['switch-chrono-draw', 'switch-ap-spark', 'switch-blind-step'],
-  INT: ['switch-arcane-pulse', 'switch-mend-wave', 'switch-curse-hex'],
-  MHP: ['switch-iron-aegis', 'switch-frost-bulwark', 'switch-counter-stance'],
+const SWITCH_BY_COMBO: Record<`${StatArchetype}:${ChibiTrait}`, string> = {
+  'STR:crimson': 'switch-crimson-rush',
+  'STR:frost': 'switch-war-cry',
+  'STR:chrono': 'switch-war-cry',
+  'STR:abyss': 'switch-pierce-strike',
+  'STR:eclipse': 'switch-pierce-strike',
+  'STR:astral': 'switch-crimson-rush',
+
+  'AGI:crimson': 'switch-blind-step',
+  'AGI:frost': 'switch-chrono-draw',
+  'AGI:chrono': 'switch-ap-spark',
+  'AGI:abyss': 'switch-blind-step',
+  'AGI:eclipse': 'switch-blind-step',
+  'AGI:astral': 'switch-chrono-draw',
+
+  'INT:crimson': 'switch-arcane-pulse',
+  'INT:frost': 'switch-mend-wave',
+  'INT:chrono': 'switch-arcane-pulse',
+  'INT:abyss': 'switch-curse-hex',
+  'INT:eclipse': 'switch-curse-hex',
+  'INT:astral': 'switch-mend-wave',
+
+  'MHP:crimson': 'switch-counter-stance',
+  'MHP:frost': 'switch-frost-bulwark',
+  'MHP:chrono': 'switch-iron-aegis',
+  'MHP:abyss': 'switch-counter-stance',
+  'MHP:eclipse': 'switch-iron-aegis',
+  'MHP:astral': 'switch-frost-bulwark',
 };
 
 function computeBaseStats(archetype: StatArchetype, rarity: RarityTier): CoreStats {
-  const mult = 1 + (rarity - 1) * 0.08;
+  const mult = rarity === 7 ? 1.96 : rarity === 6 ? 1.55 : 1 + (rarity - 1) * 0.08;
   const templates: Record<StatArchetype, CoreStats> = {
     STR: { maxHp: 68, str: 16, agi: 11, int: 8 },
     AGI: { maxHp: 62, str: 11, agi: 17, int: 10 },
@@ -346,7 +420,6 @@ export const CHIBI_CATALOG: readonly ChibiDef[] = ALL_CHIBI_IDS.map((id, idx) =>
   const trait = inferTrait(id);
   const archetype = inferArchetype(id, idx);
   const rarity = inferRarity(id);
-  const switchPool = SWITCH_BY_ARCHETYPE[archetype];
 
   return {
     id,
@@ -358,7 +431,7 @@ export const CHIBI_CATALOG: readonly ChibiDef[] = ALL_CHIBI_IDS.map((id, idx) =>
     baseStats: computeBaseStats(archetype, rarity),
     starterAbilityIds: STARTER_DECK_BY_COMBO[`${archetype}:${trait}`],
     passiveId: selectSynergisticPassive(id, archetype, trait, rarity, idx),
-    switchAbilityId: switchPool[idx % switchPool.length],
+    switchAbilityId: SWITCH_BY_COMBO[`${archetype}:${trait}`],
   };
 });
 
@@ -415,7 +488,7 @@ const SQUAD_TRAIT_META: Record<
 };
 
 /**
- * Jobmania-style 3-Unit Squad Resonance:
+ * Tactically curated 3-Unit Squad Resonance:
  * Rewards intentional team building across both Stat Archetypes (Tri-Style Relay vs Dual Focus vs Mono Sovereign)
  * and shared Chibi Traits (2/3 or 3/3 Trait Pact) without introducing runaway stat inflation.
  */
@@ -480,6 +553,21 @@ export function computeSquadResonance(chibiIds: readonly string[]): SquadResonan
       traitResonance = res;
       break;
     }
+  }
+
+  // Tri-Trait Prism Pact: when all 3 squad Chibis carry distinct Traits
+  if (!traitResonance && defs.length === 3 && traitCounts.size === 3) {
+    traitResonance = {
+      trait: 'prism',
+      count: 3,
+      label: 'Prism Pact (3 Traits)',
+      desc: '+5% All Stats · Switch +1 Sigil · +20% Sigil Burst',
+      statPct: 5,
+      primaryStat: 'str',
+      allStatsPct: 5,
+      onSwitchSigil: 1,
+      sigilBurstPct: 20,
+    };
   }
 
   if (maxArchCount >= 3 && dominantArch) {

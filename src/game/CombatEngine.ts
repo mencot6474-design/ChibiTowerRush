@@ -24,6 +24,7 @@ import type {
   RunBlessingId,
   RunCurseId,
   SigilMap,
+  SkillSlotMod,
   StatArchetype,
   StatModifier,
   StatusKind,
@@ -70,7 +71,7 @@ export const MAX_COMBAT_AP = 8;
 export const MAX_BONUS_AP_PER_TURN = 4;
 
 /**
- * Centralized AP gain pipeline with Jobmania-inspired economy guardrails:
+ * Centralized AP gain pipeline with tactical economy guardrails:
  * 1) Caps bonus AP gained per turn (MAX_BONUS_AP_PER_TURN = 4) to prevent Turn-1 infinite loops.
  * 2) Caps current AP pool at MAX_COMBAT_AP (8) so players spend AP tactically instead of hoarding.
  */
@@ -107,12 +108,31 @@ function hasBlessing(state: Pick<CombatState, 'activeBlessings'>, id: RunBlessin
 }
 
 export function getEffectiveSkillApCost(
-  state: Pick<CombatState, 'activePacts' | 'activeAnomalies' | 'playerActionsThisTurn'>,
+  state: Pick<CombatState, 'activePacts' | 'activeAnomalies' | 'playerActionsThisTurn'> & {
+    enemy?: Pick<EnemyCombatant, 'eliteTraitId'>;
+  },
   baseApCost: number,
+  slot?: Pick<CombatSkillSlot, 'mod'>,
 ): number {
+  const modCost = slot?.mod === 'broken' ? Math.max(0, baseApCost - 1) : baseApCost;
   const costlyActive = hasPact(state, 'costly-tempo') || hasAnomaly(state, 'costly-law');
   const tax = costlyActive && (state.playerActionsThisTurn ?? 0) >= 4 ? 1 : 0;
-  return baseApCost + tax;
+  const manaTax = state.enemy?.eliteTraitId === 'mana-tax' && (state.playerActionsThisTurn ?? 0) >= 2 ? 1 : 0;
+  return modCost + tax + manaTax;
+}
+
+function tickSkillLocks(skills: readonly CombatSkillSlot[]): CombatSkillSlot[] {
+  return skills.map((sk) =>
+    (sk.lockedTurns ?? 0) > 1
+      ? { ...sk, lockedTurns: (sk.lockedTurns ?? 0) - 1 }
+      : { ...sk, lockedTurns: 0 },
+  );
+}
+
+function applySlotJamToSkills(skills: readonly CombatSkillSlot[], slotIndex: number): CombatSkillSlot[] {
+  if (skills.length <= 1) return [...skills];
+  const safeIdx = ((slotIndex % skills.length) + skills.length) % skills.length;
+  return skills.map((sk, idx) => (idx === safeIdx ? { ...sk, lockedTurns: 1 } : sk));
 }
 
 export function getEffectiveSkillCooldown(baseCooldown: number, slot?: Pick<CombatSkillSlot, 'cooldownReduction'>): number {
@@ -128,6 +148,82 @@ export function getActiveSingularityLaw(enemy: Pick<EnemyCombatant, 'bossPassive
 function scalePlayerGuardGain(state: Pick<CombatState, 'activeCurses'>, rawGuard: number): number {
   if (rawGuard <= 0) return 0;
   return hasCurse(state, 'cracked-aegis') ? Math.max(1, Math.round(rawGuard * 0.8)) : rawGuard;
+}
+
+function applyGlobalDirectHitModifiers(
+  state: Pick<CombatState, 'activeAnomalies' | 'activePacts'>,
+  rawDmg: number,
+  enemyHasGuard: boolean,
+): number {
+  let dmg = Math.max(1, rawDmg);
+  // Anomaly: Crimson Overdrive (+25% player dmg) & Pact: Glass Protocol (+30% both sides)
+  if (hasAnomaly(state, 'crimson-overdrive')) {
+    dmg = Math.round(dmg * 1.25);
+  }
+  if (hasPact(state, 'glass-protocol')) {
+    dmg = Math.round(dmg * 1.3);
+  }
+  // Anomaly: Shield Fracture or Blood Seal Law (+20% bonus vs Enemy Guard)
+  if (enemyHasGuard && (hasAnomaly(state, 'shield-fracture') || hasAnomaly(state, 'blood-seal-law'))) {
+    dmg = Math.round(dmg * 1.2);
+  }
+  return dmg;
+}
+
+function applyTargetDirectHitModifiers(
+  state: Pick<CombatState, 'enemy' | 'playerGuard'>,
+  dmgAfterGlobal: number,
+  stat: StatArchetype,
+  hitNumber: number,
+  enemyHasGuard: boolean,
+): number {
+  let dmg = dmgAfterGlobal;
+  const enemy = state.enemy;
+  // Boss Passive: Cinder Shell (first 2 hits each turn -35%)
+  if (enemy.bossPassiveId === 'cinder-shell' && hitNumber <= 2) {
+    dmg = Math.max(1, Math.round(dmg * 0.65));
+  }
+  // Boss Passive: Blood Seal (+25% bonus from MHP hits or while player holds Guard)
+  if (enemy.bossPassiveId === 'hemorrhage-aura' && (stat === 'MHP' || state.playerGuard > 0)) {
+    dmg = Math.round(dmg * 1.25);
+  }
+  // Boss Passive: Solar Phase Gate (-75% DMG while Solar Barrier is active)
+  if (enemy.bossPassiveId === 'radiant-aegis' && (enemy.bossInvincibleTurns ?? 0) > 0) {
+    dmg = Math.max(1, Math.round(dmg * 0.25));
+  }
+  // Boss Passive: Prismatic Adaptation (-45% DMG from adapted stat)
+  if (enemy.bossPassiveId === 'prismatic-adaptation' && enemy.bossAdaptedStat === stat) {
+    dmg = Math.max(1, Math.round(dmg * 0.55));
+  }
+  // Elite Trait: Phase Barrier (-25% DMG while Guard holds)
+  if (enemy.eliteTraitId === 'phase-barrier' && enemyHasGuard) {
+    dmg = Math.max(1, Math.round(dmg * 0.75));
+  }
+  return dmg;
+}
+
+function computeEffectiveHealAmount(
+  state: Pick<CombatState, 'playerStatuses' | 'enemy' | 'activeCurses' | 'activePacts' | 'activeAnomalies'>,
+  baseHealBeforeBoost: number,
+  healBoostPct: number,
+): number {
+  const injuryMult = (state.playerStatuses.injury ?? 0) > 0 ? 0.65 : 1;
+  const bloodSealMult = state.enemy.bossPassiveId === 'hemorrhage-aura' ? 0.5 : 1;
+  const curseHealMult = hasCurse(state, 'dampened-mend') ? 0.75 : 1;
+  const pactHealMult = hasPact(state, 'blood-tax') ? 0.65 : 1;
+  const ruleHealMult = hasAnomaly(state, 'blood-seal-law') ? 0.6 : 1;
+  return Math.max(
+    1,
+    Math.round(
+      baseHealBeforeBoost *
+        (1 + healBoostPct / 100) *
+        injuryMult *
+        bloodSealMult *
+        curseHealMult *
+        pactHealMult *
+        ruleHealMult,
+    ),
+  );
 }
 
 function resolveRelicGuardValue(maxHp: number, minFlat: number, guardPct?: number): number {
@@ -342,14 +438,16 @@ export function countSkillComboSteps(
   skillId: string,
   relicIds?: readonly string[],
   passives?: readonly PassiveDef[],
+  slotMod?: SkillSlotMod,
 ): number {
   const def = getSkillById(skillId);
   const relicBonus = def.archetype === 'SKILL' ? 0 : getRelicExtraComboForStat(relicIds, def.archetype);
   const passiveBonus = def.archetype === 'SKILL' ? 0 : getPassiveExtraComboForStat(passives, def.archetype);
+  const modBonus = slotMod === 'echo' ? 1 : 0;
   if (typeof def.comboGain === 'number') {
-    return Math.max(0, Math.min(5, def.comboGain + relicBonus + passiveBonus));
+    return Math.max(0, Math.min(6, def.comboGain + relicBonus + passiveBonus + modBonus));
   }
-  if (def.archetype === 'SKILL') return def.comboBlend ? 1 : 0;
+  if (def.archetype === 'SKILL') return def.comboBlend ? 1 + modBonus : modBonus;
   let matchingSteps = 0;
   for (const eff of def.effects) {
     if ((eff.kind === 'damage' || eff.kind === 'buffScaleDamage') && eff.stat === def.archetype) {
@@ -358,7 +456,24 @@ export function countSkillComboSteps(
       matchingSteps += 1;
     }
   }
-  return Math.max(1, Math.min(5, Math.min(3, matchingSteps) + relicBonus + passiveBonus));
+  return Math.max(1, Math.min(6, Math.min(3, matchingSteps) + relicBonus + passiveBonus + modBonus));
+}
+
+function computeDamageTraitMultiplier(
+  eff: Extract<AbilityEffect, { kind: 'damage' | 'buffScaleDamage' }>,
+  state: Pick<CombatState, 'playerHp' | 'playerMaxHp'>,
+  combo: ComboState,
+): number {
+  if (eff.kind !== 'damage') return 1;
+  let bonusPct = 0;
+  if (eff.comboScalePct && eff.comboScalePct > 0) {
+    bonusPct += Math.min(30, combo.count) * eff.comboScalePct;
+  }
+  if (eff.grudgeMaxPct && eff.grudgeMaxPct > 0 && state.playerMaxHp > 0) {
+    const missingRatio = Math.max(0, Math.min(1, (state.playerMaxHp - state.playerHp) / state.playerMaxHp));
+    bonusPct += eff.grudgeMaxPct * missingRatio;
+  }
+  return 1 + bonusPct / 100;
 }
 
 function getVulnMultiplier(passives: readonly PassiveDef[], hasVuln: boolean): number {
@@ -401,7 +516,7 @@ export function getSkillCombatPreview(state: CombatState, slot: CombatSkillSlot)
     Boolean(def.comboBlend) ||
     passives.some((p) => p.trigger === 'comboBlend') ||
     hasRelicComboBlend(state.relicIds);
-  const steps = countSkillComboSteps(slot.skillId, state.relicIds, passives);
+  const steps = countSkillComboSteps(slot.skillId, state.relicIds, passives, slot.mod);
   if (def.archetype === 'SKILL' && def.comboBlend && state.combo.activeStat) {
     comboRelation = 'continue';
     previewCombo = { ...state.combo, count: state.combo.count + steps };
@@ -424,17 +539,26 @@ export function getSkillCombatPreview(state: CombatState, slot: CombatSkillSlot)
     }
   }
 
+  const slotIndex = state.skills.indexOf(slot);
+  const castCount = slotIndex >= 0 ? (state.skillCastsThisBattle?.[slotIndex] ?? 0) : 0;
   const powerMult =
-    getSkillPowerMultiplier(slot.level, slot.runBonusPct) *
+    getSkillPowerMultiplier(slot.level, slot.runBonusPct, slot.mod, castCount) *
     getComboPowerMultiplier(previewCombo, passives, state.relicIds);
   const pierceBonusPct =
     passives
       .filter((p) => p.trigger === 'pierceBonus')
       .reduce((acc, p) => acc + p.value, 0) + getAscensionPierceBonusPct(state);
   const healBoost = getHealBoostPct(passives, state);
+  let previewPlayerHp = state.playerHp;
   const parts: string[] = [];
 
   for (const eff of def.effects) {
+    if (eff.kind === 'selfHpCost') {
+      const hpLoss = Math.max(1, Math.round((state.playerMaxHp * eff.pct) / 100));
+      previewPlayerHp = Math.max(1, previewPlayerHp - hpLoss);
+      parts.push(`-${eff.pct}% HP`);
+      continue;
+    }
     if (eff.kind === 'damage' || eff.kind === 'buffScaleDamage') {
       const baseStat = getEffectiveStat(state, eff.stat);
       const hasVuln =
@@ -461,18 +585,35 @@ export function getSkillCombatPreview(state: CombatState, slot: CombatSkillSlot)
           ? (state.sigilSynergy?.strComboDmgPct ?? 0)
           : 0) +
         (state.squadResonance?.dominantArchetype === eff.stat ? (state.squadResonance.archetypeDmgPct ?? 0) : 0);
-      const synergyDmgMult = 1 + synergyDmgPct / 100;
+      const synergyDmgMult =
+        (1 + synergyDmgPct / 100) *
+        computeDamageTraitMultiplier(eff, { playerHp: previewPlayerHp, playerMaxHp: state.playerMaxHp }, previewCombo);
       let dmg = Math.max(1, Math.round(baseStat * ratio * effPowerMult * vulnMult * sigilHitBoost * synergyDmgMult));
       const enemyHasGuard = willGuardBreak ? false : state.enemy.guard > 0;
       if (enemyHasGuard && pierceBonusPct > 0) {
         dmg = Math.round(dmg * (1 + pierceBonusPct / 100));
       }
+      const nextHitNumber = (state.enemy.bossHitsTakenThisTurn ?? 0) + 1;
+      dmg = applyTargetDirectHitModifiers(
+        state,
+        applyGlobalDirectHitModifiers(state, dmg, enemyHasGuard),
+        eff.stat,
+        nextHitNumber,
+        enemyHasGuard,
+      );
       const hits = rawHits > 1 ? `×${rawHits}` : '';
       const pierce =
         (eff.kind === 'damage' && Boolean(eff.pierceGuard)) ||
         (state.enemy.statuses.protectPierced ?? 0) > 0 ||
         willGuardBreak;
       parts.push(`${dmg}${hits} ${pierce ? 'PIERCE ' : ''}DMG`);
+      if (eff.kind === 'damage' && eff.consumeStatus) {
+        const stacks = state.enemy.statuses[eff.consumeStatus.status] ?? 0;
+        if (stacks > 0) {
+          const burst = Math.max(1, Math.round(baseStat * eff.consumeStatus.ratioPerStack * stacks * vulnMult));
+          parts.push(`BURST ×${stacks} ${eff.consumeStatus.status.toUpperCase()} (+${burst} PIERCE)`);
+        }
+      }
       if (actStacks > 0) {
         parts.push(`BARRAGE ×${Math.min(10, actStacks)}`);
       }
@@ -485,26 +626,29 @@ export function getSkillCombatPreview(state: CombatState, slot: CombatSkillSlot)
     } else if (eff.kind === 'guard') {
       const actStacks = state.playerStatuses[getStatActionBuffKey(eff.stat)] ?? 0;
       const effPowerMult = actStacks > 0 ? powerMult * (1 + actStacks * 0.15) : powerMult;
-      const val = Math.max(1, Math.round((getEffectiveStat(state, eff.stat) * eff.ratio + (eff.flat ?? 0)) * effPowerMult));
+      const val = scalePlayerGuardGain(
+        state,
+        Math.max(1, Math.round((getEffectiveStat(state, eff.stat) * eff.ratio + (eff.flat ?? 0)) * effPowerMult)),
+      );
       parts.push(`+${val} Guard`);
       if (actStacks > 0) parts.push(`BARRAGE ×${Math.min(10, actStacks)}`);
     } else if (eff.kind === 'heal') {
-      const injuryMult = (state.playerStatuses.injury ?? 0) > 0 ? 0.65 : 1;
       const actStacks = state.playerStatuses[getStatActionBuffKey(eff.stat)] ?? 0;
       const effPowerMult = actStacks > 0 ? powerMult * (1 + actStacks * 0.15) : powerMult;
       const baseRaw = (getEffectiveStat(state, eff.stat) * eff.ratio + (eff.flat ?? 0)) * effPowerMult;
-      const val = Math.max(1, Math.round(baseRaw * (1 + healBoost / 100) * injuryMult));
-      const actualHeal = Math.min(state.playerMaxHp - state.playerHp, val);
+      const val = computeEffectiveHealAmount(state, baseRaw, healBoost);
+      const actualHeal = Math.min(state.playerMaxHp - previewPlayerHp, val);
       const overheal = Math.max(0, val - actualHeal);
-      const { offensivePct, protectivePct } = getHealConversionPcts(
+      const { offensivePct: rawOffensivePct, protectivePct } = getHealConversionPcts(
         state,
         passives,
         eff.offensiveOverhealPct ?? 0,
         eff.protectivePct ?? 0,
       );
+      const offensivePct = state.enemy.bossPassiveId === 'hemorrhage-aura' ? 0 : rawOffensivePct;
       parts.push(`+${val} HP`);
       if (protectivePct > 0) {
-        parts.push(`+${Math.max(1, Math.round((val * protectivePct) / 100))} Guard`);
+        parts.push(`+${scalePlayerGuardGain(state, Math.max(1, Math.round((val * protectivePct) / 100)))} Guard`);
       }
       if (offensivePct > 0) {
         if (overheal > 0) {
@@ -520,6 +664,8 @@ export function getSkillCombatPreview(state: CombatState, slot: CombatSkillSlot)
       const resolvedStat =
         eff.stat === 'ACTIVE' ? getChibiById(state.slots[state.activeSlotIndex].chibiId).archetype : eff.stat;
       parts.push(`+${eff.amount} ${resolvedStat} ACT`);
+    } else if (eff.kind === 'doubleActionBuff') {
+      parts.push(`2× ${eff.stat === 'ALL' ? 'ACT BUFFS' : `${eff.stat} ACT`}`);
     } else if (eff.kind === 'reduceCooldown') {
       parts.push(`-${eff.amount} CD`);
     } else if (eff.kind === 'gainAp') {
@@ -610,8 +756,86 @@ export function getBasicAttackPreview(state: CombatState): BasicAttackPreview {
   if (enemyHasGuard && pierceBonusPct > 0) {
     damage = Math.round(damage * (1 + pierceBonusPct / 100));
   }
+  const nextHitNumber = (state.enemy.bossHitsTakenThisTurn ?? 0) + 1;
+  damage = applyTargetDirectHitModifiers(
+    state,
+    applyGlobalDirectHitModifiers(state, damage, enemyHasGuard),
+    stat,
+    nextHitNumber,
+    enemyHasGuard,
+  );
 
   return { damage, stat, comboRelation, willGuardBreak };
+}
+
+export interface EnemyIntentPreview {
+  perHitDamage: number;
+  hits: number;
+  totalDamage: number;
+  guardGain: number;
+  guardPierceFrac: number;
+  guardPiercePct: number;
+  perHitPierceDamage: number;
+  totalPierceDamage: number;
+  isBuffed: boolean;
+  isWeakened: boolean;
+}
+
+/**
+ * Single source of truth for effective enemy incoming damage & Guard Pierce
+ * (used identically by endPlayerTurn resolution and BattleHudScreen NEXT: intent badge).
+ */
+export function getEnemyIntentPreview(
+  state: CombatState,
+  enemyStatusesOverride?: StatusMap,
+): EnemyIntentPreview {
+  const intent = state.enemy.intent;
+  const enemyStatuses = enemyStatusesOverride ?? state.enemy.statuses;
+  const hits = intent.damage > 0 ? Math.max(1, intent.hits || 1) : 0;
+  if (intent.damage <= 0 || hits <= 0) {
+    return {
+      perHitDamage: 0,
+      hits: 0,
+      totalDamage: 0,
+      guardGain: intent.guard,
+      guardPierceFrac: 0,
+      guardPiercePct: 0,
+      perHitPierceDamage: 0,
+      totalPierceDamage: 0,
+      isBuffed: false,
+      isWeakened: false,
+    };
+  }
+
+  const chillMult = (enemyStatuses.chill ?? 0) > 0 ? 0.75 : 1;
+  const dizzyMult = (enemyStatuses.dizzy ?? 0) > 0 ? 0.65 : 1;
+  const strBonus = 1 + (enemyStatuses.strUp ?? 0) * 0.1;
+  const frenzyMult =
+    (hasAnomaly(state, 'crimson-overdrive') ? 1.25 : 1) *
+    (hasPact(state, 'glass-protocol') ? 1.3 : 1);
+  const singLaw = getActiveSingularityLaw(state.enemy);
+  const guardPierceFrac = Math.max(
+    state.enemy.bossPassiveId === 'shatter-gaze' ? 0.5 : 0,
+    singLaw?.id === 'pierce' ? 0.45 : 0,
+    state.enemy.eliteTraitId === 'shieldbreaker' ? 0.35 : 0,
+    hasAnomaly(state, 'shield-fracture') ? 0.25 : 0,
+  );
+
+  const perHitDamage = Math.max(1, Math.round(intent.damage * strBonus * chillMult * dizzyMult * frenzyMult));
+  const perHitPierceDamage = guardPierceFrac > 0 ? Math.floor(perHitDamage * guardPierceFrac) : 0;
+
+  return {
+    perHitDamage,
+    hits,
+    totalDamage: perHitDamage * hits,
+    guardGain: intent.guard,
+    guardPierceFrac,
+    guardPiercePct: Math.round(guardPierceFrac * 100),
+    perHitPierceDamage,
+    totalPierceDamage: perHitPierceDamage * hits,
+    isBuffed: perHitDamage > intent.damage,
+    isWeakened: perHitDamage < intent.damage,
+  };
 }
 
 export const MAX_SIGIL_STACKS = 20;
@@ -811,13 +1035,15 @@ function plantEnemySigil(statuses: StatusMap, stat: StatArchetype, amount: numbe
 }
 
 function getSigilBurstAmpMult(
-  state: Pick<CombatState, 'relicIds' | 'sigilSynergy'>,
+  state: Pick<CombatState, 'relicIds' | 'sigilSynergy' | 'squadResonance'>,
   passives: readonly PassiveDef[],
 ): number {
   let bonusPct =
     passives
       .filter((p) => p.trigger === 'sigilPowerAmp')
-      .reduce((acc, p) => acc + p.value, 0) + (state.sigilSynergy?.burstBonusPct ?? 0);
+      .reduce((acc, p) => acc + p.value, 0) +
+    (state.sigilSynergy?.burstBonusPct ?? 0) +
+    (state.squadResonance?.traitResonance?.sigilBurstPct ?? 0);
   for (const rid of state.relicIds) {
     const relic = getRelicById(rid);
     if (relic.effect.kind === 'sigilMastery') {
@@ -900,7 +1126,7 @@ const ECHO_BOOLEAN_TRIGGERS = new Set<PassiveDef['trigger']>([
 ]);
 
 /**
- * Echo Inherit (Jobmania-style Sub-Passive):
+ * Echo Inherit (Sub-Passive):
  * - Strips compound secondary `bonuses` (★6 Overlord / ★7 Apex sub-bonuses remain exclusive to the original unit).
  * - Scales numeric primary potency to 70% (min 1) and caps inherited Second Chance to 1×.
  */
@@ -1062,12 +1288,23 @@ export function computeTeamStats(
 
   const squadRes = computeSquadResonance(slots.map((s) => s.chibiId));
   if (squadRes.traitResonance) {
-    mods.push({
-      stat: squadRes.traitResonance.primaryStat,
-      kind: 'pct',
-      value: squadRes.traitResonance.statPct,
-      source: `squad-trait-${squadRes.traitResonance.trait}`,
-    });
+    if (squadRes.traitResonance.allStatsPct && squadRes.traitResonance.allStatsPct > 0) {
+      for (const st of ['maxHp', 'str', 'agi', 'int'] as const) {
+        mods.push({
+          stat: st,
+          kind: 'pct',
+          value: squadRes.traitResonance.allStatsPct,
+          source: 'squad-trait-prism',
+        });
+      }
+    } else {
+      mods.push({
+        stat: squadRes.traitResonance.primaryStat,
+        kind: 'pct',
+        value: squadRes.traitResonance.statPct,
+        source: `squad-trait-${squadRes.traitResonance.trait}`,
+      });
+    }
   }
 
   for (const p of passives) {
@@ -1367,24 +1604,8 @@ function resolvePlayerHeal(
   if (state.outcome !== 'ongoing' || baseHealBeforeBoost <= 0) return state;
   const passives = getEffectivePassives(state);
   const healBoost = getHealBoostPct(passives, state);
-  const injuryMult = (state.playerStatuses.injury ?? 0) > 0 ? 0.65 : 1;
   const bloodSealActive = state.enemy.bossPassiveId === 'hemorrhage-aura';
-  const bloodSealMult = bloodSealActive ? 0.5 : 1;
-  const curseHealMult = hasCurse(state, 'dampened-mend') ? 0.75 : 1;
-  const pactHealMult = hasPact(state, 'blood-tax') ? 0.65 : 1;
-  const ruleHealMult = hasAnomaly(state, 'blood-seal-law') ? 0.6 : 1;
-  const totalHeal = Math.max(
-    1,
-    Math.round(
-      baseHealBeforeBoost *
-        (1 + healBoost / 100) *
-        injuryMult *
-        bloodSealMult *
-        curseHealMult *
-        pactHealMult *
-        ruleHealMult,
-    ),
-  );
+  const totalHeal = computeEffectiveHealAmount(state, baseHealBeforeBoost, healBoost);
   const actualHeal = Math.min(state.playerMaxHp - state.playerHp, totalHeal);
   const overheal = Math.max(0, totalHeal - actualHeal);
 
@@ -1465,21 +1686,9 @@ function applyDirectHitToEnemy(
   const alreadyDefeated = state.outcome === 'victory' || state.enemy.hp <= 0;
   if (alreadyDefeated && !opts.allowOverkill) return state;
 
-  let dmg = Math.max(1, rawDmg);
   let enemy = state.enemy;
   const hitNumber = (enemy.bossHitsTakenThisTurn ?? 0) + 1;
-
-  // Anomaly: Crimson Overdrive (+25% player dmg) & Pact: Glass Protocol (+30% both sides)
-  if (hasAnomaly(state, 'crimson-overdrive')) {
-    dmg = Math.round(dmg * 1.25);
-  }
-  if (hasPact(state, 'glass-protocol')) {
-    dmg = Math.round(dmg * 1.3);
-  }
-  // Anomaly: Shield Fracture or Blood Seal Law (+20% bonus vs Enemy Guard)
-  if (enemy.guard > 0 && (hasAnomaly(state, 'shield-fracture') || hasAnomaly(state, 'blood-seal-law'))) {
-    dmg = Math.round(dmg * 1.2);
-  }
+  let dmg = applyGlobalDirectHitModifiers(state, rawDmg, enemy.guard > 0);
 
   // Overkill continuation: enemy is already at 0 HP — still deliver full combo/barrage hit visually without
   // re-triggering boss HP gates, thorns/reflect counter-damage, or duplicate victory events.
@@ -1504,26 +1713,7 @@ function applyDirectHitToEnemy(
     };
   }
 
-  // Boss Passive: Cinder Shell (first 2 hits each turn -35%)
-  if (enemy.bossPassiveId === 'cinder-shell' && hitNumber <= 2) {
-    dmg = Math.max(1, Math.round(dmg * 0.65));
-  }
-  // Boss Passive: Blood Seal (+25% bonus from MHP hits or while player holds Guard)
-  if (enemy.bossPassiveId === 'hemorrhage-aura' && (stat === 'MHP' || state.playerGuard > 0)) {
-    dmg = Math.round(dmg * 1.25);
-  }
-  // Boss Passive: Solar Phase Gate (-75% DMG while Solar Barrier is active)
-  if (enemy.bossPassiveId === 'radiant-aegis' && (enemy.bossInvincibleTurns ?? 0) > 0) {
-    dmg = Math.max(1, Math.round(dmg * 0.25));
-  }
-  // Boss Passive: Prismatic Adaptation (-45% DMG from adapted stat)
-  if (enemy.bossPassiveId === 'prismatic-adaptation' && enemy.bossAdaptedStat === stat) {
-    dmg = Math.max(1, Math.round(dmg * 0.55));
-  }
-  // Elite Trait: Phase Barrier (-25% DMG while Guard holds)
-  if (enemy.eliteTraitId === 'phase-barrier' && enemy.guard > 0) {
-    dmg = Math.max(1, Math.round(dmg * 0.75));
-  }
+  dmg = applyTargetDirectHitModifiers(state, dmg, stat, hitNumber, enemy.guard > 0);
 
   const guardBefore = enemy.guard;
   let enemyGuard = enemy.guard;
@@ -1763,7 +1953,7 @@ function applyEffects(
         .filter((p) => p.trigger === 'critStrike')
         .reduce((acc, p) => acc + p.value, 0);
 
-      // Jobmania Sigil Detonation: matching stat damage (or Omni Detonator) triggers stacked enemy Sigils!
+      // Sigil Detonation: matching stat damage (or Omni Detonator) triggers stacked enemy Sigils!
       const isOmni = passives.some((p) => p.trigger === 'omniShatter');
       const consumed = consumeEnemySigils(s.enemy.statuses, eff.stat, isOmni);
       const detonatedStacks = consumed.stacks;
@@ -1777,7 +1967,7 @@ function applyEffects(
           ? (s.sigilSynergy?.strComboDmgPct ?? 0)
           : 0) +
         (s.squadResonance?.dominantArchetype === eff.stat ? (s.squadResonance.archetypeDmgPct ?? 0) : 0);
-      const synergyDmgMult = 1 + synergyDmgPct / 100;
+      const synergyDmgMult = (1 + synergyDmgPct / 100) * computeDamageTraitMultiplier(eff, s, s.combo);
 
       for (let h = 0; h < hits; h++) {
         if (s.outcome === 'defeat') break;
@@ -1799,6 +1989,29 @@ function applyEffects(
         });
 
         if (s.outcome === 'defeat') break;
+      }
+
+      // Status-Consume Detonation: consume enemy status stacks for piercing burst!
+      if (eff.kind === 'damage' && eff.consumeStatus && s.enemy.hp > 0 && s.outcome === 'ongoing') {
+        const cStatus = eff.consumeStatus.status;
+        const cStacks = s.enemy.statuses[cStatus] ?? 0;
+        if (cStacks > 0) {
+          const nextEnemyStatuses = { ...s.enemy.statuses };
+          delete nextEnemyStatuses[cStatus];
+          s = { ...s, enemy: { ...s.enemy, statuses: nextEnemyStatuses } };
+          const burstDmg = Math.max(
+            1,
+            Math.round(baseStat * eff.consumeStatus.ratioPerStack * cStacks * vulnMult),
+          );
+          s = applyDirectHitToEnemy(s, burstDmg, eff.stat, {
+            pierce: true,
+            crit: false,
+            vfxId: 'cross-combo',
+            passives,
+            events,
+            allowOverkill: true,
+          });
+        }
       }
 
       if (detonatedStacks > 0) {
@@ -1895,6 +2108,25 @@ function applyEffects(
       const targetStat =
         eff.stat === 'ACTIVE' ? getChibiById(s.slots[s.activeSlotIndex].chibiId).archetype : eff.stat;
       s = { ...s, playerStatuses: addPlayerBuffStatus(s, getStatActionBuffKey(targetStat), eff.amount) };
+    } else if (eff.kind === 'doubleActionBuff') {
+      const activeArch = getChibiById(s.slots[s.activeSlotIndex].chibiId).archetype;
+      const targets: StatArchetype[] =
+        eff.stat === 'ALL'
+          ? ['STR', 'AGI', 'INT', 'MHP']
+          : [eff.stat === 'ACTIVE' ? activeArch : eff.stat];
+      const cap = eff.maxAdd ?? 8;
+      let nextStatuses = s.playerStatuses;
+      for (const st of targets) {
+        const key = getStatActionBuffKey(st);
+        const cur = nextStatuses[key] ?? 0;
+        if (cur > 0) {
+          nextStatuses = addPlayerBuffStatus({ ...s, playerStatuses: nextStatuses }, key, Math.min(cap, cur));
+        }
+      }
+      s = { ...s, playerStatuses: nextStatuses };
+    } else if (eff.kind === 'selfHpCost') {
+      const hpLoss = Math.max(1, Math.round((s.playerMaxHp * eff.pct) / 100));
+      s = { ...s, playerHp: Math.max(1, s.playerHp - hpLoss) };
     } else if (eff.kind === 'reduceCooldown') {
       s = { ...s, skills: reduceSkillCooldowns(s.skills, eff.amount, sourceSkillIndex) };
     } else if (eff.kind === 'gainAp') {
@@ -1967,7 +2199,7 @@ function triggerComboMilestone(
     };
   };
 
-  // Universal Jobmania 10-Combo Break (x10, x20, x30...): strips enemy buffs, inflicts Pierce+Dizzy, -1 CD & Free Switch
+  // Universal 10-Combo Break (x10, x20, x30...) & 20-Combo Overdrive Reset
   const applyTenComboBreak = (nextState: CombatState): CombatState => {
     if (nextCount <= 0 || nextCount % 10 !== 0 || nextState.outcome !== 'ongoing') return nextState;
     const stripped: StatusMap = { ...nextState.enemy.statuses };
@@ -1975,16 +2207,29 @@ function triggerComboMilestone(
     delete stripped.counter;
     delete stripped.regen;
     const brokenStatuses = addStatus(addStatus(stripped, 'protectPierced', 2), 'dizzy', 1);
-    return {
+    const isTwentyOverdrive = nextCount % 20 === 0;
+    const cdDrop = isTwentyOverdrive ? 2 : 1;
+    let out: CombatState = {
       ...nextState,
       switchCost: 0,
-      skills: reduceSkillCooldowns(nextState.skills, 1),
+      skills: reduceSkillCooldowns(nextState.skills, cdDrop),
       enemy: { ...nextState.enemy, statuses: brokenStatuses },
       lastEvents: [
         ...nextState.lastEvents,
-        { type: 'comboMilestone', stat, count: nextCount, label: `COMBO BREAK x${nextCount}! DISPEL -1 CD` },
+        {
+          type: 'comboMilestone',
+          stat,
+          count: nextCount,
+          label: isTwentyOverdrive
+            ? `OVERDRIVE x${nextCount}! SWITCH RESET +1 AP`
+            : `COMBO BREAK x${nextCount}! DISPEL -1 CD`,
+        },
       ],
     };
+    if (isTwentyOverdrive) {
+      out = grantBonusAp(out, 1);
+    }
+    return out;
   };
 
   if (nextCount > 0 && nextCount % major === 0) {
@@ -2227,7 +2472,7 @@ function advanceCombo(
     return s;
   }
 
-  // CROSS COMBO (Jobmania 5/Major Tiered Payoffs + Seamless Handoff to incoming stat at count=1)
+  // CROSS COMBO (Exact x5/x10/Major Tiered Payoffs + Seamless Handoff to incoming stat at count=1)
   const passives = getEffectivePassives(state);
   const fromStat = prev.activeStat;
   const prevCount = prev.count;
@@ -2245,6 +2490,8 @@ function advanceCombo(
   const guardBreakThreshold = getComboMilestoneThresholds(state, fromStat).major;
   const guardBroken = prevCount >= guardBreakThreshold;
   const tierFiveReached = prevCount >= 5;
+  const exactTenCross = prevCount > 0 && prevCount % 10 === 0;
+  const exactFiveCross = prevCount > 0 && prevCount % 5 === 0 && !exactTenCross;
   const relicResetsSwitch = state.relicIds.some((rid) => {
     const eff = getRelicById(rid).effect;
     return eff.kind === 'onSwitchHaste' && Boolean(eff.crossResetsSwitch);
@@ -2284,6 +2531,13 @@ function advanceCombo(
   if (clearedAdapt) {
     events.push({ type: 'bossPassive', name: 'Prismatic Shift Shattered', detail: 'Cross-Combo cleared stat resistance!' });
   }
+  // Exact x10 Cross-Combo True Break: shatters active Boss Phase Invulnerability (e.g. Solar Aegis)!
+  const shatteredInvuln = exactTenCross && (state.enemy.bossInvincibleTurns ?? 0) > 0;
+  if (shatteredInvuln) {
+    events.push({ type: 'bossPassive', name: 'TRUE COMBO BREAK!', detail: `Exact x${prevCount} shattered boss phase shield!` });
+  } else if (exactFiveCross) {
+    events.push({ type: 'comboMilestone', stat: fromStat, count: prevCount, label: `EXACT ×${prevCount} HERO HASTE!` });
+  }
 
   const guardedCross = applyBossHpProtection(
     {
@@ -2291,6 +2545,7 @@ function advanceCombo(
       guard: enemyGuard,
       statuses: enemyStatuses,
       bossAdaptedStat: clearedAdapt ? null : state.enemy.bossAdaptedStat,
+      bossInvincibleTurns: shatteredInvuln ? 0 : state.enemy.bossInvincibleTurns,
     },
     hpDmgIntended,
     events,
@@ -2331,9 +2586,24 @@ function advanceCombo(
 
   // Only Major+ Guard Break refunds +1 base AP (prevents infinite Cross-Combo AP flood)
   const baseApRefund = guardBroken ? 1 : 0;
-  // Base Cross-Combo always grants -1 CD (-2 CD at x5+) so 4-slot skill bars keep flowing
-  const totalHaste = (tierFiveReached ? 2 : 1) + crossHasteBonus;
-  const nextSkills = totalHaste > 0 ? reduceSkillCooldowns(state.skills, totalHaste) : state.skills;
+  // Base Cross-Combo grants -1 CD (-2 CD at x5+, -3 CD at Exact x10 True Break); Exact x5 drops highest CD by 1 extra
+  const totalHaste = (tierFiveReached ? 2 : 1) + (exactTenCross ? 1 : 0) + crossHasteBonus;
+  let nextSkills = totalHaste > 0 ? reduceSkillCooldowns(state.skills, totalHaste) : state.skills;
+  if (exactFiveCross) {
+    let bestIdx = -1;
+    let bestCd = 0;
+    nextSkills.forEach((sk, idx) => {
+      if (sk.currentCooldown > bestCd) {
+        bestCd = sk.currentCooldown;
+        bestIdx = idx;
+      }
+    });
+    if (bestIdx >= 0) {
+      nextSkills = nextSkills.map((sk, idx) =>
+        idx === bestIdx ? { ...sk, currentCooldown: Math.max(0, sk.currentCooldown - 1) } : sk,
+      );
+    }
+  }
 
   const crossActionBuff = state.squadResonance?.crossComboActionBuff ?? 0;
   const nextPlayerStatusesAfterCross =
@@ -2514,7 +2784,7 @@ export function createCombatState(params: CreateCombatParams): CombatState {
     turn1EnemyStatuses = plantEnemySigil(turn1EnemyStatuses, sg.stat, sg.amount);
   }
 
-  return {
+  const initialCombat: CombatState = {
     floor: params.floor,
     chapterId,
     turn: 1,
@@ -2561,6 +2831,7 @@ export function createCombatState(params: CreateCombatParams): CombatState {
     activeCurses,
     activeBlessings,
     playerActionsThisTurn: 0,
+    skillCastsThisBattle: {},
     enemy: {
       ...enemy,
       statuses: turn1EnemyStatuses,
@@ -2568,6 +2839,100 @@ export function createCombatState(params: CreateCombatParams): CombatState {
     outcome: 'ongoing',
     lastEvents: [],
   };
+  const afterOpener = applyFirstStrikeOpeners(initialCombat, params.rng ?? Math.random);
+  if (afterOpener.enemy.eliteTraitId === 'slot-jammer' && afterOpener.skills.length > 1 && afterOpener.outcome === 'ongoing') {
+    const jamIdx = params.floor % afterOpener.skills.length;
+    return {
+      ...afterOpener,
+      skills: applySlotJamToSkills(afterOpener.skills, jamIdx),
+    };
+  }
+  return afterOpener;
+}
+
+/**
+ * Shared skill-execution pipeline used by castEquippedSkill, First Strike (T1), and Auto-Relay (on Switch).
+ */
+function executeSkillSlotEffect(
+  state: CombatState,
+  slot: CombatSkillSlot,
+  skillIndex: number,
+  apSpent: number,
+  powerScale: number,
+  rng: () => number,
+): CombatState {
+  const def = getSkillById(slot.skillId);
+  let next = state;
+  const passivesBeforeCast = getEffectivePassives(next);
+  const hasBlend =
+    Boolean(def.comboBlend) ||
+    passivesBeforeCast.some((p) => p.trigger === 'comboBlend') ||
+    hasRelicComboBlend(next.relicIds);
+  const runComboBonus =
+    (hasBlessing(next, 'combo-catalyst') ? 1 : 0) + (hasAnomaly(next, 'resonance-surge') ? 1 : 0);
+  const crimsonExtraCombo =
+    def.archetype === 'STR' &&
+    (next.sigilSynergy?.strExtraComboPerTurn ?? 0) > 0 &&
+    next.crimsonGearExtraComboUsedTurn !== next.turn
+      ? (next.sigilSynergy?.strExtraComboPerTurn ?? 0)
+      : 0;
+  if (crimsonExtraCombo > 0) {
+    next = { ...next, crimsonGearExtraComboUsedTurn: next.turn };
+  }
+  const comboSteps =
+    countSkillComboSteps(def.id, next.relicIds, passivesBeforeCast, slot.mod) +
+    (def.archetype !== 'SKILL' ? runComboBonus + crimsonExtraCombo : 0);
+  if (def.archetype === 'SKILL' && def.comboBlend && next.combo.activeStat) {
+    next = advanceCombo(next, next.combo.activeStat, rng, comboSteps, { allowBlend: true });
+  } else if (def.archetype !== 'SKILL') {
+    next = advanceCombo(next, def.archetype, rng, comboSteps, {
+      allowBlend: hasBlend,
+    });
+  }
+
+  const passives = getEffectivePassives(next);
+  const castCount = next.skillCastsThisBattle?.[skillIndex] ?? 0;
+  const powerMult =
+    getSkillPowerMultiplier(slot.level, slot.runBonusPct, slot.mod, castCount) *
+    getComboPowerMultiplier(next.combo, passives, next.relicIds) *
+    powerScale;
+
+  if (next.outcome === 'ongoing') {
+    next = applyEffects(next, def.effects, powerMult, rng, def.id, skillIndex, apSpent);
+  }
+
+  // Sigil Weaver passive plants +1 matching Sigil AFTER hitting
+  const extraSigil = passives
+    .filter((p) => p.trigger === 'bonusSigilGain')
+    .reduce((acc, p) => acc + p.value, 0);
+  if (extraSigil > 0 && next.outcome === 'ongoing') {
+    const activeStat = getChibiById(next.slots[next.activeSlotIndex].chibiId).archetype;
+    next = {
+      ...next,
+      enemy: { ...next.enemy, statuses: plantEnemySigil(next.enemy.statuses, activeStat, extraSigil) },
+    };
+  }
+
+  return {
+    ...next,
+    skillCastsThisBattle: {
+      ...(next.skillCastsThisBattle ?? {}),
+      [skillIndex]: castCount + 1,
+    },
+  };
+}
+
+/** Triggers any Turn-1 First Strike modded skills automatically on combat start. */
+function applyFirstStrikeOpeners(state: CombatState, rng: () => number): CombatState {
+  let next = state;
+  for (let i = 0; i < next.skills.length; i++) {
+    if (next.outcome !== 'ongoing') break;
+    const sk = next.skills[i];
+    if (sk.mod === 'firstStrike') {
+      next = executeSkillSlotEffect(next, sk, i, 0, 0.65, rng);
+    }
+  }
+  return next;
 }
 
 function triggerEndOfActionPassives(state: CombatState, rng: () => number): CombatState {
@@ -2649,10 +3014,10 @@ export function castEquippedSkill(
 ): CombatState {
   if (state.outcome !== 'ongoing') return state;
   const slot = state.skills[skillIndex];
-  if (!slot || slot.currentCooldown > 0) return state;
+  if (!slot || slot.currentCooldown > 0 || (slot.lockedTurns ?? 0) > 0) return state;
 
   const def = getSkillById(slot.skillId);
-  const effectiveApCost = getEffectiveSkillApCost(state, def.apCost);
+  const effectiveApCost = getEffectiveSkillApCost(state, def.apCost, slot);
   if (state.ap < effectiveApCost) return state;
 
   const apSpent = def.consumeAllAp ? Math.max(effectiveApCost, state.ap) : effectiveApCost;
@@ -2662,53 +3027,7 @@ export function castEquippedSkill(
     lastEvents: [],
   };
 
-  const passivesBeforeCast = getEffectivePassives(next);
-  const hasBlend =
-    Boolean(def.comboBlend) ||
-    passivesBeforeCast.some((p) => p.trigger === 'comboBlend') ||
-    hasRelicComboBlend(next.relicIds);
-  const runComboBonus =
-    (hasBlessing(next, 'combo-catalyst') ? 1 : 0) + (hasAnomaly(next, 'resonance-surge') ? 1 : 0);
-  const crimsonExtraCombo =
-    def.archetype === 'STR' &&
-    (next.sigilSynergy?.strExtraComboPerTurn ?? 0) > 0 &&
-    next.crimsonGearExtraComboUsedTurn !== next.turn
-      ? (next.sigilSynergy?.strExtraComboPerTurn ?? 0)
-      : 0;
-  if (crimsonExtraCombo > 0) {
-    next = { ...next, crimsonGearExtraComboUsedTurn: next.turn };
-  }
-  const comboSteps =
-    countSkillComboSteps(def.id, next.relicIds, passivesBeforeCast) +
-    (def.archetype !== 'SKILL' ? runComboBonus + crimsonExtraCombo : 0);
-  if (def.archetype === 'SKILL' && def.comboBlend && next.combo.activeStat) {
-    next = advanceCombo(next, next.combo.activeStat, rng, comboSteps, { allowBlend: true });
-  } else if (def.archetype !== 'SKILL') {
-    next = advanceCombo(next, def.archetype, rng, comboSteps, {
-      allowBlend: hasBlend,
-    });
-  }
-
-  const passives = getEffectivePassives(next);
-  const powerMult =
-    getSkillPowerMultiplier(slot.level, slot.runBonusPct) *
-    getComboPowerMultiplier(next.combo, passives, next.relicIds);
-
-  if (next.outcome === 'ongoing') {
-    next = applyEffects(next, def.effects, powerMult, rng, def.id, skillIndex, apSpent);
-  }
-
-  // Sigil Weaver passive plants +1 matching Sigil AFTER hitting
-  const extraSigil = passives
-    .filter((p) => p.trigger === 'bonusSigilGain')
-    .reduce((acc, p) => acc + p.value, 0);
-  if (extraSigil > 0 && next.outcome === 'ongoing') {
-    const activeStat = getChibiById(next.slots[next.activeSlotIndex].chibiId).archetype;
-    next = {
-      ...next,
-      enemy: { ...next.enemy, statuses: plantEnemySigil(next.enemy.statuses, activeStat, extraSigil) },
-    };
-  }
+  next = executeSkillSlotEffect(next, slot, skillIndex, apSpent, 1, rng);
 
   next = triggerEndOfActionPassives(next, rng);
   next = recordPlayerActionAndTax(next);
@@ -2949,6 +3268,17 @@ export function switchActiveChibi(
     }
   }
 
+  const prismSwitchSigil = next.squadResonance?.traitResonance?.onSwitchSigil ?? 0;
+  if (next.outcome === 'ongoing' && prismSwitchSigil > 0) {
+    next = {
+      ...next,
+      enemy: {
+        ...next.enemy,
+        statuses: plantEnemySigil(next.enemy.statuses, targetDef.archetype, prismSwitchSigil),
+      },
+    };
+  }
+
   if (next.outcome === 'ongoing' && next.sigilSynergy?.onSwitch) {
     let sygStatuses = next.enemy.statuses;
     for (const [stat, count] of Object.entries(next.sigilSynergy.onSwitch) as [StatArchetype, number | undefined][]) {
@@ -2957,6 +3287,15 @@ export function switchActiveChibi(
       }
     }
     next = { ...next, enemy: { ...next.enemy, statuses: sygStatuses } };
+  }
+
+  // Auto-Relay: ready skills infused with autoRelay fire at 50% power on Switch for 0 AP!
+  for (let i = 0; i < next.skills.length; i++) {
+    if (next.outcome !== 'ongoing') break;
+    const sk = next.skills[i];
+    if (sk.mod === 'autoRelay' && sk.currentCooldown === 0 && (sk.lockedTurns ?? 0) === 0) {
+      next = executeSkillSlotEffect(next, sk, i, 0, 0.5, rng);
+    }
   }
 
   next = triggerEndOfActionPassives(next, rng);
@@ -3163,7 +3502,7 @@ function computeRegenTurnHeal(state: CombatState, statusesForRegen: StatusMap): 
 }
 
 /**
- * Jobmania-style Time Travel: consumes spent AP to fast-forward `cycles` skipped turns.
+ * Time Travel: consumes spent AP to fast-forward `cycles` skipped turns.
  * Each skipped cycle runs EoT passives, Enemy Bleed/Curse overtime, Player Regen/Overheal
  * (feeding Offensive & Protective Heal), turn-start Sigils/Guard, and -1 skill CD without enemy attacks.
  */
@@ -3300,18 +3639,7 @@ export function endPlayerTurn(
   }
 
   if (intent.damage > 0 && intent.hits > 0) {
-    const chillMult = (enemyStatuses.chill ?? 0) > 0 ? 0.75 : 1;
-    const dizzyMult = (enemyStatuses.dizzy ?? 0) > 0 ? 0.65 : 1;
-    const strBonus = 1 + (enemyStatuses.strUp ?? 0) * 0.1;
-    const frenzyMult =
-      (hasAnomaly(s, 'crimson-overdrive') ? 1.25 : 1) * (hasPact(s, 'glass-protocol') ? 1.3 : 1);
-    const singLaw = getActiveSingularityLaw(s.enemy);
-    const guardPierceFrac = Math.max(
-      s.enemy.bossPassiveId === 'shatter-gaze' ? 0.5 : 0,
-      singLaw?.id === 'pierce' ? 0.45 : 0,
-      s.enemy.eliteTraitId === 'shieldbreaker' ? 0.35 : 0,
-      hasAnomaly(s, 'shield-fracture') ? 0.25 : 0,
-    );
+    const intentEval = getEnemyIntentPreview(s, enemyStatuses);
 
     for (let h = 0; h < intent.hits; h++) {
       const blindMiss = (enemyStatuses.blind ?? 0) > 0 && rng() < 0.35;
@@ -3328,8 +3656,8 @@ export function endPlayerTurn(
       }
 
       const guardBeforeHit = playerGuard;
-      const rawDmg = Math.max(1, Math.round(intent.damage * strBonus * chillMult * dizzyMult * frenzyMult));
-      const directPierceDmg = guardPierceFrac > 0 ? Math.floor(rawDmg * guardPierceFrac) : 0;
+      const rawDmg = intentEval.perHitDamage;
+      const directPierceDmg = intentEval.perHitPierceDamage;
       const blockableDmg = rawDmg - directPierceDmg;
       const blocked = Math.min(playerGuard, blockableDmg);
       playerGuard -= blocked;
@@ -3408,6 +3736,7 @@ export function endPlayerTurn(
   let nextBossInvincible = s.enemy.bossInvincibleTurns ?? 0;
   let nextBossLawIndex = s.enemy.bossLawIndex ?? 0;
   let postDecayPlayerCurse = 0;
+  let postDecayEnemyStrUp = 0;
   if (s.enemy.hp > 0 && playerHp > 0) {
     // 1. Abyssal Pressure (Abyssal Leviathan): -5% combat Max HP (floor 50% base) & Curse 1 (applied post-decay so player can cleanse)
     if (s.enemy.bossPassiveId === 'crushing-depths') {
@@ -3424,10 +3753,16 @@ export function endPlayerTurn(
       });
     }
 
-    // 2. Astral Siphon (Cosmic Monarch) or Singularity Law III (Siphon): steal player Buffs into Boss Guard & STR+
+    // 2. Astral Siphon (Cosmic Monarch), Singularity Law III (Siphon), or Elite Soul Pilfer: steal player Buffs into Guard & STR+
     const singLawEot = getActiveSingularityLaw(s.enemy);
     const siphonCap =
-      s.enemy.bossPassiveId === 'astral-siphon' ? 3 : singLawEot?.id === 'siphon' ? 2 : 0;
+      s.enemy.bossPassiveId === 'astral-siphon'
+        ? 3
+        : singLawEot?.id === 'siphon'
+          ? 2
+          : s.enemy.eliteTraitId === 'buff-pilfer' && intent.damage > 0
+            ? 1
+            : 0;
     if (siphonCap > 0) {
       const buffKeys: StatusKind[] = ['strAction', 'agiAction', 'intAction', 'mhpAction', 'strUp', 'agiUp', 'intUp'];
       const nextPStatuses = { ...playerStatuses };
@@ -3446,10 +3781,19 @@ export function endPlayerTurn(
         playerStatuses = nextPStatuses;
         const siphonGuard = Math.max(8, Math.round(s.enemy.atk * 0.35 * stolen));
         enemyGuard += siphonGuard;
-        enemyStatuses = addStatus(enemyStatuses, 'strUp', stolen);
+        if (s.enemy.eliteTraitId === 'buff-pilfer') {
+          postDecayEnemyStrUp += stolen;
+        } else {
+          enemyStatuses = addStatus(enemyStatuses, 'strUp', stolen);
+        }
         events.push({
           type: 'bossPassive',
-          name: s.enemy.bossPassiveId === 'astral-siphon' ? 'Astral Siphon' : 'Event Horizon: Law III',
+          name:
+            s.enemy.bossPassiveId === 'astral-siphon'
+              ? 'Astral Siphon'
+              : s.enemy.eliteTraitId === 'buff-pilfer'
+                ? 'Soul Pilfer'
+                : 'Event Horizon: Law III',
           detail: `Stole ${stolen} Buffs → +${siphonGuard} GRD & STR+${stolen}`,
         });
       }
@@ -3578,10 +3922,13 @@ export function endPlayerTurn(
   const turnHeal = computeRegenTurnHeal(s, playerStatuses);
   const decayedEnemyStatusesBase = decayStatuses(enemyStatuses);
   // Red Sector Rule: Turn Pressure (+1 STR+ on enemy at end of every enemy turn)
-  const decayedEnemyStatuses =
+  let decayedEnemyStatuses =
     s.enemy.hp > 0 && playerHp > 0 && hasAnomaly(s, 'turn-pressure')
       ? addStatus(decayedEnemyStatusesBase, 'strUp', 1)
       : decayedEnemyStatusesBase;
+  if (postDecayEnemyStrUp > 0) {
+    decayedEnemyStatuses = addStatus(decayedEnemyStatuses, 'strUp', postDecayEnemyStrUp);
+  }
   let decayedPlayerStatuses = decayStatuses(playerStatuses);
   if (postDecayPlayerCurse > 0) {
     decayedPlayerStatuses = addStatus(decayedPlayerStatuses, 'curse', postDecayPlayerCurse);
@@ -3612,7 +3959,17 @@ export function endPlayerTurn(
     );
   }
 
-  const nextSkills = reduceSkillCooldowns(s.skills, 1 + extraHaste);
+  const cooledSkills = tickSkillLocks(reduceSkillCooldowns(s.skills, 1 + extraHaste));
+  let nextSkills = cooledSkills;
+  if (s.enemy.eliteTraitId === 'slot-jammer' && s.enemy.hp > 0 && cooledSkills.length > 1) {
+    const jamIdx = (s.turn + nextPatternIndex) % cooledSkills.length;
+    nextSkills = applySlotJamToSkills(cooledSkills, jamIdx);
+    events.push({
+      type: 'bossPassive',
+      name: 'Slot Jam',
+      detail: `Jammed ${getSkillById(cooledSkills[jamIdx].skillId).name} for 1T`,
+    });
+  }
   const nextIntent = buildEnemyIntent({
     chibiId: s.enemy.chibiId,
     atk: s.enemy.atk,
@@ -3687,13 +4044,17 @@ export interface CombatEventSchedule {
 export function computeCombatEventSchedule(
   events: readonly CombatVisualEvent[],
   reducedMotion = false,
+  speedMultiplier: 1 | 1.5 = 1,
 ): CombatEventSchedule {
+  const speedDiv = !reducedMotion && speedMultiplier > 1 ? speedMultiplier : 1;
   const n = events.length;
   if (n === 0) {
     return {
       delays: [],
       playerHitStepSec: 0,
-      lockDurationSec: reducedMotion ? COMBAT_REDUCED_MOTION_PACING_SEC : COMBAT_ACTION_PACING_SEC,
+      lockDurationSec: reducedMotion
+        ? COMBAT_REDUCED_MOTION_PACING_SEC
+        : Math.max(COMBAT_REDUCED_MOTION_PACING_SEC, COMBAT_ACTION_PACING_SEC / speedDiv),
       outcomeDelaySec: 0,
     };
   }
@@ -3809,15 +4170,283 @@ export function computeCombatEventSchedule(
         ? maxNonOutcomeDelay + (totalPlayerHits > 1 ? 0.24 : 0.18)
         : 0;
     for (const idx of deferredOutcomeIndices) {
-      delays[idx] = outcomeDelaySec;
+      delays[idx] = outcomeDelaySec / speedDiv;
     }
   }
 
-  const lockDurationSec = Math.max(COMBAT_ACTION_PACING_SEC, maxNonOutcomeDelay + 0.28);
+  if (speedDiv > 1) {
+    for (let i = 0; i < n; i++) {
+      if (!deferredOutcomeIndices.includes(i)) {
+        delays[i] = delays[i] / speedDiv;
+      }
+    }
+  }
+
+  const rawLockSec = Math.max(COMBAT_ACTION_PACING_SEC, maxNonOutcomeDelay + 0.28);
+  const lockDurationSec =
+    speedDiv > 1
+      ? Math.max(COMBAT_REDUCED_MOTION_PACING_SEC, rawLockSec / speedDiv)
+      : rawLockSec;
   return {
     delays,
-    playerHitStepSec,
+    playerHitStepSec: playerHitStepSec / speedDiv,
     lockDurationSec,
-    outcomeDelaySec,
+    outcomeDelaySec: outcomeDelaySec / speedDiv,
   };
+}
+
+export type AutoCombatAction =
+  | { kind: 'switch'; slotIndex: 0 | 1 | 2 }
+  | { kind: 'skill'; skillIndex: number }
+  | { kind: 'basic' }
+  | { kind: 'endTurn' };
+
+/**
+ * Selects the next high-value tactical action for AUTO-battle mode using live combat previews:
+ * - Builds Combo streaks cleanly toward Minor / Major / x10 milestones instead of breaking at x1
+ * - Triggers Cross-Combo Switches at Major+ Guard Break, Prismatic Shift, x5+ CD Haste, or 5+ Sigil Shatter
+ * - Prioritizes Sigil detonations, Action Buff Barrages, comboBlend extensions, and defensive Guard vs lethal intents
+ * - Respects Boss Counter-Passives (Temporal Tax, Obsidian Thorns, Solar Phase Gate, Astral Siphon, Permafrost Lock)
+ */
+export function chooseAutoCombatAction(state: CombatState): AutoCombatAction {
+  if (state.outcome !== 'ongoing') {
+    return { kind: 'endTurn' };
+  }
+
+  const activeComboStat = state.combo.activeStat;
+  const comboCount = state.combo.count;
+  const thresholds = activeComboStat ? getComboMilestoneThresholds(state, activeComboStat) : null;
+  const sigils = getCombatSigils(state);
+  const intent = getEnemyIntentPreview(state);
+  const lowHp = state.playerHp / Math.max(1, state.playerMaxHp) < 0.5;
+  const lethalThreat = intent.totalDamage > state.playerGuard + Math.round(state.playerHp * 0.35);
+  const incomingThreat = intent.totalDamage > state.playerGuard && (lowHp || lethalThreat);
+
+  const singLaw = getActiveSingularityLaw(state.enemy)?.id ?? null;
+  const isTemporalTax = state.enemy.bossPassiveId === 'temporal-tax' || singLaw === 'tax';
+  const isSiphonBoss = state.enemy.bossPassiveId === 'astral-siphon' || singLaw === 'siphon';
+  const isThornsBoss = state.enemy.bossPassiveId === 'sovereign-thorns' || singLaw === 'thorns';
+  const hasCounterThreat =
+    isThornsBoss ||
+    state.enemy.eliteTraitId === 'spiked-carapace' ||
+    (state.enemy.statuses.counter ?? 0) > 0;
+  const isBloodSealBoss = state.enemy.bossPassiveId === 'hemorrhage-aura';
+  const isPermafrostBoss = state.enemy.bossPassiveId === 'permafrost-lock';
+  const isBossInvuln = (state.enemy.bossInvincibleTurns ?? 0) > 0;
+  const adaptedStat = state.enemy.bossAdaptedStat ?? null;
+  const actionsTaken = state.playerActionsThisTurn ?? 0;
+  const needCounterShield = hasCounterThreat && state.playerGuard === 0;
+  const needDefense = needCounterShield || incomingThreat || (lowHp && state.playerGuard < Math.max(20, intent.totalDamage));
+  const activeUnitArch = getChibiById(state.slots[state.activeSlotIndex].chibiId).archetype;
+
+  // Evaluate usable skills first so Switch logic knows whether the streak can still be extended
+  interface ScoredSkill {
+    idx: number;
+    score: number;
+    relation: SkillCombatPreview['comboRelation'];
+    apCost: number;
+  }
+  const scoredSkills: ScoredSkill[] = [];
+  let hasUsableContinue = false;
+  let hasCheaperSetup = false;
+
+  for (let i = 0; i < state.skills.length; i++) {
+    const slot = state.skills[i];
+    if (slot.currentCooldown > 0 || (slot.lockedTurns ?? 0) > 0) continue;
+    const def = getSkillById(slot.skillId);
+    const apCost = getEffectiveSkillApCost(state, def.apCost, slot);
+    if (def.consumeAllAp) {
+      if (state.ap <= 0) continue;
+    } else if (state.ap < apCost) {
+      continue;
+    }
+
+    const preview = getSkillCombatPreview(state, slot);
+    if (preview.comboRelation === 'continue') hasUsableContinue = true;
+    if (!def.consumeAllAp && apCost <= 1 && preview.comboSteps > 0) hasCheaperSetup = true;
+
+    let score = apCost === 0 ? 24 : apCost * 4 + def.effects.length * 3;
+    const isSustain = def.effects.some((e) => e.kind === 'heal' || e.kind === 'guard');
+    const isGuard = def.effects.some((e) => e.kind === 'guard');
+    const isDamage = def.effects.some((e) => e.kind === 'damage' || e.kind === 'buffScaleDamage');
+    const hasTimeTravel = def.effects.some((e) => e.kind === 'timeTravel');
+    const totalHits = def.effects.reduce((acc, e) => (e.kind === 'damage' ? acc + (e.hits ?? 1) : acc), 0);
+
+    // 1. Combo streak alignment & Milestone sniping
+    if (preview.comboRelation === 'continue') {
+      score += 28 + preview.comboSteps * 5;
+      if (thresholds) {
+        const nextCount = comboCount + preview.comboSteps;
+        if (comboCount < thresholds.minor && nextCount >= thresholds.minor) score += 26;
+        if (comboCount < thresholds.major && nextCount >= thresholds.major) score += 34;
+      }
+      if (comboCount < 10 && comboCount + preview.comboSteps >= 10) score += 42;
+      if (adaptedStat && def.archetype === adaptedStat) score -= 28;
+    } else if (preview.comboRelation === 'cross') {
+      if (preview.willGuardBreak && state.enemy.guard > 0) score += 56;
+      if (adaptedStat && adaptedStat === activeComboStat) score += 62;
+      if (comboCount >= 5) score += 40;
+      else if (thresholds && comboCount < thresholds.minor) score -= 24;
+      else score += 16;
+    } else if (preview.comboRelation === 'start') {
+      const activeArch = getChibiById(state.slots[state.activeSlotIndex].chibiId).archetype;
+      score += def.archetype === activeArch ? 18 : 10;
+    }
+
+    // 2. Sigil Detonation & Action Buff Barrage
+    if (def.archetype !== 'SKILL') {
+      const sigilCount = sigils[def.archetype] ?? 0;
+      if (sigilCount >= 5) score += 42 + sigilCount * 3;
+      else if (sigilCount >= 2) score += 16 + sigilCount * 2;
+
+      const actStacks = state.playerStatuses[getStatActionBuffKey(def.archetype)] ?? 0;
+      if (actStacks >= 1) {
+        score += 22 + actStacks * 6 + (isSiphonBoss ? 18 : 0);
+      }
+    }
+
+    // 3. Balanced Survival vs Offense (defend when low HP / lethal / 0 Guard vs Counter; otherwise press damage!)
+    if (needDefense && isSustain) score += incomingThreat || needCounterShield ? 42 : 28;
+    else if (!needDefense && isGuard && !isDamage) score -= 18;
+    if (needCounterShield) {
+      if (isGuard) score += 46;
+      else if (isDamage) score -= totalHits >= 2 ? 38 : 22;
+    }
+    if (isBloodSealBoss && (def.archetype === 'MHP' || state.playerGuard > 0) && isDamage) score += 16;
+    if (isTemporalTax && actionsTaken >= 4) {
+      if (apCost === 0 && !preview.willGuardBreak) score -= 45;
+      else if (apCost <= 1 && isDamage) score -= 18;
+    }
+    if (isBossInvuln) {
+      if (isDamage && !preview.willGuardBreak && apCost >= 2) score -= 35;
+      if (isSustain || apCost === 0) score += 16;
+    }
+
+    // 4. Special skills (Time Travel, ConsumeAllAp)
+    if (hasTimeTravel) {
+      score += isTemporalTax ? -20 : state.ap >= 4 ? 32 : -12;
+    }
+    if (def.consumeAllAp) {
+      score += comboCount >= 5 || !hasCheaperSetup ? 26 : -24;
+    }
+    if (isDamage) score += 8;
+
+    scoredSkills.push({ idx: i, score, relation: preview.comboRelation, apCost });
+  }
+
+  scoredSkills.sort((a, b) => b.score - a.score);
+  const bestSkill = scoredSkills[0] ?? null;
+
+  // Evaluate Switch candidates with strict anti-break guards
+  let bestSwitchSlot: (0 | 1 | 2) | null = null;
+  let bestSwitchScore = 0;
+
+  if (state.slots.length > 1 && state.ap >= state.switchCost && (!isTemporalTax || actionsTaken < 4)) {
+    const canAffordFreeOrForced =
+      state.switchCost === 0 ||
+      (state.switchCost <= 1 &&
+        ((adaptedStat !== null && adaptedStat === activeComboStat) ||
+          (isBossInvuln && comboCount === 10) ||
+          needCounterShield ||
+          incomingThreat));
+
+    if (canAffordFreeOrForced) {
+      const hasOnSwitchGuardRelic = state.relicIds.some((rid) => getRelicById(rid).effect.kind === 'onSwitchGuard');
+      for (let i = 0; i < state.slots.length; i++) {
+        if (i === state.activeSlotIndex) continue;
+        const slotIdx = i as 0 | 1 | 2;
+        const switchDef = getChibiById(state.slots[i].chibiId);
+        const switchArch = switchDef.archetype;
+        const switchAbility = getSwitchAbilityById(switchDef.switchAbilityId);
+        const switchPassives = getEffectivePassives({ slots: state.slots, activeSlotIndex: slotIdx });
+        const grantsSwitchGuard =
+          hasOnSwitchGuardRelic ||
+          switchAbility.effects.some((e) => e.kind === 'guard') ||
+          switchPassives.some((p) => p.trigger === 'onSwitchGuard');
+        const grantsChillOrCounter = switchAbility.effects.some(
+          (e) => e.kind === 'applyStatus' && (e.status === 'chill' || e.status === 'counter'),
+        );
+        const isDpsUnit = switchArch === 'STR' || switchArch === 'AGI' || switchArch === 'INT';
+        const shatter = getSwitchShatterPreview(state, slotIdx);
+        let swScore = 0;
+
+        // 1. Defense trigger: Switch to MHP / Shield unit ONLY when 0-Guard vs Counter, low HP, or lethal threat
+        if (needDefense && grantsSwitchGuard) {
+          swScore += needCounterShield ? 115 : incomingThreat ? 95 : 72;
+          if (grantsChillOrCounter) swScore += 12;
+          if (switchArch === 'MHP') swScore += 14;
+        }
+
+        // 2. Offense handoff: when safe (!needDefense) and currently on MHP, switch back to a DPS unit (STR/AGI/INT)!
+        if (!needDefense && activeUnitArch === 'MHP' && isDpsUnit && state.switchCost === 0) {
+          if (activeComboStat === switchArch) {
+            swScore += 108; // extends existing DPS combo with DPS unit passives!
+          } else if (activeComboStat === 'MHP' && comboCount >= 2) {
+            swScore += 98; // Cross-Combo off MHP into DPS!
+          } else if (state.ap > 0) {
+            swScore += 90; // tag into DPS unit while AP remains!
+          }
+        }
+
+        if (activeComboStat !== null && switchArch !== activeComboStat) {
+          const pastMinor = !thresholds || comboCount >= thresholds.minor;
+          const pastMajor = Boolean(thresholds && comboCount >= thresholds.major);
+
+          if (isBossInvuln && comboCount === 10) swScore += 200;
+          if (adaptedStat === activeComboStat) swScore += 130;
+          if (pastMajor && state.enemy.guard > 0) swScore += 115 + (isDpsUnit && !needDefense ? 20 : 0);
+          else if (pastMajor || comboCount >= 5) swScore += !needDefense ? (isDpsUnit ? 98 : 30) : 85;
+          else if (!hasUsableContinue && pastMinor && comboCount >= 2) swScore += !needDefense ? (isDpsUnit ? 68 : 15) : 55;
+          else if (
+            !pastMinor &&
+            adaptedStat !== activeComboStat &&
+            shatter.stacks < 5 &&
+            !(grantsSwitchGuard && needDefense) &&
+            !(activeUnitArch === 'MHP' && isDpsUnit && !needDefense)
+          ) {
+            swScore -= 40;
+          }
+        } else if (comboCount === 0 && state.switchCost === 0) {
+          if (shatter.stacks >= 3) swScore += 44;
+          if (grantsSwitchGuard && needDefense) swScore += 55;
+        }
+
+        // When safe (!needDefense), never randomly tag into MHP over DPS units unless breaking invuln or 5+ Sigils
+        if (!needDefense && switchArch === 'MHP' && shatter.stacks < 5 && !(isBossInvuln && comboCount === 10)) {
+          swScore -= 35;
+        }
+
+        if (shatter.stacks >= 5) swScore += 70 + shatter.stacks * 4;
+        else if (shatter.stacks >= 2 && swScore > 0) swScore += shatter.stacks * 5;
+
+        if (isPermafrostBoss && comboCount < 5 && adaptedStat !== activeComboStat && !needCounterShield) {
+          swScore -= 55;
+        }
+        if (state.switchCost > 0) swScore -= state.switchCost * 20;
+
+        if (swScore > bestSwitchScore) {
+          bestSwitchScore = swScore;
+          bestSwitchSlot = slotIdx;
+        }
+      }
+    }
+  }
+
+  if (bestSwitchSlot !== null && bestSwitchScore >= 40 && (!bestSkill || bestSwitchScore > bestSkill.score)) {
+    return { kind: 'switch', slotIndex: bestSwitchSlot };
+  }
+
+  if (bestSkill) {
+    return { kind: 'skill', skillIndex: bestSkill.idx };
+  }
+
+  // Fallback to Basic Strike if AP >= 1 (avoid feeding Temporal Tax or wasting AP on Boss Invuln)
+  if (state.ap >= 1 && !(isBossInvuln && !isThornsBoss)) {
+    const basicDmg = getBasicAttackPreview(state).damage;
+    if (!(isTemporalTax && actionsTaken >= 4 && state.enemy.hp > basicDmg)) {
+      return { kind: 'basic' };
+    }
+  }
+
+  return { kind: 'endTurn' };
 }

@@ -1234,9 +1234,9 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
                           }`}
                           style={{ background: theme.innerBg }}
                         >
-                          <div className="relative z-10 flex h-full w-full skew-x-4 flex-col justify-between p-1">
+                          <div className="relative z-10 flex h-full w-full skew-x-4 flex-col justify-between px-1.5 pt-1 pb-[5px]">
                             {/* Top Micro Row: Archetype + ★7 / Owned Check */}
-                            <div className="flex items-center justify-between">
+                            <div className="relative z-20 flex shrink-0 items-center justify-between">
                               <img
                                 src={artUrl(UNITS_ARCH_ICON[def.archetype])}
                                 className="h-3 w-3 object-contain drop-shadow-[0_1px_2px_#000]"
@@ -1261,17 +1261,17 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
                               )}
                             </div>
 
-                            {/* Center Portrait */}
-                            <div className="flex min-h-0 flex-1 items-center justify-center py-0.5">
+                            {/* Center Portrait (unclipped, scales cleanly to fill frame) */}
+                            <div className="flex min-h-0 flex-1 items-center justify-center p-0.5">
                               <img
                                 src={chibiIdleUrl(cid)}
                                 alt={def.name}
-                                className="h-full max-h-[56px] w-full object-contain object-bottom drop-shadow-[0_3px_5px_rgba(0,0,0,0.95)]"
+                                className="h-full max-h-full w-full max-w-full object-contain object-center drop-shadow-[0_3px_5px_rgba(0,0,0,0.95)]"
                               />
                             </div>
 
                             {/* Bottom Nameplate */}
-                            <div className="w-full bg-[#06070b]/88 px-1 py-[2.5px] text-center">
+                            <div className="relative z-20 w-full shrink-0 bg-[#06070b]/88 px-1 py-[2.5px] text-center">
                               <span
                                 className={`block truncate text-[6.8px] leading-none font-extrabold tracking-tight uppercase ${
                                   isSel ? 'text-[#f3e600]' : 'text-white'

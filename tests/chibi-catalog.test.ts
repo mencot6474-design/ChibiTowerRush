@@ -10,6 +10,8 @@ import {
   computeChibiStats,
   getChibiById,
 } from '../src/game/ChibiCatalog';
+import { getPassiveById } from '../src/game/AbilityCatalog';
+import { expandPassiveEffects } from '../src/game/CombatEngine';
 
 describe('ChibiCatalog', () => {
   it('registers every folder in public/chibi (92 unique chibis)', () => {
@@ -55,6 +57,36 @@ describe('ChibiCatalog', () => {
     expect(SEVEN_STAR_CHIBI_IDS).toHaveLength(12);
     for (const id of SEVEN_STAR_CHIBI_IDS) {
       expect(getChibiById(id).passiveId).toBe(`apex-${id}`);
+    }
+  });
+
+  it('gives all 19 ★5 chibis bespoke compound signatures and eliminates flat stat-stick passives across ★1-★5', () => {
+    const FLAT_STAT_STICKS = new Set([
+      'passive-str-might',
+      'passive-int-focus',
+      'passive-agi-grace',
+      'passive-mhp-titan',
+      'passive-turn-regen',
+      'passive-crit-edge',
+      'passive-heal-boost',
+      'passive-pierce-edge',
+      'passive-frost-chill',
+      'passive-abyss-curse',
+      'passive-counter-thorns',
+    ]);
+    const fiveStars = CHIBI_CATALOG.filter((c) => c.rarity === 5);
+    expect(fiveStars).toHaveLength(19);
+    const sigIds = new Set<string>();
+    for (const c of fiveStars) {
+      expect(c.passiveId).toBe(`sig-${c.id}`);
+      sigIds.add(c.passiveId);
+      const expanded = expandPassiveEffects([getPassiveById(c.passiveId)]);
+      expect(expanded.length, `★5 ${c.id} should have compound signature passive`).toBeGreaterThanOrEqual(2);
+    }
+    expect(sigIds.size).toBe(19);
+
+    for (const c of CHIBI_CATALOG.filter((ch) => ch.rarity <= 5)) {
+      expect(FLAT_STAT_STICKS.has(c.passiveId), `${c.id} must not use flat passive ${c.passiveId}`).toBe(false);
     }
   });
 });

@@ -4,6 +4,7 @@ import { getChibiById } from '../game/ChibiCatalog';
 import { customEquipmentIconPath, customRelicIconPath, customSkillIconPath } from '../game/IconRegistry';
 import {
   castEquippedSkill,
+  chooseAutoCombatAction,
   computeCombatEventSchedule,
   endPlayerTurn,
   getEffectiveSkillApCost,
@@ -35,10 +36,12 @@ import {
   applyRunCompletion,
   autoEquipBestGear,
   autoEquipBestSkills,
+  autoEquipBestTeam,
   awakenChibi,
   buildEquippedSlots,
   buyShopMaterial,
   claimSevenDayLoginReward,
+  computeMetaCombatPower,
   craftSixStarChibi,
   createInitialMetaSave,
   enhanceGearItem,
@@ -65,6 +68,7 @@ import {
   unequipSkillSlot,
 } from '../game/MetaEngine';
 import { soundFx } from '../game/SoundFx';
+import { submitLeaderboardScore } from '../game/LeaderboardService';
 import {
   RUN_BACKUP_STORAGE_KEY,
   RUN_STORAGE_KEY,
@@ -122,7 +126,11 @@ export type SkillPickerMode =
   | null
   | { kind: 'rest-overclock' }
   | { kind: 'shop-empower'; itemId: string; cost: number }
-  | { kind: 'shrine-cd'; cost: number };
+  | { kind: 'shop-swap-skill'; itemId: string; newSkillId: string; cost: number }
+  | { kind: 'reward-swap-skill'; boonId: string; newSkillId: string }
+  | { kind: 'shrine-cd'; cost: number }
+  | { kind: 'shrine-mod'; cost: number }
+  | { kind: 'shrine-transmute-skill'; cost: number };
 
 export interface LobbyUiState {
   tab: LobbyTab;
@@ -178,6 +186,8 @@ export interface BattleUiState {
   lastActionTag: string | null;
   lastActionTone: ActionBannerTone;
   actionLocked: boolean;
+  autoBattle: boolean;
+  battleSpeed: 1 | 1.5;
   muted: boolean;
   reducedMotion: boolean;
   saveNotice: string | null;
@@ -207,6 +217,8 @@ export interface GameUiSnapshot {
 }
 
 const REDUCED_MOTION_STORAGE_KEY = 'chibi_tower_rush_reduced_motion_v1';
+const BATTLE_SPEED_STORAGE_KEY = 'chibi_tower_rush_battle_speed_v1';
+const AUTO_BATTLE_STORAGE_KEY = 'chibi_tower_rush_auto_battle_v1';
 
 export class GameController {
   private readonly stage: TowerPixiStage;
@@ -215,6 +227,8 @@ export class GameController {
   private save: MetaSaveState;
   private saveCanOverwrite = true;
   private runCanOverwrite = true;
+  private lastValidMetaJson: string | null = null;
+  private lastValidRunJson: string | null = null;
   private savedRun: TowerRunState | null = null;
   private run: TowerRunState | null = null;
   private skillPicker: SkillPickerMode = null;
@@ -267,6 +281,8 @@ export class GameController {
     lastActionTag: null,
     lastActionTone: 'cyan',
     actionLocked: false,
+    autoBattle: false,
+    battleSpeed: 1,
     muted: soundFx.isMuted(),
     reducedMotion: false,
     saveNotice: null,
@@ -281,8 +297,10 @@ export class GameController {
   private actionLockTimeoutId: number | null = null;
   private victoryBannerTimeoutId: number | null = null;
   private gachaTimeoutId: number | null = null;
+  private autoBattleTimeoutId: number | null = null;
   private lastSliderPreviewAt = 0;
   private combatResolving = false;
+  private bufferedCombatAction: { expiresAt: number; run: () => void } | null = null;
   private runCompletionCommitted = false;
   private pendingCombatActionSeq = 0;
   private snapshot: GameUiSnapshot;
@@ -294,6 +312,9 @@ export class GameController {
     const loaded = loadMetaSaveSafe(rawPrimary, rawBackup);
     this.save = loaded.save;
     this.saveCanOverwrite = loaded.canOverwrite;
+    if (loaded.status === 'ok' && rawPrimary) {
+      this.lastValidMetaJson = rawPrimary;
+    }
 
     if (loaded.status === 'newer_version') {
       this.lobbyUi = {
@@ -313,9 +334,13 @@ export class GameController {
       };
     }
 
-    const loadedRun = loadTowerRunSafe(this.readRunStorage(), this.readRunBackupStorage());
+    const rawRunPrimary = this.readRunStorage();
+    const loadedRun = loadTowerRunSafe(rawRunPrimary, this.readRunBackupStorage());
     this.savedRun = loadedRun.run;
     this.runCanOverwrite = loadedRun.canOverwrite;
+    if (loadedRun.status === 'ok' && rawRunPrimary) {
+      this.lastValidRunJson = rawRunPrimary;
+    }
     if (loadedRun.status === 'newer_version' && !this.lobbyUi.saveNotice) {
       this.lobbyUi = {
         ...this.lobbyUi,
@@ -329,8 +354,16 @@ export class GameController {
     }
 
     const initialReducedMotion = this.readReducedMotionPref();
-    this.battleUi = { ...this.battleUi, reducedMotion: initialReducedMotion };
+    const initialBattleSpeed = this.readBattleSpeedPref();
+    const initialAutoBattle = this.readAutoBattlePref();
+    this.battleUi = {
+      ...this.battleUi,
+      reducedMotion: initialReducedMotion,
+      battleSpeed: initialBattleSpeed,
+      autoBattle: initialAutoBattle,
+    };
     this.applyReducedMotion(initialReducedMotion);
+    this.stage.setBattleSpeed(initialBattleSpeed);
     this.snapshot = this.buildSnapshot();
   }
 
@@ -371,6 +404,15 @@ export class GameController {
     if (
       this.run?.phase === 'picker' &&
       this.run.floor >= 2 &&
+      !this.save.tutorialRewardClaimed
+    ) {
+      const res = grantTutorialCompletionReward(this.save);
+      this.save = { ...res.save, tutorialStage: 'reward_popup' };
+      soundFx.playVictory(0.04);
+      this.persistSave();
+    } else if (
+      this.run?.phase === 'picker' &&
+      this.run.floor >= 2 &&
       (tut === 'combat_skill' || tut === 'combat_combo' || tut === 'combat_switch' || tut === 'combat_endturn')
     ) {
       this.save = { ...this.save, tutorialStage: 'picker_sector' };
@@ -381,6 +423,7 @@ export class GameController {
       listener();
     }
     void this.syncStage();
+    this.scheduleAutoBattleTick();
   }
 
   private async syncStage(): Promise<void> {
@@ -435,16 +478,9 @@ export class GameController {
       ]),
     );
 
-    // Warm run/combat UI card plates once per session so floor switches never pop in progressively
+    // Warm active run/combat UI illustrations once per session so floor switches never pop in progressively
     this.stage.warmDomImages(
       [
-        artUrl(ART_MANIFEST.uiKit.runPlateCombat),
-        artUrl(ART_MANIFEST.uiKit.runPlateElite),
-        artUrl(ART_MANIFEST.uiKit.runPlateBoss),
-        artUrl(ART_MANIFEST.uiKit.runPlateEvent),
-        artUrl(ART_MANIFEST.uiKit.runPlateShop),
-        artUrl(ART_MANIFEST.uiKit.runPlateRest),
-        artUrl(ART_MANIFEST.uiKit.runPlateTreasure),
         artUrl(ART_MANIFEST.uiKit.runGateBattle),
         artUrl(ART_MANIFEST.uiKit.runGateSafe),
         artUrl(ART_MANIFEST.uiKit.runGateTreasure),
@@ -457,11 +493,6 @@ export class GameController {
         artUrl(ART_MANIFEST.uiKit.runRoomShrine),
         artUrl(ART_MANIFEST.uiKit.runPathBanner),
         artUrl(ART_MANIFEST.uiKit.runPathSigil),
-        artUrl(ART_MANIFEST.uiKit.runChoiceCard),
-        artUrl(ART_MANIFEST.uiKit.runChoiceCardGold),
-        artUrl(ART_MANIFEST.uiKit.runShopCard),
-        artUrl(ART_MANIFEST.uiKit.battleEnemyPanel),
-        artUrl(ART_MANIFEST.uiKit.battleConsoleDock),
         artUrl(ART_MANIFEST.uiKit.battleBtnStrikeV2),
         artUrl(ART_MANIFEST.uiKit.battleBtnEndturn),
       ],
@@ -599,6 +630,25 @@ export class GameController {
     return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   }
 
+  private readBattleSpeedPref(): 1 | 1.5 {
+    if (typeof window === 'undefined') return 1;
+    try {
+      const val = window.localStorage.getItem(BATTLE_SPEED_STORAGE_KEY);
+      return val === '1.5' || val === '2' ? 1.5 : 1;
+    } catch {
+      return 1;
+    }
+  }
+
+  private readAutoBattlePref(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(AUTO_BATTLE_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
   private applyReducedMotion(enabled: boolean): void {
     this.stage.setReducedMotion(enabled);
     if (typeof document !== 'undefined') {
@@ -651,10 +701,12 @@ export class GameController {
     if (!this.saveCanOverwrite) return;
     try {
       const prev = window.localStorage.getItem(META_STORAGE_KEY);
-      if (prev && loadMetaSaveSafe(prev).status === 'ok') {
+      if (prev && (prev === this.lastValidMetaJson || loadMetaSaveSafe(prev).status === 'ok')) {
         window.localStorage.setItem(META_BACKUP_STORAGE_KEY, prev);
       }
-      window.localStorage.setItem(META_STORAGE_KEY, serializeMetaSave(this.save));
+      const serialized = serializeMetaSave(this.save);
+      window.localStorage.setItem(META_STORAGE_KEY, serialized);
+      this.lastValidMetaJson = serialized;
     } catch {
       this.lobbyUi = {
         ...this.lobbyUi,
@@ -669,14 +721,17 @@ export class GameController {
     try {
       if (targetRun && targetRun.phase !== 'summary') {
         const prev = window.localStorage.getItem(RUN_STORAGE_KEY);
-        if (prev && loadTowerRun(prev)) {
+        if (prev && (prev === this.lastValidRunJson || loadTowerRun(prev))) {
           window.localStorage.setItem(RUN_BACKUP_STORAGE_KEY, prev);
         }
-        window.localStorage.setItem(RUN_STORAGE_KEY, serializeTowerRun(targetRun));
+        const serialized = serializeTowerRun(targetRun);
+        window.localStorage.setItem(RUN_STORAGE_KEY, serialized);
+        this.lastValidRunJson = serialized;
         this.savedRun = targetRun;
       } else {
         window.localStorage.removeItem(RUN_STORAGE_KEY);
         window.localStorage.removeItem(RUN_BACKUP_STORAGE_KEY);
+        this.lastValidRunJson = null;
         this.savedRun = null;
       }
     } catch {
@@ -699,7 +754,7 @@ export class GameController {
     }
     const nextSeq = (combat.actionSeq ?? 0) + 1;
     this.pendingCombatActionSeq = nextSeq;
-    const salt = 9000 + combat.turn * 64 + (nextSeq & 0x3f);
+    const salt = (9000 + Math.imul(combat.turn, 0x10001) + nextSeq) >>> 0;
     return createSeededRng(deriveSubSeed(run.runSeed, run.floor, salt));
   }
 
@@ -716,6 +771,18 @@ export class GameController {
     };
     this.save = applyRunCompletion(this.save, summaryRun.summary);
     this.persistSave();
+    if (
+      summaryRun.summary.reachedFloor >= 1 &&
+      (summaryRun.summary.floorsCleared ?? 1) >= 1
+    ) {
+      void submitLeaderboardScore({
+        difficulty: summaryRun.summary.difficulty ?? 'normal',
+        bestFloor: summaryRun.summary.reachedFloor,
+        floorsCleared: summaryRun.summary.floorsCleared ?? 1,
+        squadChibiIds: summaryRun.summary.squadChibiIds ?? this.save.teamIds,
+        combatPower: computeMetaCombatPower(this.save),
+      });
+    }
     return { ...summaryRun, summary: enrichedSummary };
   }
 
@@ -753,6 +820,7 @@ export class GameController {
     | 'lobby-detail'
     | 'forge-recipe'
     | 'gacha-rates'
+    | 'login-modal'
     | 'lobby-guide'
     | 'new-run'
     | 'battle-guide'
@@ -782,6 +850,7 @@ export class GameController {
       }
       if (this.lobbyUi.forgeInspectedRecipeId) return 'forge-recipe';
       if (this.lobbyUi.gachaRatesOpen) return 'gacha-rates';
+      if (this.lobbyUi.loginModalOpen) return 'login-modal';
       if (this.lobbyUi.guideOpen) return 'lobby-guide';
       if (this.lobbyUi.newRunModalOpen) return 'new-run';
       return null;
@@ -826,6 +895,8 @@ export class GameController {
       this.lobbyUi = { ...this.lobbyUi, forgeInspectedRecipeId: null };
     } else if (top === 'gacha-rates') {
       this.lobbyUi = { ...this.lobbyUi, gachaRatesOpen: false };
+    } else if (top === 'login-modal') {
+      this.lobbyUi = { ...this.lobbyUi, loginModalOpen: false, lastLoginClaim: null };
     } else if (top === 'lobby-guide') {
       this.lobbyUi = { ...this.lobbyUi, guideOpen: false };
     } else if (top === 'new-run') {
@@ -845,15 +916,40 @@ export class GameController {
     return true;
   }
 
+  private bufferCombatAction(run: () => void): void {
+    this.bufferedCombatAction = { expiresAt: Date.now() + 180, run };
+  }
+
   private handleKeyDown(e: KeyboardEvent): void {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+
     if (e.key === 'Escape') {
       if (this.dismissTopOverlay()) return;
     }
-    if (!this.run && this.lobbyUi.gachaSummoning && (e.key === ' ' || e.key === 'Enter')) {
+    if (!this.run && this.lobbyUi.gachaSummoning && (e.code === 'Space' || e.code === 'Enter')) {
       e.preventDefault();
       this.dismissTopOverlay();
       return;
     }
+
+    const digitIdx =
+      e.code === 'Digit1' || e.code === 'Numpad1'
+        ? 0
+        : e.code === 'Digit2' || e.code === 'Numpad2'
+          ? 1
+          : e.code === 'Digit3' || e.code === 'Numpad3'
+            ? 2
+            : -1;
 
     if (
       this.run &&
@@ -861,12 +957,11 @@ export class GameController {
       !this.combatResolving &&
       this.getTopOverlay() === null &&
       !hasOpenModalDialog() &&
-      (e.key === '1' || e.key === '2' || e.key === '3')
+      digitIdx >= 0
     ) {
-      const idx = Number(e.key) - 1;
-      if (idx >= 0 && idx < this.run.roomChoices.length) {
+      if (digitIdx < this.run.roomChoices.length) {
         e.preventDefault();
-        this.selectRoom(idx);
+        this.selectRoom(digitIdx);
         return;
       }
     }
@@ -875,32 +970,43 @@ export class GameController {
       !this.run ||
       this.run.phase !== 'combat' ||
       !this.run.combat ||
-      this.combatResolving ||
+      this.run.combat.outcome !== 'ongoing' ||
       this.getTopOverlay() !== null ||
       hasOpenModalDialog() ||
       (typeof document !== 'undefined' && Boolean(document.querySelector('[data-combat-hotkey-block="true"]')))
     ) {
       return;
     }
-    const combat = this.run.combat;
 
-    if (e.key === 'q' || e.key === 'Q') {
-      this.castSkill(0);
-    } else if (e.key === 'w' || e.key === 'W') {
-      this.castSkill(1);
-    } else if (e.key === 'a' || e.key === 'A') {
-      this.castSkill(2);
-    } else if (e.key === 's' || e.key === 'S') {
-      this.castSkill(3);
-    } else if (e.key === ' ') {
-      e.preventDefault();
-      this.basicAttack();
-    } else if (e.key === '1' || e.key === '2' || e.key === '3') {
-      const slot = (Number(e.key) - 1) as 0 | 1 | 2;
-      if (slot !== combat.activeSlotIndex && combat.ap >= combat.switchCost) {
-        this.switchSlot(slot);
+    const runOrBuffer = (fn: () => void): void => {
+      if (this.combatResolving) {
+        this.bufferCombatAction(fn);
+      } else {
+        fn();
       }
-    } else if (e.key === 'e' || e.key === 'E' || e.key === 'Enter') {
+    };
+
+    // Physical key codes keep 2x2 Q/W/A/S skill grid intact on AZERTY/QWERTZ keyboards
+    if (e.code === 'KeyQ') {
+      runOrBuffer(() => this.castSkill(0));
+    } else if (e.code === 'KeyW') {
+      runOrBuffer(() => this.castSkill(1));
+    } else if (e.code === 'KeyA') {
+      runOrBuffer(() => this.castSkill(2));
+    } else if (e.code === 'KeyS') {
+      runOrBuffer(() => this.castSkill(3));
+    } else if (e.code === 'Space') {
+      e.preventDefault();
+      runOrBuffer(() => this.basicAttack());
+    } else if (digitIdx >= 0) {
+      const slot = digitIdx as 0 | 1 | 2;
+      runOrBuffer(() => {
+        const liveCombat = this.run?.combat;
+        if (liveCombat && slot !== liveCombat.activeSlotIndex && liveCombat.ap >= liveCombat.switchCost) {
+          this.switchSlot(slot);
+        }
+      });
+    } else if ((e.code === 'KeyE' || e.code === 'Enter') && !this.combatResolving) {
       e.preventDefault();
       this.endTurn();
     }
@@ -908,6 +1014,7 @@ export class GameController {
 
   // === SETTINGS ACTIONS ===
   openSettings = (): void => {
+    this.bufferedCombatAction = null;
     this.settingsOpen = true;
     this.resetConfirmArmed = false;
     if (this.battleUi.runMenuOpen) {
@@ -993,7 +1100,12 @@ export class GameController {
       window.clearTimeout(this.bannerTimeoutId);
       this.bannerTimeoutId = null;
     }
+    if (this.autoBattleTimeoutId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.autoBattleTimeoutId);
+      this.autoBattleTimeoutId = null;
+    }
     this.combatResolving = false;
+    this.bufferedCombatAction = null;
     if (this.battleUi.actionLocked) {
       this.battleUi = { ...this.battleUi, actionLocked: false };
     }
@@ -1012,6 +1124,8 @@ export class GameController {
     this.save = createInitialMetaSave();
     this.saveCanOverwrite = true;
     this.runCanOverwrite = true;
+    this.lastValidMetaJson = null;
+    this.lastValidRunJson = null;
     this.run = null;
     this.savedRun = null;
     this.runCompletionCommitted = false;
@@ -1045,6 +1159,8 @@ export class GameController {
     this.save = loaded.save;
     this.saveCanOverwrite = true;
     this.runCanOverwrite = true;
+    this.lastValidMetaJson = null;
+    this.lastValidRunJson = null;
     this.run = null;
     this.savedRun = null;
     this.runCompletionCommitted = false;
@@ -1121,8 +1237,7 @@ export class GameController {
   };
 
   startTutorialBattle = (): void => {
-    const res = grantTutorialCompletionReward(this.save);
-    this.save = { ...res.save, tutorialStage: 'combat_skill' };
+    this.save = { ...this.save, tutorialStage: 'combat_skill' };
     this.lobbyUi = {
       ...this.lobbyUi,
       tab: 'tower',
@@ -1149,24 +1264,31 @@ export class GameController {
     this.emit();
   };
 
-  dismissTutorialReward = (): void => {
-    this.clearPendingOutcome();
-    this.run = null;
-    this.runCompletionCommitted = false;
-    this.pendingCombatActionSeq = 0;
-    this.skillPicker = null;
-    this.endingCutsceneStep = 0;
-    this.persistRun();
-    cgGameplayStop();
-    this.lobbyUi = {
-      ...this.lobbyUi,
-      tab: 'tower',
-      newRunModalOpen: false,
-      lastPullResults: [],
-      lastEquipPullResults: [],
-      lastSkillPullResults: [],
-    };
-    this.save = { ...this.save, tutorialStage: 'lobby_gacha' };
+  dismissTutorialReward = (openGacha = true): void => {
+    this.save = { ...this.save, tutorialStage: 'done' };
+    if (openGacha) {
+      this.clearPendingOutcome();
+      if (this.run) {
+        this.persistRun(this.run);
+        this.savedRun = this.run;
+      }
+      this.run = null;
+      this.runCompletionCommitted = false;
+      this.pendingCombatActionSeq = 0;
+      this.skillPicker = null;
+      this.endingCutsceneStep = 0;
+      cgGameplayStop();
+      this.lobbyUi = {
+        ...this.lobbyUi,
+        tab: 'gacha',
+        gachaCategory: 'unit',
+        activeGachaBanner: 'premium',
+        newRunModalOpen: false,
+        lastPullResults: [],
+        lastEquipPullResults: [],
+        lastSkillPullResults: [],
+      };
+    }
     soundFx.playCardCycle();
     this.persistSave();
     this.emit();
@@ -1533,7 +1655,7 @@ export class GameController {
     this.save = setActivePreset(this.save, idx);
     soundFx.playCardCycle();
     this.persistSave();
-    this.lobbyUi = { ...this.lobbyUi, selectedEquipUid: null, selectedSkillId: null };
+    this.lobbyUi = { ...this.lobbyUi, selectedEquipUid: null, selectedSkillId: null, inspectedChibiId: null };
     this.emit();
   };
 
@@ -1702,6 +1824,33 @@ export class GameController {
     this.emit();
   };
 
+  autoEquipAfterGacha = (category: GachaCategory, goTower = true): void => {
+    if (category === 'unit') {
+      this.save = autoEquipBestTeam(this.save);
+    } else if (category === 'equip') {
+      this.save = autoEquipBestGear(this.save);
+    } else {
+      this.save = autoEquipBestSkills(this.save);
+    }
+    soundFx.playBurnAp();
+    this.persistSave();
+    this.lobbyUi = {
+      ...this.lobbyUi,
+      tab: goTower ? 'tower' : this.lobbyUi.tab,
+      lastPullResults: [],
+      lastEquipPullResults: [],
+      lastSkillPullResults: [],
+      gachaSummoning: false,
+      saveNotice:
+        category === 'unit'
+          ? 'Top 3 Squad auto-equipped!'
+          : category === 'equip'
+            ? 'Best Soul Gear auto-equipped!'
+            : 'Best Skills auto-equipped!',
+    };
+    this.emit();
+  };
+
   // === FORGE & META SHOP ACTIONS ===
   changeForgeSubTab = (forgeSubTab: ForgeSubTab): void => {
     if (this.lobbyUi.forgeSubTab !== forgeSubTab) {
@@ -1782,9 +1931,10 @@ export class GameController {
     const combat = this.run?.combat;
     if (!combat || this.combatResolving) return;
     const slot = combat.skills[skillIndex];
-    if (!slot || slot.currentCooldown > 0) return;
+    if (!slot || slot.currentCooldown > 0 || (slot.lockedTurns ?? 0) > 0) return;
     const def = getSkillById(slot.skillId);
-    const liveApCost = def.consumeAllAp ? 1 : getEffectiveSkillApCost(combat, def.apCost);
+    const skillSlot = combat.skills[skillIndex];
+    const liveApCost = def.consumeAllAp ? 1 : getEffectiveSkillApCost(combat, def.apCost, skillSlot);
     if (combat.ap < liveApCost) return;
     const nextCombat = castEquippedSkill(combat, skillIndex, this.getCombatActionRng());
     if (nextCombat === combat) return;
@@ -1846,6 +1996,91 @@ export class GameController {
     this.battleUi = { ...this.battleUi, runMenuOpen };
     this.emit();
   };
+
+  toggleAutoBattle = (): void => {
+    const next = !this.battleUi.autoBattle;
+    if (!next && this.autoBattleTimeoutId !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.autoBattleTimeoutId);
+      this.autoBattleTimeoutId = null;
+    }
+    this.battleUi = { ...this.battleUi, autoBattle: next };
+    soundFx.playCardCycle();
+    try {
+      window.localStorage.setItem(AUTO_BATTLE_STORAGE_KEY, next ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+    this.emit();
+  };
+
+  toggleBattleSpeed = (): void => {
+    const next: 1 | 1.5 = this.battleUi.battleSpeed === 1.5 ? 1 : 1.5;
+    this.battleUi = { ...this.battleUi, battleSpeed: next };
+    this.stage.setBattleSpeed(next);
+    soundFx.playCardCycle();
+    try {
+      window.localStorage.setItem(BATTLE_SPEED_STORAGE_KEY, String(next));
+    } catch {
+      // Ignore storage errors
+    }
+    this.emit();
+  };
+
+  private scheduleAutoBattleTick(): void {
+    if (typeof window === 'undefined') return;
+    if (!this.battleUi.autoBattle) return;
+    if (this.autoBattleTimeoutId !== null) return;
+    const tut = this.save.tutorialStage;
+    if (
+      tut === 'combat_skill' ||
+      tut === 'combat_combo' ||
+      tut === 'combat_switch' ||
+      tut === 'combat_endturn' ||
+      tut === 'reward_popup'
+    ) {
+      return;
+    }
+    if (
+      !this.run ||
+      this.run.phase !== 'combat' ||
+      !this.run.combat ||
+      this.run.combat.outcome !== 'ongoing' ||
+      this.combatResolving ||
+      this.battleUi.actionLocked ||
+      this.getTopOverlay() !== null ||
+      hasOpenModalDialog()
+    ) {
+      return;
+    }
+
+    const delayMs = this.battleUi.battleSpeed === 1.5 ? 105 : 140;
+    this.autoBattleTimeoutId = window.setTimeout(() => {
+      this.autoBattleTimeoutId = null;
+      if (
+        !this.battleUi.autoBattle ||
+        !this.run ||
+        this.run.phase !== 'combat' ||
+        !this.run.combat ||
+        this.run.combat.outcome !== 'ongoing' ||
+        this.combatResolving ||
+        this.battleUi.actionLocked ||
+        this.getTopOverlay() !== null ||
+        hasOpenModalDialog()
+      ) {
+        return;
+      }
+      const action = chooseAutoCombatAction(this.run.combat);
+      if (action.kind === 'switch') {
+        this.switchSlot(action.slotIndex);
+      } else if (action.kind === 'skill') {
+        this.castSkill(action.skillIndex);
+      } else if (action.kind === 'basic') {
+        this.basicAttack();
+      } else {
+        this.endTurn();
+      }
+    }, delayMs);
+  }
 
   toggleBattleGuide = (guideOpen: boolean): void => {
     this.battleUi = { ...this.battleUi, runMenuOpen: false, guideOpen };
@@ -1917,21 +2152,24 @@ export class GameController {
     this.emit();
   };
 
-  pickRewardBoon = (boonId: string | null): void => {
+  private finalizeRewardBoonPick(boonId: string | null, skillIndex?: number): void {
     if (!this.run) return;
     if (boonId) {
       soundFx.playBurnAp();
     } else {
       soundFx.playCardCycle();
     }
-    this.run = pickRewardBoon(this.run, boonId);
+    this.run = pickRewardBoon(this.run, boonId, undefined, skillIndex);
     if (this.run.phase === 'ascension') {
       this.endingCutsceneStep = 0;
       if (!this.save.nightmareUnlocked && this.run.floor >= 120) {
         this.save = {
           ...this.save,
           nightmareUnlocked: true,
-          bestFloor: Math.max(this.save.bestFloor, this.run.floor),
+          bestFloor:
+            this.run.difficulty === 'nightmare'
+              ? this.save.bestFloor
+              : Math.max(this.save.bestFloor, this.run.floor),
         };
         this.persistSave();
       }
@@ -1939,6 +2177,19 @@ export class GameController {
     }
     this.persistRun();
     this.emit();
+  }
+
+  pickRewardBoon = (boonId: string | null): void => {
+    if (!this.run) return;
+    const boon = boonId ? this.run.rewardBoons.find((b) => b.id === boonId) : null;
+    if (boon?.kind === 'draftSkill' && boon.skillId) {
+      const alreadyOwned = this.run.equippedSkills.some((sk) => sk.skillId === boon.skillId);
+      if (!alreadyOwned) {
+        this.openSkillPicker({ kind: 'reward-swap-skill', boonId: boon.id, newSkillId: boon.skillId });
+        return;
+      }
+    }
+    this.finalizeRewardBoonPick(boonId);
   };
 
   nextCutsceneStep = (): void => {
@@ -1972,6 +2223,19 @@ export class GameController {
 
   buyShopItem = (itemId: string): void => {
     if (!this.run) return;
+    const item = this.run.shopItems.find((i) => i.id === itemId);
+    if (item && !item.sold && this.run.gold >= item.cost && item.kind === 'draftSkill' && item.skillId) {
+      const alreadyOwned = this.run.equippedSkills.some((sk) => sk.skillId === item.skillId);
+      if (!alreadyOwned) {
+        this.openSkillPicker({
+          kind: 'shop-swap-skill',
+          itemId: item.id,
+          newSkillId: item.skillId,
+          cost: item.cost,
+        });
+        return;
+      }
+    }
     const prevRun = this.run;
     const nextRun = buyShopItem(this.run, itemId);
     if (nextRun !== prevRun) {
@@ -2025,7 +2289,7 @@ export class GameController {
     this.emit();
   };
 
-  resolveShrine = (action: 'train' | 'forgeCd' | 'transmuteRelic' | 'purify' | 'embraceCurse' | 'leave'): void => {
+  resolveShrine = (action: 'train' | 'forgeCd' | 'forgeMod' | 'transmuteSkill' | 'transmuteRelic' | 'purify' | 'embraceCurse' | 'leave'): void => {
     if (!this.run) return;
     if (action === 'leave') {
       soundFx.playCardCycle();
@@ -2069,12 +2333,20 @@ export class GameController {
     if (!this.run || !this.skillPicker) return;
     const mode = this.skillPicker;
     this.skillPicker = null;
+    if (mode.kind === 'reward-swap-skill') {
+      this.finalizeRewardBoonPick(mode.boonId, skillIndex);
+      return;
+    }
     if (mode.kind === 'rest-overclock') {
       this.run = resolveRestAction(this.run, 'overclock', skillIndex);
-    } else if (mode.kind === 'shop-empower') {
+    } else if (mode.kind === 'shop-empower' || mode.kind === 'shop-swap-skill') {
       this.run = buyShopItem(this.run, mode.itemId, skillIndex);
     } else if (mode.kind === 'shrine-cd') {
       this.run = resolveShrineAction(this.run, 'forgeCd', skillIndex);
+    } else if (mode.kind === 'shrine-mod') {
+      this.run = resolveShrineAction(this.run, 'forgeMod', skillIndex);
+    } else if (mode.kind === 'shrine-transmute-skill') {
+      this.run = resolveShrineAction(this.run, 'transmuteSkill', skillIndex);
     }
     soundFx.playBurnAp();
     this.persistRun();
@@ -2140,7 +2412,11 @@ export class GameController {
       this.pendingCombatActionSeq > (rawNextCombat.actionSeq ?? 0)
         ? { ...rawNextCombat, actionSeq: this.pendingCombatActionSeq }
         : rawNextCombat;
-    const schedule = computeCombatEventSchedule(nextCombat.lastEvents, this.battleUi.reducedMotion);
+    const schedule = computeCombatEventSchedule(
+      nextCombat.lastEvents,
+      this.battleUi.reducedMotion,
+      this.battleUi.battleSpeed,
+    );
     soundFx.playEvents(nextCombat.lastEvents, nextCombat.combo.count, schedule.delays);
 
     const secondChanceEv = nextCombat.lastEvents.find((e) => e.type === 'secondChance');
@@ -2208,6 +2484,7 @@ export class GameController {
     if (nextCombat.outcome === 'victory' || nextCombat.outcome === 'defeat') {
       const isVictory = nextCombat.outcome === 'victory';
       this.combatResolving = true;
+      this.bufferedCombatAction = null;
       this.battleUi = { ...this.battleUi, actionLocked: true };
       if (isVictory && nextCombat.enemy.isBoss) {
         cgHappytime();
@@ -2226,7 +2503,10 @@ export class GameController {
       this.run = { ...this.run, combat: nextCombat, hp: nextCombat.playerHp, maxHp: nextCombat.playerMaxHp };
 
       const outcomeDelayMs = Math.round(schedule.outcomeDelaySec * 1000);
-      const settleMs = this.battleUi.reducedMotion ? 650 : 960;
+      const baseSettleMs = this.battleUi.reducedMotion ? 650 : 960;
+      const settleMs = this.battleUi.battleSpeed === 1.5 && !this.battleUi.reducedMotion
+        ? Math.round(baseSettleMs * 0.72)
+        : baseSettleMs;
       const totalOutcomeMs = outcomeDelayMs + settleMs;
 
       if (showedSpecialBanner && outcomeDelayMs > 320 && typeof window !== 'undefined') {
@@ -2281,6 +2561,18 @@ export class GameController {
         if (this.battleUi.actionLocked) {
           this.battleUi = { ...this.battleUi, actionLocked: false };
           this.emit();
+        }
+        const pending = this.bufferedCombatAction;
+        this.bufferedCombatAction = null;
+        if (
+          pending &&
+          Date.now() <= pending.expiresAt &&
+          this.run?.phase === 'combat' &&
+          this.run.combat?.outcome === 'ongoing' &&
+          this.getTopOverlay() === null &&
+          !hasOpenModalDialog()
+        ) {
+          pending.run();
         }
       }, lockMs);
     } else {

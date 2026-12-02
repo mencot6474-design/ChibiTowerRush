@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { getPassiveById } from '../../game/AbilityCatalog';
 import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
 import { CHIBI_CATALOG, computeSquadResonance, getChibiById } from '../../game/ChibiCatalog';
@@ -7,6 +7,7 @@ import type { MetaSaveState, RarityTier, StatArchetype } from '../../game/GameTy
 import { computeMetaCombatPower } from '../../game/MetaEngine';
 import type { GameController, LobbyUiState, RosterStatFilter } from '../GameStore';
 import { BottomNav } from '../components/BottomNav';
+import { useModalFocusTrap } from '../components/Modal';
 import { getChibiCardTheme } from '../components/Rarity';
 import { SlantedPlate } from '../components/SlantedPlate';
 import { UnitDetailModal } from '../components/UnitDetailModal';
@@ -52,6 +53,11 @@ function getStarDisplay(rarity: RarityTier): { src: string; textClass: string; s
 
 export function UnitsScreen({ save, lobbyUi, controller }: UnitsScreenProps) {
   const [leadExpanded, setLeadExpanded] = useState(false);
+  const leadPopoverRef = useRef<HTMLDivElement | null>(null);
+  useModalFocusTrap(leadPopoverRef, leadExpanded, {
+    onClose: () => setLeadExpanded(false),
+    closeOnEscape: true,
+  });
   const combatPower = computeMetaCombatPower(save);
 
   const ownedIds = Object.keys(save.owned).sort((a, b) => {
@@ -330,9 +336,12 @@ export function UnitsScreen({ save, lobbyUi, controller }: UnitsScreenProps) {
                 className="fixed inset-0 z-40"
               />
               <div
+                ref={leadPopoverRef}
+                tabIndex={-1}
                 role="dialog"
+                aria-modal="true"
                 aria-label="Lead Passive and Squad Resonance Details"
-                className="ns-lead-popover absolute top-[calc(100%+4px)] right-2.5 left-2.5 z-50 box-border p-2.5"
+                className="ns-lead-popover absolute top-[calc(100%+4px)] right-2.5 left-2.5 z-50 box-border p-2.5 outline-none"
               >
                 <div className="flex items-start justify-between gap-2 border-b border-white/15 pb-1.5">
                   <div className="flex min-w-0 flex-1 items-center gap-2">

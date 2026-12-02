@@ -24,6 +24,15 @@ export default defineConfig({
             return 'react-vendor';
           }
           if (id.includes('/src/render/') || id.includes('\\src\\render\\')) return 'game-render';
+          if (
+            id.includes('ComboBookModal') ||
+            id.includes('ComboBookData') ||
+            id.includes('EndingCutsceneModal') ||
+            id.includes('SettingsModal') ||
+            id.includes('GuideModal')
+          ) {
+            return undefined;
+          }
           if (id.includes('/src/ui/') || id.includes('\\src\\ui\\')) return 'game-ui';
         },
       },

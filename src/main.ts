@@ -11,6 +11,8 @@ import { GameController } from './ui/GameStore';
 const COMPACT_DESIGN_W = 390;
 const DESKTOP_DESIGN_W = 500;
 const COMPACT_DESIGN_H = 694;
+const PORTRAIT_MAX_W = 450;
+const PORTRAIT_MAX_H = 936;
 
 /**
  * Web-game shell input guard:
@@ -59,6 +61,15 @@ function installStageViewportScaler(): void {
       shell.style.height = `${COMPACT_DESIGN_H}px`;
       shell.style.transform = `scale(${scale.toFixed(5)})`;
       appEl?.style.setProperty('--ctr-shell-w', `${Math.round(designW * scale)}px`);
+    } else if (!isDesktopLandscape && vh >= vw && vh > PORTRAIT_MAX_H) {
+      // Tall portrait displays (e.g. 1080x2340, portrait tablets): keep canonical <=450x936 layout and scale up cleanly
+      const tallDesignW = Math.min(PORTRAIT_MAX_W, Math.max(COMPACT_DESIGN_W, Math.round(PORTRAIT_MAX_H * (vw / vh))));
+      const scale = Math.min(vw / tallDesignW, vh / PORTRAIT_MAX_H);
+      shell.classList.add('ctr-stage-shell-scaled');
+      shell.style.width = `${tallDesignW}px`;
+      shell.style.height = `${PORTRAIT_MAX_H}px`;
+      shell.style.transform = `scale(${scale.toFixed(5)})`;
+      appEl?.style.removeProperty('--ctr-shell-w');
     } else {
       shell.classList.remove('ctr-stage-shell-scaled');
       shell.style.width = '';
@@ -101,7 +112,8 @@ async function bootstrap(): Promise<void> {
 
     // 2. Mount dedicated React 19 UI/UX framework layer strictly above canvas
     const controller = new GameController(stage);
-    createRoot(hudRoot).render(
+    const hudReactRoot = createRoot(hudRoot);
+    hudReactRoot.render(
       createElement(
         StrictMode,
         null,
@@ -110,8 +122,10 @@ async function bootstrap(): Promise<void> {
     );
 
     const desktopChrome = document.getElementById('desktopChrome');
+    let desktopReactRoot: ReturnType<typeof createRoot> | null = null;
     if (desktopChrome) {
-      createRoot(desktopChrome).render(
+      desktopReactRoot = createRoot(desktopChrome);
+      desktopReactRoot.render(
         createElement(
           StrictMode,
           null,
@@ -119,6 +133,19 @@ async function bootstrap(): Promise<void> {
         ),
       );
     }
+
+    const onPageHide = (e: PageTransitionEvent) => {
+      if (!e.persisted) {
+        stage.destroy();
+      }
+    };
+    window.addEventListener('pagehide', onPageHide);
+    import.meta.hot?.dispose(() => {
+      window.removeEventListener('pagehide', onPageHide);
+      hudReactRoot.unmount();
+      desktopReactRoot?.unmount();
+      stage.destroy();
+    });
 
     await controller.init();
   } finally {

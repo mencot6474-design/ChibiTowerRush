@@ -94,6 +94,11 @@ export const COMBO_BLEND_SKILL_IDS = [
   'quick-draw',
   'battle-focus',
   'celestial-blessing',
+  'evasive-roll',
+  'blind-flash',
+  'crimson-ritual',
+  'curse-brand',
+  'daze-sigil',
 ] as const;
 
 export const COMBO_PLAYBOOKS: Record<ComboPlaybook['id'], ComboPlaybook> = {
@@ -401,6 +406,32 @@ export const SPECIAL_ENGINES: readonly SpecialEngineGuide[] = [
     counterNote: {
       id: 'Mencuri 3 Buff di akhir turn Boss. Jangan simpan Action Buff lewat turn.',
       en: 'Steals 3 Buffs at Boss turn end. Detonate Action Buffs on the same turn.',
+    },
+  },
+  {
+    id: 'overdrive-forge',
+    accentHex: '#00e5ff',
+    title: { id: '4. Exact Break, ×20 & Trait Forge', en: '4. Exact Break, ×20 & Trait Forge' },
+    summary: {
+      id: 'Mencapai Exact ×5 / ×10 Cross-Combo, ×20 Overdrive Reset, Skill Status-BURST, dan Tech Shrine Forge Mod.',
+      en: 'Master Exact ×5/×10 Cross-Combo Breaks, ×20 Overdrive Resets, Status-BURST skills, and Tech Shrine Mods.',
+    },
+    setup: {
+      id: 'Draft/Duplikat Skill (+3 LV & -CD) + Tech Shrine Forge Mod (Broken -1 AP, Momentum, Auto-Relay, First Strike, Echo).',
+      en: 'Draft/Duplicate Skills (+3 LV & -CD) + Tech Shrine Forge Mods (Broken -1 AP, Momentum, Auto-Relay, 1st Strike, Echo).',
+    },
+    payoff: {
+      id: 'Exact ×5 → Hero Haste · Exact ×10 → True Break (Invuln Boss) · ×20 Overdrive → Reset Switch 0 AP, -2 CD, +1 AP!',
+      en: 'Exact ×5 → Hero Haste · Exact ×10 → True Break (Boss Invuln) · ×20 Overdrive → 0-AP Switch, -2 CD, +1 AP!',
+    },
+    skillIds: ['crimson-ritual', 'shadow-fang', 'blood-aegis', 'phantom-slash'],
+    relicIds: ['relic-boss-prism', 'relic-detonator-core'],
+    chibiIds: ['crimson-clock-marshal', 'singularity'],
+    counterBossId: 'aether-monarch',
+    counterBossFloor: 110,
+    counterNote: {
+      id: 'Waspadai Elite Slot Jam (kunci 1 slot), Mana Vortex (+1 AP 3rd+ aksi), & Soul Pilfer (curi 1 buff).',
+      en: 'Watch Elite Slot Jam (locks 1 slot), Mana Vortex (+1 AP 3rd+ action), & Soul Pilfer (steals 1 buff).',
     },
   },
 ];

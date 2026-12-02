@@ -512,10 +512,10 @@ export function ShibuyaMerchCard({
             canBuy ? 'bg-[#f3e600] text-[#06070b]' : 'bg-[#2a0c16] text-rose-300'
           }`}
         >
-          <span className="inline-block skew-x-8">{cost}G</span>
+          <span className="inline-block skew-x-8">{!canBuy && !sold ? `NEED ${cost}G` : `${cost}G`}</span>
         </span>
         <span
-          className="ctr-font-mono truncate px-1.5 py-[2px] text-[6.8px] leading-none font-black text-[#06070b] uppercase"
+          className="ctr-font-mono truncate px-1.5 py-[2px] text-[7px] leading-none font-black text-[#06070b] uppercase"
           style={{ backgroundColor: accentHex }}
         >
           {categoryTag}
@@ -541,10 +541,10 @@ export function ShibuyaMerchCard({
         className={`relative z-10 bg-[#070910]/96 px-1.5 text-center ${compact ? 'py-1' : 'py-1.5'}`}
         style={{ borderTop: `2px solid ${accentHex}99` }}
       >
-        <div className="ns-font-comic line-clamp-1 text-[9.5px] leading-tight tracking-wide text-white uppercase">
+        <div className="ns-font-comic line-clamp-1 text-[10.5px] leading-tight tracking-wide text-white uppercase">
           {name}
         </div>
-        <div className="mt-0.5 line-clamp-2 text-[7.5px] leading-tight font-semibold text-slate-300">
+        <div className="mt-0.5 line-clamp-2 text-[8.5px] leading-tight font-semibold text-slate-200">
           {description}
         </div>
       </div>
@@ -1004,6 +1004,7 @@ export function ShibuyaSpotlightSkillCard({
   coachTone,
   icon,
   cooldown,
+  lockedTurns = 0,
   primaryMetric,
   effectLine,
   accentHex,
@@ -1023,6 +1024,7 @@ export function ShibuyaSpotlightSkillCard({
   coachTone?: 'yellow' | 'cyan' | 'pink' | 'mint' | 'violet';
   icon: ReactNode;
   cooldown: number;
+  lockedTurns?: number;
   primaryMetric: string;
   effectLine: string;
   accentHex: string;
@@ -1036,6 +1038,7 @@ export function ShibuyaSpotlightSkillCard({
   onClick?: () => void;
 }) {
   const onCd = cooldown > 0;
+  const isJammed = lockedTurns > 0;
   const coachClass =
     coachTone === 'cyan'
       ? 'bg-[#00e5ff] text-[#06070b]'
@@ -1109,12 +1112,12 @@ export function ShibuyaSpotlightSkillCard({
       <div className="relative z-10 flex min-h-0 flex-1 items-center gap-2 px-2 py-1">
         <span
           className="relative flex h-[40px] w-[40px] shrink-0 items-center justify-center border-2 bg-[#070910] shadow-[2px_2px_0_#06070b]"
-          style={{ borderColor: onCd || dimmed ? 'rgba(148,163,184,0.38)' : `${accentHex}cc` }}
+          style={{ borderColor: isJammed ? '#e879f9' : onCd || dimmed ? 'rgba(148,163,184,0.38)' : `${accentHex}cc` }}
         >
-          <span className={onCd || dimmed ? 'opacity-28 grayscale' : ''}>{icon}</span>
-          {onCd && (
-            <span className="ns-font-comic ns-text-stroke absolute inset-0 flex items-center justify-center text-[17px] text-white">
-              {cooldown}
+          <span className={isJammed || onCd || dimmed ? 'opacity-28 grayscale' : ''}>{icon}</span>
+          {(onCd || isJammed) && (
+            <span className={`ns-font-comic ns-text-stroke absolute inset-0 flex items-center justify-center ${isJammed ? 'text-[10px] text-[#e879f9]' : 'text-[17px] text-white'}`}>
+              {isJammed ? 'LOCK' : cooldown}
             </span>
           )}
         </span>
@@ -1122,17 +1125,21 @@ export function ShibuyaSpotlightSkillCard({
         <div className="flex min-w-0 flex-1 flex-col justify-center">
           <div
             className={`ctr-font-mono truncate text-[12.5px] leading-tight font-black ${
-              dimmed ? 'text-slate-300' : 'text-white'
+              isJammed ? 'text-[#f0abfc]' : dimmed ? 'text-slate-300' : 'text-white'
             }`}
           >
-            {onCd ? `COOLDOWN ${cooldown}T` : primaryMetric}
+            {isJammed ? `JAMMED ${lockedTurns}T` : onCd ? `COOLDOWN ${cooldown}T` : primaryMetric}
           </div>
           <div
             className={`mt-0.5 line-clamp-1 text-[8.5px] leading-tight font-semibold ${
               dimmed ? 'text-slate-400' : 'text-slate-200'
             }`}
           >
-            {onCd ? 'Ready in ' + cooldown + (cooldown === 1 ? ' turn' : ' turns') : effectLine}
+            {isJammed
+              ? 'Slot Jammed — switch or use other skills'
+              : onCd
+                ? 'Ready in ' + cooldown + (cooldown === 1 ? ' turn' : ' turns')
+                : effectLine}
           </div>
         </div>
       </div>
@@ -1148,9 +1155,9 @@ export function ShibuyaSpotlightSkillCard({
         ) : (
           <span
             className="ctr-font-mono text-[7.5px] leading-none font-black uppercase"
-            style={{ color: dimmed ? '#94a3b8' : accentHex }}
+            style={{ color: isJammed ? '#e879f9' : dimmed ? '#94a3b8' : accentHex }}
           >
-            {onCd ? 'RECHARGING' : canCast ? 'READY' : 'NEED AP'}
+            {isJammed ? 'SLOT JAMMED' : onCd ? 'RECHARGING' : canCast ? 'READY' : 'NEED AP'}
           </span>
         )}
 

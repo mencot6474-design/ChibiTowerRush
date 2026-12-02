@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHIBI_CATALOG } from '../src/game/ChibiCatalog';
+import { CHIBI_CATALOG, getChibiById } from '../src/game/ChibiCatalog';
 import {
   PASSIVE_CATALOG,
   SKILL_CATALOG,
@@ -9,8 +9,9 @@ import {
 } from '../src/game/AbilityCatalog';
 import { EQUIPMENT_CATALOG } from '../src/game/EquipmentCatalog';
 import { EQUIPMENT_SLOTS } from '../src/game/GameTypes';
-import { RELIC_CATALOG } from '../src/game/RelicCatalog';
+import { RELIC_CATALOG, getRelicById } from '../src/game/RelicCatalog';
 import { EVENT_CATALOG } from '../src/game/EventCatalog';
+import { COMBO_BLEND_SKILL_IDS, COMBO_PLAYBOOKS, SPECIAL_ENGINES } from '../src/ui/components/ComboBookData';
 
 describe('Catalog Integrity', () => {
   it('resolves every starter skill, passive, and switch ability referenced by all 92 chibis', () => {
@@ -47,6 +48,26 @@ describe('Catalog Integrity', () => {
     // Verify no skill uses legacy 'draw' effect
     for (const sk of SKILL_CATALOG) {
       expect(sk.effects.some((e) => (e as { kind: string }).kind === 'draw')).toBe(false);
+    }
+  });
+
+  it('resolves every skillId, relicId, and chibiId referenced by ComboBookData playbooks and special engines', () => {
+    for (const sid of COMBO_BLEND_SKILL_IDS) {
+      expect(getSkillById(sid).id).toBe(sid);
+    }
+    for (const book of Object.values(COMBO_PLAYBOOKS)) {
+      for (const st of book.steps) {
+        if (st.skillId) expect(getSkillById(st.skillId).id).toBe(st.skillId);
+      }
+      for (const rid of book.relicIds) expect(getRelicById(rid).id).toBe(rid);
+      for (const cid of book.chibiIds) expect(getChibiById(cid).id).toBe(cid);
+      expect(getChibiById(book.counterBossId).id).toBe(book.counterBossId);
+    }
+    for (const eng of SPECIAL_ENGINES) {
+      for (const sid of eng.skillIds) expect(getSkillById(sid).id).toBe(sid);
+      for (const rid of eng.relicIds) expect(getRelicById(rid).id).toBe(rid);
+      for (const cid of eng.chibiIds) expect(getChibiById(cid).id).toBe(cid);
+      expect(getChibiById(eng.counterBossId).id).toBe(eng.counterBossId);
     }
   });
 });

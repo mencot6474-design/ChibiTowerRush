@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 
 const FOCUSABLE_SELECTOR = [
   'button:not([disabled])',
@@ -19,6 +19,80 @@ const openModalStack: HTMLElement[] = [];
 
 export function hasOpenModalDialog(): boolean {
   return openModalStack.length > 0;
+}
+
+export function useModalFocusTrap(
+  dialogRef: RefObject<HTMLElement | null>,
+  active: boolean,
+  options?: { onClose?: () => void; closeOnEscape?: boolean },
+): void {
+  const onCloseRef = useRef(options?.onClose);
+  const closeOnEscapeRef = useRef(options?.closeOnEscape ?? true);
+  onCloseRef.current = options?.onClose;
+  closeOnEscapeRef.current = options?.closeOnEscape ?? true;
+
+  useEffect(() => {
+    if (!active) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    openModalStack.push(dialog);
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusables = getFocusableElements(dialog);
+    if (focusables.length > 0) {
+      focusables[0].focus({ preventScroll: true });
+    } else {
+      dialog.focus({ preventScroll: true });
+    }
+
+    const handleWindowKeyDown = (e: KeyboardEvent) => {
+      if (openModalStack[openModalStack.length - 1] !== dialog) return;
+
+      if (e.key === 'Escape') {
+        if (!closeOnEscapeRef.current || !onCloseRef.current) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        onCloseRef.current();
+        return;
+      }
+
+      if (e.key !== 'Tab') return;
+      const items = getFocusableElements(dialog);
+      if (items.length === 0) {
+        e.preventDefault();
+        dialog.focus({ preventScroll: true });
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const activeEl = document.activeElement as HTMLElement | null;
+
+      if (!activeEl || !dialog.contains(activeEl)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus({ preventScroll: true });
+        return;
+      }
+      if (e.shiftKey && activeEl === first) {
+        e.preventDefault();
+        last.focus({ preventScroll: true });
+      } else if (!e.shiftKey && activeEl === last) {
+        e.preventDefault();
+        first.focus({ preventScroll: true });
+      }
+    };
+
+    window.addEventListener('keydown', handleWindowKeyDown, { capture: true });
+    return () => {
+      window.removeEventListener('keydown', handleWindowKeyDown, { capture: true });
+      const stackIdx = openModalStack.lastIndexOf(dialog);
+      if (stackIdx !== -1) {
+        openModalStack.splice(stackIdx, 1);
+      }
+      if (previousFocus && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [dialogRef, active]);
 }
 
 interface ModalBackdropProps {
@@ -49,74 +123,7 @@ export function ModalBackdrop({
   children,
 }: ModalBackdropProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  const onCloseRef = useRef(onClose);
-  const closeOnEscapeRef = useRef(closeOnEscape);
-  onCloseRef.current = onClose;
-  closeOnEscapeRef.current = closeOnEscape;
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    openModalStack.push(dialog);
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const focusables = getFocusableElements(dialog);
-    if (focusables.length > 0) {
-      focusables[0].focus({ preventScroll: true });
-    } else {
-      dialog.focus({ preventScroll: true });
-    }
-
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (openModalStack[openModalStack.length - 1] !== dialog) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      if (closeOnEscapeRef.current) {
-        onCloseRef.current();
-      }
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab') return;
-      const items = getFocusableElements(dialog);
-      if (items.length === 0) {
-        e.preventDefault();
-        dialog.focus({ preventScroll: true });
-        return;
-      }
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement as HTMLElement | null;
-
-      if (!active || !dialog.contains(active)) {
-        e.preventDefault();
-        (e.shiftKey ? last : first).focus({ preventScroll: true });
-        return;
-      }
-      if (e.shiftKey && active === first) {
-        e.preventDefault();
-        last.focus({ preventScroll: true });
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        first.focus({ preventScroll: true });
-      }
-    };
-
-    window.addEventListener('keydown', handleEscape, { capture: true });
-    dialog.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleEscape, { capture: true });
-      dialog.removeEventListener('keydown', handleKeyDown);
-      const stackIdx = openModalStack.lastIndexOf(dialog);
-      if (stackIdx !== -1) {
-        openModalStack.splice(stackIdx, 1);
-      }
-      if (previousFocus && previousFocus.isConnected) {
-        previousFocus.focus({ preventScroll: true });
-      }
-    };
-  }, []);
+  useModalFocusTrap(dialogRef, true, { onClose, closeOnEscape });
 
   return (
     <div

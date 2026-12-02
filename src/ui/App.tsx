@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { GameController, LobbyTab } from './GameStore';
 import { LOBBY_TAB_ORDER, LobbyTabTransition } from './components/LobbyTabTransition';
 import { RelicOfferModal } from './components/RelicOfferModal';
-import { SettingsModal } from './components/SettingsModal';
 import { TutorialOverlay } from './components/TutorialOverlay';
+
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
+);
 import { BattleHudScreen } from './screens/BattleHudScreen';
 import { ForgeScreen } from './screens/ForgeScreen';
 import { GachaScreen } from './screens/GachaScreen';
@@ -128,7 +131,11 @@ export function App({ controller }: { controller: GameController }) {
     <>
       {content}
       <RelicOfferModal run={snap.run} controller={controller} />
-      <SettingsModal settings={snap.settings} save={snap.save} controller={controller} />
+      {snap.settings.open && (
+        <Suspense fallback={null}>
+          <SettingsModal settings={snap.settings} save={snap.save} controller={controller} />
+        </Suspense>
+      )}
       <TutorialOverlay
         save={snap.save}
         run={snap.run}

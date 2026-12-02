@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "run": {
+    "runSeed": 424242,
+    "floor": 4,
+    "chapter": 1,
+    "backdropId": "ruins",
+    "phase": "picker",
+    "slots": [
+      { "chibiId": "solar-striker", "stars": 2, "inheritedPassiveId": null },
+      { "chibiId": "frost-vanguard", "stars": 2, "inheritedPassiveId": null },
+      { "chibiId": "azure-esper", "stars": 2, "inheritedPassiveId": null }
+    ],
+    "equippedGear": [
+      { "uid": "starter-eq-1", "defId": "eq-wpn-iron-blade", "level": 1, "enhance": 0 }
+    ],
+    "equippedSkills": [
+      { "skillId": "slash-strike", "level": 2, "currentCooldown": 0, "runBonusPct": 15 },
+      { "skillId": "iron-guard", "level": 1, "currentCooldown": 0, "runBonusPct": 0 },
+      { "skillId": "arcane-bolt", "level": 1, "currentCooldown": 0, "runBonusPct": 0 },
+      { "skillId": "swift-cut", "level": 1, "currentCooldown": 0, "runBonusPct": 0 }
+    ],
+    "runStatBonusPct": 12,
+    "runBonusMaxHp": 30,
+    "runLevel": 3,
+    "hp": 210,
+    "maxHp": 260,
+    "gold": 145,
+    "earnedGold": 145,
+    "earnedGems": 15,
+    "earnedEssence": 12,
+    "defeatedBosses": 0,
+    "relicIds": ["relic-iron-buckle"],
+    "encounteredEnemyIds": ["bramble-cat"],
+    "roomChoices": [
+      {
+        "kind": "combat",
+        "label": "Bramble Cat",
+        "subtitle": "Forest Ambush",
+        "enemyId": "bramble-cat"
+      }
+    ],
+    "combat": null
+  }
+}

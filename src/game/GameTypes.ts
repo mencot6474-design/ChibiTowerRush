@@ -92,6 +92,8 @@ export interface SynergyBonus {
 }
 
 export interface LoadoutPreset {
+  teamIds: [string, string, string];
+  artifactId: string | null;
   gear: Partial<Record<EquipmentSlot, string | null>>;
   skills: [string | null, string | null, string | null, string | null];
 }
@@ -119,7 +121,19 @@ export interface ChibiDef {
 export type AbilityTarget = 'enemy' | 'self';
 
 export type AbilityEffect =
-  | { kind: 'damage'; stat: StatArchetype; ratio: number; hits?: number; pierceGuard?: boolean }
+  | {
+      kind: 'damage';
+      stat: StatArchetype;
+      ratio: number;
+      hits?: number;
+      pierceGuard?: boolean;
+      /** Bonus power % per active Combo stack (Combo Synergy Scaling). */
+      comboScalePct?: number;
+      /** Max bonus power % scaling with missing HP % (Berserker Grudge). */
+      grudgeMaxPct?: number;
+      /** Consumes target status stacks for bonus piercing damage (Status Burst). */
+      consumeStatus?: { status: 'bleed' | 'chill' | 'curse' | 'blind'; ratioPerStack: number };
+    }
   | { kind: 'guard'; stat: StatArchetype; ratio: number; flat?: number }
   | {
       kind: 'heal';
@@ -135,6 +149,8 @@ export type AbilityEffect =
   | { kind: 'cleanse'; count: number }
   | { kind: 'gainSigil'; stat: StatArchetype; amount: number }
   | { kind: 'gainActionBuff'; stat: StatArchetype | 'ACTIVE'; amount: number }
+  | { kind: 'doubleActionBuff'; stat: StatArchetype | 'ACTIVE' | 'ALL'; maxAdd?: number }
+  | { kind: 'selfHpCost'; pct: number }
   | { kind: 'buffScaleDamage'; stat: StatArchetype; baseRatio: number; perBuffRatio: number; hitsPerBuffs?: number }
   | { kind: 'timeTravel'; bonusCycles?: number; maxCycles?: number };
 
@@ -155,6 +171,9 @@ export interface SkillDef {
 
 export type AbilityCardDef = SkillDef;
 
+/** In-run Skill Forge mutators for 4-slot skill bars. */
+export type SkillSlotMod = 'broken' | 'momentum' | 'autoRelay' | 'firstStrike' | 'echo';
+
 export interface CombatSkillSlot {
   skillId: string;
   level: number;
@@ -162,6 +181,10 @@ export interface CombatSkillSlot {
   runBonusPct: number;
   /** Permanent in-run cooldown reduction (e.g., from Tech Shrine / Boon), clamped to min 1T when base > 0. */
   cooldownReduction?: number;
+  /** In-run Trait Mod infused at Tech Shrine (Broken, Momentum, Auto-Relay, First Strike, Echo). */
+  mod?: SkillSlotMod;
+  /** Temporary enemy Jam/Lock turns blocking this slot from being cast. */
+  lockedTurns?: number;
 }
 
 export type PassiveTrigger =
@@ -311,7 +334,10 @@ export type EliteTraitId =
   | 'shieldbreaker'
   | 'hex-leech'
   | 'phase-barrier'
-  | 'tempo-drain';
+  | 'tempo-drain'
+  | 'slot-jammer'
+  | 'mana-tax'
+  | 'buff-pilfer';
 
 export interface EliteTraitDef {
   id: EliteTraitId;
@@ -498,7 +524,7 @@ export interface RoomChoice {
   subtitle: string;
   enemyId?: string;
   portalColor?: PortalColor;
-  /** Jobmania-style unknown signal color tier for 'event' nodes (green/violet/crimson). */
+  /** Unknown signal color tier for 'event' nodes (green/violet/crimson). */
   signalTier?: SignalTier;
   /** Masked by Signal Scramble / Signal Fog anomaly (+50% reward bonus when entered). */
   masked?: boolean;
@@ -660,15 +686,18 @@ export interface GearSigilEffects {
 }
 
 export interface SquadTraitResonance {
-  trait: ChibiTrait;
+  trait: ChibiTrait | 'prism';
   count: 2 | 3;
   label: string;
   desc: string;
   statPct: number;
   primaryStat: StatKey;
+  allStatsPct?: number;
   startSigil?: { stat: StatArchetype; amount: number };
   startGuardPct?: number;
   startActionBuff?: { stat: StatArchetype; amount: number };
+  onSwitchSigil?: number;
+  sigilBurstPct?: number;
 }
 
 export interface SquadResonanceBonus {
@@ -723,6 +752,7 @@ export interface CombatState {
   activeCurses?: RunCurseId[];
   activeBlessings?: RunBlessingId[];
   playerActionsThisTurn?: number;
+  skillCastsThisBattle?: Record<number, number>;
   fleeAttempted?: boolean;
   enemy: EnemyCombatant;
   outcome: 'ongoing' | 'victory' | 'defeat';
@@ -739,6 +769,7 @@ export interface RewardBoon {
     | 'maxHpPct'
     | 'runLevel'
     | 'skillCd'
+    | 'draftSkill'
     | 'blessing'
     | 'purifyCurse'
     | 'cursePower'
@@ -748,13 +779,15 @@ export interface RewardBoon {
   stat?: StatArchetype;
   value: number;
   skillIndex?: number;
+  skillId?: string;
   blessingId?: RunBlessingId;
 }
 
 export interface ShopItem {
   id: string;
-  kind: 'statBoost' | 'relic' | 'heal' | 'empowerSkill' | 'purifyCurse' | 'levelUp' | 'blessing' | 'skillCd';
+  kind: 'statBoost' | 'relic' | 'heal' | 'empowerSkill' | 'purifyCurse' | 'levelUp' | 'blessing' | 'skillCd' | 'draftSkill';
   refId?: string;
+  skillId?: string;
   blessingId?: RunBlessingId;
   name: string;
   description: string;

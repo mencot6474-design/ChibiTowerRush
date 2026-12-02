@@ -351,12 +351,13 @@ class SoundFxEngine {
       const master = this.ctx.createGain();
       master.gain.value = this.isEffectivelyMuted() ? 0 : 0.85;
 
+      // Transparent safety limiter near 0 dBFS (prevents clipping without pumping BGM under normal SFX)
       const limiter = this.ctx.createDynamicsCompressor();
-      limiter.threshold.value = -12;
-      limiter.knee.value = 10;
-      limiter.ratio.value = 8;
-      limiter.attack.value = 0.003;
-      limiter.release.value = 0.16;
+      limiter.threshold.value = -2;
+      limiter.knee.value = 3;
+      limiter.ratio.value = 20;
+      limiter.attack.value = 0.002;
+      limiter.release.value = 0.12;
 
       const musicBus = this.ctx.createGain();
       musicBus.gain.value = this.musicVolume * this.musicVolume * 0.42;
@@ -665,7 +666,11 @@ class SoundFxEngine {
    * it never fights the user's Music Volume slider or pumps the mix.
    */
   duckMusic(targetGain = 0.3, holdSec = 0.65, releaseSec = 0.45, delaySec = 0): void {
-    if (!this.ctx || !this.musicDuckGain || this.isEffectivelyMuted() || this.musicVolume <= 0) return;
+    if (this.isEffectivelyMuted() || this.musicVolume <= 0) return;
+    if (!this.ctx) {
+      this.ensureContext();
+    }
+    if (!this.ctx || !this.musicDuckGain) return;
     const now = this.ctx.currentTime;
     const startAt = now + Math.max(0, delaySec);
     const safeTarget = Math.max(0.08, Math.min(1, targetGain));

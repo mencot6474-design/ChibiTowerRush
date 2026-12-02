@@ -1,15 +1,15 @@
 import type { ChibiTrait, MaterialDef, SixStarRecipe } from './GameTypes';
 
-export const META_SHOP_MATERIAL_GEM_PRICE = 2500;
+export const META_SHOP_MATERIAL_GEM_PRICE = 1250;
 export const SIX_STAR_CRAFT_GOLD_COST = 25000;
-const SIX_STAR_BOSS_MAT_COUNT = 8;
-const SIX_STAR_ENEMY_MAT_MULT = 30; // 4/3/2 -> 120/90/60
+const SIX_STAR_BOSS_MAT_COUNT = 4;
+const SIX_STAR_ENEMY_MAT_MULT = 15; // 4/3/2 -> 60/45/30
 
 /**
  * 21 Crafting Materials:
  * - 12 Unique Chapter Boss Materials (1 per Chapter 1-12 Boss)
  * - 6 Trait Materials dropped by normal & elite Tower enemies
- * - 3 Rare Meta Shop Catalysts (2,500 Gems each)
+ * - 3 Rare Meta Shop Catalysts (1,250 Gems each)
  */
 export const MATERIAL_CATALOG: readonly MaterialDef[] = [
   // === 12 UNIQUE CHAPTER BOSS MATERIALS ===
@@ -34,7 +34,7 @@ export const MATERIAL_CATALOG: readonly MaterialDef[] = [
   { id: 'mat-enemy-eclipse', name: 'Eclipse Fang', kind: 'enemy', trait: 'eclipse', icon: 'enchants/sundering.webp', color: '#f59e0b', description: 'Dropped by Eclipse enemies in the Tower.' },
   { id: 'mat-enemy-astral', name: 'Astral Mote', kind: 'enemy', trait: 'astral', icon: 'enchants/radiant.webp', color: '#00f0ff', description: 'Dropped by Astral enemies in the Tower.' },
 
-  // === 3 META SHOP CATALYSTS (2,500 GEMS EACH) ===
+  // === 3 META SHOP CATALYSTS (1,250 GEMS EACH) ===
   {
     id: 'mat-shop-sovereign-catalyst',
     name: 'Sovereign Catalyst',
@@ -100,7 +100,7 @@ export function mergeMaterialCounts(
 /**
  * 21 Craft Recipes for all 21 ★6 Chibis.
  * Every recipe requires 6 distinct materials:
- * 2 Chapter Boss drops (8 each) + 3 Tower Enemy drops (120/90/60) + 1 Meta Shop Catalyst (2,500 Gems) + 25,000G.
+ * 2 Chapter Boss drops (4 each) + 3 Tower Enemy drops (60/45/30) + 1 Meta Shop Catalyst (1,250 Gems) + 25,000G.
  */
 const RAW_SIX_STAR_RECIPES: readonly SixStarRecipe[] = [
   {

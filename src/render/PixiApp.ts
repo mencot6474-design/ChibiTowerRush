@@ -151,7 +151,7 @@ interface FloatingPopup {
 }
 
 interface AmbientMote {
-  gfx: Graphics;
+  gfx: Sprite;
   baseX: number;
   y: number;
   speedY: number;
@@ -160,7 +160,7 @@ interface AmbientMote {
 }
 
 interface SparkParticle {
-  gfx: Graphics;
+  gfx: Sprite;
   vx: number;
   vy: number;
   life: number;
@@ -191,8 +191,10 @@ export class TowerPixiStage {
   private enemySprite: Sprite | null = null;
   private playerTargetH = 122;
   private enemyTargetH = 136;
+  private enemyMaxWidth = 185;
   private shadowTexture: Texture | null = null;
   private glowTexture: Texture | null = null;
+  private dotTexture: Texture | null = null;
   private ambientMotes: AmbientMote[] = [];
   private runPortalColors: number[] = [0x00e5ff, 0x34d399, 0xf3e600];
   private runTrailStones: Array<{ sprite: Sprite; step: number; baseAlpha: number }> = [];
@@ -240,9 +242,10 @@ export class TowerPixiStage {
   private sparks: SparkParticle[] = [];
   private spriteVfxs: ActiveSpriteVfx[] = [];
   private popupPool: BitmapText[] = [];
-  private sparkPool: Graphics[] = [];
+  private sparkPool: Sprite[] = [];
   private spriteVfxPool: Sprite[] = [];
   private vfxFrameCache = new Map<VfxSheetId, Texture[]>();
+  private vfxLoadPromises = new Map<VfxSheetId, Promise<Texture[] | null>>();
   private vfxPreloadStarted = false;
   private lobbyStageTexture: Texture | null = null;
   private runSigilTexture: Texture | null = null;
@@ -262,6 +265,11 @@ export class TowerPixiStage {
   private contextRestoredHandler: (() => void) | null = null;
   private reducedMotion = false;
   private lastPlayedEventsRef: readonly CombatVisualEvent[] | null = null;
+  private battleSpeed: 1 | 1.5 = 1;
+
+  setBattleSpeed(speed: 1 | 1.5): void {
+    this.battleSpeed = speed;
+  }
 
   setReducedMotion(enabled: boolean): void {
     this.reducedMotion = enabled;
@@ -293,6 +301,11 @@ export class TowerPixiStage {
 
   private installPopupBitmapFont(reinstall = false): void {
     if (reinstall && TowerPixiStage.popupFontInstalled) {
+      // Flush pooled BitmapText instances before uninstalling so none keep stale font atlas refs
+      for (const pooled of this.popupPool) {
+        pooled.destroy();
+      }
+      this.popupPool = [];
       try {
         BitmapFont.uninstall(POPUP_FONT_NAME);
       } catch {
@@ -313,6 +326,11 @@ export class TowerPixiStage {
         },
       });
       TowerPixiStage.popupFontInstalled = true;
+      if (reinstall && this.popups.length > 0) {
+        for (const p of this.popups) {
+          p.text.style = { fontFamily: POPUP_FONT_NAME, fontSize: POPUP_FONT_BASE_SIZE };
+        }
+      }
     }
   }
 
@@ -322,8 +340,8 @@ export class TowerPixiStage {
       preference: 'webgl',
       antialias: true,
       background: 0x080a0e,
-      // Enforce >=2x supersampling on 1x DPR desktop monitors so sprites & outlines stay silky smooth like high-DPR mobile
-      resolution: Math.min(Math.max(window.devicePixelRatio || 1, 2), 3),
+      // Balance crisp outlines on 1x DPR desktops (1.5x) with mobile fill-rate/thermal safety (cap 2x instead of 3x = 9x pixels)
+      resolution: Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2),
       autoDensity: true,
       resizeTo: host,
     });
@@ -432,6 +450,22 @@ export class TowerPixiStage {
     }
     this.glowTexture = Texture.from(canvas);
     return this.glowTexture;
+  }
+
+  private getDotTexture(): Texture {
+    if (this.dotTexture) return this.dotTexture;
+    const canvas = document.createElement('canvas');
+    canvas.width = 16;
+    canvas.height = 16;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+      ctx.beginPath();
+      ctx.arc(8, 8, 6.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    this.dotTexture = Texture.from(canvas);
+    return this.dotTexture;
   }
 
   private addSoftGroundShadow(cx: number, cy: number, width: number, height: number, alpha = 1): void {
@@ -546,8 +580,14 @@ export class TowerPixiStage {
 
       if (colors.length >= 2) {
         // Illustrated Neo-Shibuya Pop-Comic Crossroads Floor Sigil (Hero stands inside the hollow ring!)
+        const sigilContainer = new Container();
+        this.arenaLayer.addChildAt(sigilContainer, 1);
+
         const attachSigil = (tex: Texture) => {
-          if (!this.arenaLayer || this.currentMode !== 'run' || !this.isUsableTexture(tex)) return;
+          if (!this.mounted || this.currentMode !== 'run' || sigilContainer.destroyed || !this.isUsableTexture(tex)) {
+            return;
+          }
+          if (sigilContainer.children.length > 0) return;
           const spr = new Sprite(tex);
           spr.anchor.set(0.494, 0.722);
           spr.x = RUN_PLAYER_X;
@@ -555,7 +595,7 @@ export class TowerPixiStage {
           spr.width = 368;
           spr.height = 208;
           spr.alpha = 0.96;
-          this.arenaLayer.addChildAt(spr, 1);
+          sigilContainer.addChild(spr);
           this.runSigilSprite = spr;
         };
 
@@ -603,9 +643,13 @@ export class TowerPixiStage {
     // Pooled ambient energy motes for subtle stage depth (disabled in reducedMotion)
     this.ambientMotes = [];
     const moteColors = [0x00f0ff, 0xd8ff00, 0xc084fc];
+    const dotTex = this.getDotTexture();
     for (let i = 0; i < 7; i++) {
-      const m = new Graphics();
-      m.circle(0, 0, 1.5 + (i % 2) * 0.8).fill({ color: 0xffffff, alpha: 0.55 });
+      const m = new Sprite(dotTex);
+      m.anchor.set(0.5);
+      const radius = 1.5 + (i % 2) * 0.8;
+      m.width = radius * 2;
+      m.height = radius * 2;
       m.tint = moteColors[i % moteColors.length];
       const baseX = 32 + ((i * 57) % (LOGICAL_WIDTH - 64));
       const y = 80 + ((i * 93) % (LOGICAL_HEIGHT - 180));
@@ -654,10 +698,16 @@ export class TowerPixiStage {
     }
   }
 
+  private getCachedTexture(url: string): Texture | null {
+    if (!Assets.cache.has(url)) return null;
+    const tex = Assets.get<Texture>(url);
+    return this.isUsableTexture(tex) ? tex : null;
+  }
+
   private async loadTextureSafe(url: string, trackLru = true): Promise<Texture | null> {
     try {
-      const existing = Assets.get<Texture>(url);
-      if (this.isUsableTexture(existing)) {
+      const existing = this.getCachedTexture(url);
+      if (existing) {
         if (trackLru) this.touchTextureUrl(url);
         return existing;
       }
@@ -683,29 +733,38 @@ export class TowerPixiStage {
   private async loadVfxFrames(vfxId: VfxSheetId): Promise<Texture[] | null> {
     const cached = this.vfxFrameCache.get(vfxId);
     if (cached) return cached;
+    const inflight = this.vfxLoadPromises.get(vfxId);
+    if (inflight) return inflight;
 
-    const baseTex = await this.loadTextureSafe(assetUrl(`vfx/vfx-${vfxId}.jpg`), false);
-    if (!baseTex) return null;
+    const promise = (async (): Promise<Texture[] | null> => {
+      const baseTex = await this.loadTextureSafe(assetUrl(`vfx/vfx-${vfxId}.jpg`), false);
+      if (!baseTex || !this.mounted) return null;
 
-    const cols = 4;
-    const rows = 2;
-    const fw = Math.floor(baseTex.width / cols);
-    const fh = Math.floor(baseTex.height / rows);
-    const inset = 3;
-    const frames: Texture[] = [];
-    for (let i = 0; i < cols * rows; i++) {
-      const col = i % cols;
-      const row = Math.floor(i / cols);
-      const frame = new Rectangle(
-        col * fw + inset,
-        row * fh + inset,
-        Math.max(1, fw - inset * 2),
-        Math.max(1, fh - inset * 2),
-      );
-      frames.push(new Texture({ source: baseTex.source, frame }));
-    }
-    this.vfxFrameCache.set(vfxId, frames);
-    return frames;
+      const cols = 4;
+      const rows = 2;
+      const fw = Math.floor(baseTex.width / cols);
+      const fh = Math.floor(baseTex.height / rows);
+      const inset = 3;
+      const frames: Texture[] = [];
+      for (let i = 0; i < cols * rows; i++) {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const frame = new Rectangle(
+          col * fw + inset,
+          row * fh + inset,
+          Math.max(1, fw - inset * 2),
+          Math.max(1, fh - inset * 2),
+        );
+        frames.push(new Texture({ source: baseTex.source, frame }));
+      }
+      this.vfxFrameCache.set(vfxId, frames);
+      return frames;
+    })().finally(() => {
+      this.vfxLoadPromises.delete(vfxId);
+    });
+
+    this.vfxLoadPromises.set(vfxId, promise);
+    return promise;
   }
 
   ensureVfxPreloaded(): void {
@@ -720,7 +779,7 @@ export class TowerPixiStage {
       const url = this.texturePrefetchQueue.shift();
       if (!url) break;
       this.texturePrefetchSet.delete(url);
-      if (Assets.get<Texture>(url)) {
+      if (this.getCachedTexture(url)) {
         this.touchTextureUrl(url);
         continue;
       }
@@ -738,7 +797,7 @@ export class TowerPixiStage {
     let added = false;
     for (const url of urls) {
       if (!url) continue;
-      if (Assets.get<Texture>(url)) {
+      if (this.getCachedTexture(url)) {
         this.touchTextureUrl(url);
         continue;
       }
@@ -906,6 +965,8 @@ export class TowerPixiStage {
     this.enemySprite = null;
     this.activePlayerId = '';
     this.activeEnemyId = '';
+    this.loadedPlayerUrls.clear();
+    this.loadedEnemyUrls = [];
     this.enemyDeathTimer = 0;
     this.playerDeathTimer = 0;
     this.enemyDead = false;
@@ -949,7 +1010,7 @@ export class TowerPixiStage {
   }
 
   /**
-   * Seamless Jobmania Run Stage (Floor Picker, Shop, Rest, Event):
+   * Seamless Tower Run Stage (Floor Picker, Shop, Rest, Event):
    * Vivid full-color world backdrop + Active Player Chibi anchored lower-left beside the Hero Desk!
    */
   async showRunStage(
@@ -969,7 +1030,9 @@ export class TowerPixiStage {
       this.runPortalColors = nextColors;
     }
 
+    const enteringRun = this.currentMode !== 'run';
     const needsPlayerTex =
+      enteringRun ||
       activeChibiId !== this.activePlayerId ||
       !this.playerSprite ||
       this.lobbySprites.length > 0 ||
@@ -994,6 +1057,7 @@ export class TowerPixiStage {
       this.activeEnemyId = '';
       this.activePlayerId = '';
     }
+    this.loadedEnemyUrls = [];
     this.enemyDeathTimer = 0;
     this.playerDeathTimer = 0;
     this.enemyDead = false;
@@ -1001,9 +1065,10 @@ export class TowerPixiStage {
     this.scheduledImpacts = [];
     this.lastPlayedEventsRef = null;
 
-    if ((activeChibiId !== this.activePlayerId || !this.playerSprite) && this.isUsableTexture(idleTex)) {
+    if ((enteringRun || activeChibiId !== this.activePlayerId || !this.playerSprite) && this.isUsableTexture(idleTex)) {
       this.activePlayerId = activeChibiId;
       this.playerTargetH = 132;
+      this.loadedPlayerUrls.clear();
       this.loadedPlayerUrls.add(idleUrl);
       if (this.playerSprite) {
         this.entityLayer.removeChild(this.playerSprite);
@@ -1032,8 +1097,9 @@ export class TowerPixiStage {
     const enemyId = combat.enemy.chibiId;
     const playerId = combat.slots[combat.activeSlotIndex].chibiId;
     const clearLobbyFirst = this.lobbySprites.length > 0;
-    const needEnemy = clearLobbyFirst || enemyId !== this.activeEnemyId || !this.enemySprite;
-    const needPlayer = clearLobbyFirst || playerId !== this.activePlayerId || !this.playerSprite;
+    const enteringCombat = this.currentMode !== 'combat';
+    const needEnemy = clearLobbyFirst || enteringCombat || enemyId !== this.activeEnemyId || !this.enemySprite;
+    const needPlayer = clearLobbyFirst || enteringCombat || playerId !== this.activePlayerId || !this.playerSprite;
 
     const enemyIdleUrl = chibiIdleUrl(enemyId);
     const enemyAttackUrl = chibiAttackUrl(enemyId);
@@ -1085,6 +1151,7 @@ export class TowerPixiStage {
       this.enemyDeathTimer = 0;
       this.activeEnemyId = enemyId;
       this.enemyTargetH = combat.enemy.isBoss ? 186 : combat.enemy.isElite ? 168 : 154;
+      this.enemyMaxWidth = combat.enemy.isBoss ? 210 : 185;
       void this.loadTextureSafe(enemyAttackUrl);
       if (this.isUsableTexture(enemyIdleTex)) {
         if (this.enemySprite) {
@@ -1098,7 +1165,7 @@ export class TowerPixiStage {
           enemyIdleTex,
           this.enemyTargetH,
           true,
-          combat.enemy.isBoss ? 210 : 185,
+          this.enemyMaxWidth,
         );
         this.enemySquashX = 1;
         this.enemySquashY = 1;
@@ -1116,6 +1183,7 @@ export class TowerPixiStage {
       this.activePlayerId = playerId;
       this.playerTargetH = 148;
       void this.loadTextureSafe(pAttackUrl);
+      this.loadedPlayerUrls.clear();
       this.loadedPlayerUrls.add(pIdleUrl);
       this.loadedPlayerUrls.add(pAttackUrl);
       if (this.isUsableTexture(playerIdleTex)) {
@@ -1155,11 +1223,12 @@ export class TowerPixiStage {
     const isBuffOnlySwitch =
       events.some((e) => e.type === 'switchChibi') &&
       !events.some((e) => e.type === 'playerAttack');
-    const schedule = computeCombatEventSchedule(events, this.reducedMotion);
+    const schedule = computeCombatEventSchedule(events, this.reducedMotion, this.battleSpeed);
+    const baseAttackDuration = ATTACK_DURATION / this.battleSpeed;
     const hitPoseDuration =
       schedule.playerHitStepSec > 0
-        ? Math.min(ATTACK_DURATION, Math.max(0.16, schedule.playerHitStepSec * 1.15))
-        : ATTACK_DURATION;
+        ? Math.min(baseAttackDuration, Math.max(0.11, schedule.playerHitStepSec * 1.15))
+        : baseAttackDuration;
     let offset = 0;
     let playerAttackCount = 0;
     let enemyAttackCount = 0;
@@ -1196,7 +1265,7 @@ export class TowerPixiStage {
                 : ev.stat === 'MHP'
                   ? 'mhp-bash'
                   : 'str-slash';
-          this.triggerPlayerAttackPose(hitIdx === 0 ? ATTACK_DURATION : hitPoseDuration);
+          this.triggerPlayerAttackPose(hitIdx === 0 ? baseAttackDuration : hitPoseDuration);
           this.triggerSquash('player', hitIdx === 0 ? 1.18 : 1.12, hitIdx === 0 ? 0.86 : 0.9);
           this.enemyShakeTimer = 0.24;
           this.enemyFlashTimer = 0.12;
@@ -1448,8 +1517,8 @@ export class TowerPixiStage {
     if (!this.playerSprite || !this.activePlayerId) return;
     const id = this.activePlayerId;
     const url = chibiAttackUrl(id);
-    const cached = Assets.get<Texture>(url);
-    if (this.isUsableTexture(cached)) {
+    const cached = this.getCachedTexture(url);
+    if (cached) {
       this.playerSprite.texture = cached;
       this.playerBaseScale = this.applyUniformScale(this.playerSprite, cached, this.playerTargetH, false);
       return;
@@ -1468,16 +1537,28 @@ export class TowerPixiStage {
     if (!this.enemySprite || !this.activeEnemyId) return;
     const id = this.activeEnemyId;
     const url = chibiAttackUrl(id);
-    const cached = Assets.get<Texture>(url);
-    if (this.isUsableTexture(cached)) {
+    const cached = this.getCachedTexture(url);
+    if (cached) {
       this.enemySprite.texture = cached;
-      this.enemyBaseScale = this.applyUniformScale(this.enemySprite, cached, this.enemyTargetH, true);
+      this.enemyBaseScale = this.applyUniformScale(
+        this.enemySprite,
+        cached,
+        this.enemyTargetH,
+        true,
+        this.enemyMaxWidth,
+      );
       return;
     }
     void this.loadTextureSafe(url).then((tex) => {
       if (this.isUsableTexture(tex) && this.enemySprite && this.activeEnemyId === id && this.enemyAttackTimer > 0) {
         this.enemySprite.texture = tex;
-        this.enemyBaseScale = this.applyUniformScale(this.enemySprite, tex, this.enemyTargetH, true);
+        this.enemyBaseScale = this.applyUniformScale(
+          this.enemySprite,
+          tex,
+          this.enemyTargetH,
+          true,
+          this.enemyMaxWidth,
+        );
       }
     });
   }
@@ -1548,13 +1629,16 @@ export class TowerPixiStage {
   private spawnSparks(x: number, y: number, color: number, count: number): void {
     if (!this.vfxLayer) return;
     const actualCount = this.reducedMotion ? Math.min(3, count) : count;
+    const dotTex = this.getDotTexture();
     for (let i = 0; i < actualCount; i++) {
       const angle = (Math.PI * 2 * i) / actualCount + (Math.random() - 0.5) * 0.4;
       const speed = 75 + Math.random() * 110;
       let gfx = this.sparkPool.pop();
       if (!gfx) {
-        gfx = new Graphics();
-        gfx.circle(0, 0, 3.2).fill({ color: 0xffffff, alpha: 0.95 });
+        gfx = new Sprite(dotTex);
+        gfx.anchor.set(0.5);
+        gfx.width = 6.4;
+        gfx.height = 6.4;
       }
       gfx.tint = color;
       gfx.visible = true;
@@ -1574,18 +1658,21 @@ export class TowerPixiStage {
 
   private update(realDt: number): void {
     if (this.scheduledImpacts.length > 0) {
+      const due: Array<() => void> = [];
       let writeIdx = 0;
-      const count = this.scheduledImpacts.length;
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < this.scheduledImpacts.length; i++) {
         const item = this.scheduledImpacts[i];
         item.delay -= realDt;
         if (item.delay <= 0) {
-          item.run();
+          due.push(item.run);
         } else {
           this.scheduledImpacts[writeIdx++] = item;
         }
       }
       this.scheduledImpacts.length = writeIdx;
+      for (let i = 0; i < due.length; i++) {
+        due[i]();
+      }
     }
 
     // Hit-stop slows simulation animations while trauma shake still decays in real time
@@ -1706,8 +1793,8 @@ export class TowerPixiStage {
         if (this.playerAttackTimer <= 0 && this.activePlayerId) {
           const id = this.activePlayerId;
           const url = chibiIdleUrl(id);
-          const cached = Assets.get<Texture>(url);
-          if (this.isUsableTexture(cached)) {
+          const cached = this.getCachedTexture(url);
+          if (cached) {
             this.playerSprite.texture = cached;
             this.playerBaseScale = this.applyUniformScale(this.playerSprite, cached, this.playerTargetH, false);
           } else {
@@ -1774,15 +1861,27 @@ export class TowerPixiStage {
         if (this.enemyAttackTimer <= 0 && this.activeEnemyId) {
           const id = this.activeEnemyId;
           const url = chibiIdleUrl(id);
-          const cached = Assets.get<Texture>(url);
-          if (this.isUsableTexture(cached)) {
+          const cached = this.getCachedTexture(url);
+          if (cached) {
             this.enemySprite.texture = cached;
-            this.enemyBaseScale = this.applyUniformScale(this.enemySprite, cached, this.enemyTargetH, true);
+            this.enemyBaseScale = this.applyUniformScale(
+              this.enemySprite,
+              cached,
+              this.enemyTargetH,
+              true,
+              this.enemyMaxWidth,
+            );
           } else {
             void this.loadTextureSafe(url).then((tex) => {
               if (this.isUsableTexture(tex) && this.enemySprite && this.activeEnemyId === id && this.enemyAttackTimer <= 0) {
                 this.enemySprite.texture = tex;
-                this.enemyBaseScale = this.applyUniformScale(this.enemySprite, tex, this.enemyTargetH, true);
+                this.enemyBaseScale = this.applyUniformScale(
+                  this.enemySprite,
+                  tex,
+                  this.enemyTargetH,
+                  true,
+                  this.enemyMaxWidth,
+                );
               }
             });
           }
@@ -1835,9 +1934,16 @@ export class TowerPixiStage {
         this.trauma = Math.max(0, this.trauma - 1.85 * realDt);
         const shake = this.trauma * this.trauma;
         this.shakeTime += realDt * 34;
-        this.worldLayer.x = this.baseWorldX + zoomOffX + 12 * shake * Math.sin(this.shakeTime * 1.7);
-        this.worldLayer.y = this.baseWorldY + zoomOffY + 9 * shake * Math.sin(this.shakeTime * 2.3);
-        this.worldLayer.rotation = 0.016 * shake * Math.sin(this.shakeTime * 1.1);
+        const rot = 0.016 * shake * Math.sin(this.shakeTime * 1.1);
+        const cx = LOGICAL_WIDTH * 0.5 * zoomScale;
+        const cy = LOGICAL_HEIGHT * 0.5 * zoomScale;
+        const cosR = Math.cos(rot);
+        const sinR = Math.sin(rot);
+        const rotOffX = cx - (cx * cosR - cy * sinR);
+        const rotOffY = cy - (cx * sinR + cy * cosR);
+        this.worldLayer.x = this.baseWorldX + zoomOffX + rotOffX + 12 * shake * Math.sin(this.shakeTime * 1.7);
+        this.worldLayer.y = this.baseWorldY + zoomOffY + rotOffY + 9 * shake * Math.sin(this.shakeTime * 2.3);
+        this.worldLayer.rotation = rot;
       } else {
         this.worldLayer.x = this.baseWorldX + zoomOffX;
         this.worldLayer.y = this.baseWorldY + zoomOffY;
@@ -1923,7 +2029,8 @@ export class TowerPixiStage {
     const tex = spr.texture;
     const effW = this.app.screen.width / Math.max(0.01, this.baseWorldScale);
     const effH = this.app.screen.height / Math.max(0.01, this.baseWorldScale);
-    const scale = Math.max(effW / Math.max(1, tex.width), effH / Math.max(1, tex.height));
+    // Overscan bleed covers max trauma shake translation (+/-12px X, +/-9px Y) + rotation (+/-0.016 rad)
+    const scale = Math.max((effW + 64) / Math.max(1, tex.width), (effH + 48) / Math.max(1, tex.height));
     spr.scale.set(scale);
     spr.anchor.set(0.5);
     spr.x = LOGICAL_WIDTH / 2;
@@ -1981,6 +2088,9 @@ export class TowerPixiStage {
     this.shadowTexture = null;
     this.glowTexture?.destroy(true);
     this.glowTexture = null;
+    this.dotTexture?.destroy(true);
+    this.dotTexture = null;
+    this.vfxLoadPromises.clear();
     this.runTrailStones = [];
     this.app.destroy({ removeView: true, releaseGlobalResources: true }, { children: true });
     if (TowerPixiStage.popupFontInstalled) {

@@ -9,6 +9,7 @@ import {
 import {
   CHIBI_CATALOG,
   STARTER_CHIBI_IDS,
+  computeChibiStats,
   getChibiById,
   getChibisByRarity,
 } from './ChibiCatalog';
@@ -198,8 +199,26 @@ function createStarterSkills(): {
   };
 }
 
+function sanitizeTeamIds(
+  rawTeam: unknown,
+  owned: Record<string, OwnedChibiState>,
+  fallbackTeam: readonly string[] = STARTER_CHIBI_IDS,
+): [string, string, string] {
+  const validTeam = Array.isArray(rawTeam)
+    ? rawTeam.filter((id): id is string => typeof id === 'string' && Boolean(owned[id]))
+    : [];
+  const dedupTeam: string[] = [];
+  for (const id of [...validTeam, ...fallbackTeam, ...STARTER_CHIBI_IDS, ...Object.keys(owned)]) {
+    if (owned[id] && !dedupTeam.includes(id)) dedupTeam.push(id);
+    if (dedupTeam.length === 3) break;
+  }
+  return [dedupTeam[0], dedupTeam[1], dedupTeam[2]];
+}
+
 function clonePreset(p: LoadoutPreset): LoadoutPreset {
   return {
+    teamIds: [...p.teamIds] as [string, string, string],
+    artifactId: p.artifactId ?? null,
     gear: { ...p.gear },
     skills: [...p.skills] as [string | null, string | null, string | null, string | null],
   };
@@ -218,6 +237,8 @@ export function createInitialMetaSave(): MetaSaveState {
   const starterGear = createStarterEquipment();
   const starterSkills = createStarterSkills();
   const basePreset: LoadoutPreset = {
+    teamIds: [...STARTER_CHIBI_IDS] as [string, string, string],
+    artifactId: null,
     gear: starterGear.equippedGear,
     skills: starterSkills.equippedSkills,
   };
@@ -322,12 +343,7 @@ function parseMetaSaveStrict(rawJson: string): ParseMetaSaveOutcome {
       }
     }
 
-    const validTeam = parsed.teamIds.filter((id): id is string => typeof id === 'string' && Boolean(owned[id]));
-    const dedupTeam: string[] = [];
-    for (const id of [...validTeam, ...STARTER_CHIBI_IDS]) {
-      if (!dedupTeam.includes(id)) dedupTeam.push(id);
-      if (dedupTeam.length === 3) break;
-    }
+    const dedupTeam = sanitizeTeamIds(parsed.teamIds, owned);
 
     const unlockedArtifactIds = Array.isArray(parsed.unlockedArtifactIds)
       ? Array.from(
@@ -418,6 +434,18 @@ function parseMetaSaveStrict(rawJson: string): ParseMetaSaveOutcome {
 
     // Migrate / validate 3 presets
     const sanitizePreset = (raw: Partial<LoadoutPreset> | undefined): LoadoutPreset => {
+      const teamIds =
+        Array.isArray(raw?.teamIds) && raw.teamIds.length > 0
+          ? sanitizeTeamIds(raw.teamIds, owned, dedupTeam)
+          : ([dedupTeam[0], dedupTeam[1], dedupTeam[2]] as [string, string, string]);
+
+      const artifactId =
+        raw && 'artifactId' in raw
+          ? typeof raw.artifactId === 'string' && unlockedArtifactIds.includes(raw.artifactId)
+            ? raw.artifactId
+            : null
+          : equippedArtifactId;
+
       const gear: Partial<Record<EquipmentSlot, string | null>> = {};
       if (raw?.gear && typeof raw.gear === 'object') {
         for (const slot of EQUIPMENT_SLOTS) {
@@ -444,9 +472,14 @@ function parseMetaSaveStrict(rawJson: string): ParseMetaSaveOutcome {
         }
       }
       if (usedSkills.size === 0) {
-        return { gear, skills: [...STARTER_SKILL_IDS] as [string | null, string | null, string | null, string | null] };
+        return {
+          teamIds,
+          artifactId,
+          gear,
+          skills: [...STARTER_SKILL_IDS] as [string | null, string | null, string | null, string | null],
+        };
       }
-      return { gear, skills };
+      return { teamIds, artifactId, gear, skills };
     };
 
     const rawPresets = Array.isArray(parsed.presets) ? parsed.presets : [];
@@ -458,6 +491,7 @@ function parseMetaSaveStrict(rawJson: string): ParseMetaSaveOutcome {
 
     const rawPresetIdx = Number(parsed.activePresetIndex);
     const activePresetIndex: 0 | 1 | 2 = rawPresetIdx === 1 ? 1 : rawPresetIdx === 2 ? 2 : 0;
+    const syncedActivePreset = presets[activePresetIndex];
 
     const materials: Record<string, number> = {};
     if (parsed.materials && typeof parsed.materials === 'object') {
@@ -508,7 +542,7 @@ function parseMetaSaveStrict(rawJson: string): ParseMetaSaveOutcome {
         artifactShards: Math.max(0, Math.floor(Number(parsed.artifactShards) || 0)),
         materials,
         unlockedArtifactIds,
-        equippedArtifactId,
+        equippedArtifactId: syncedActivePreset.artifactId,
         bestFloor,
         nightmareUnlocked: Boolean(parsed.nightmareUnlocked || bestFloor >= 120),
         nightmareBestFloor: Math.max(0, Math.floor(Number(parsed.nightmareBestFloor) || 0)),
@@ -537,7 +571,7 @@ function parseMetaSaveStrict(rawJson: string): ParseMetaSaveOutcome {
         equipPity: Math.max(0, Number(parsed.equipPity) || 0),
         skillPity: Math.max(0, Number(parsed.skillPity) || 0),
         owned,
-        teamIds: [dedupTeam[0], dedupTeam[1], dedupTeam[2]],
+        teamIds: [...syncedActivePreset.teamIds] as [string, string, string],
         equipmentInventory,
         slotEnhances,
         ownedSkills,
@@ -683,7 +717,13 @@ function updateActivePreset(save: MetaSaveState, updater: (p: LoadoutPreset) => 
 
 export function setActivePreset(save: MetaSaveState, index: 0 | 1 | 2): MetaSaveState {
   if (save.activePresetIndex === index) return save;
-  return { ...save, activePresetIndex: index };
+  const target = save.presets[index];
+  return {
+    ...save,
+    activePresetIndex: index,
+    teamIds: [...target.teamIds] as [string, string, string],
+    equippedArtifactId: target.artifactId ?? null,
+  };
 }
 
 export function equipGearItem(save: MetaSaveState, itemUid: string): MetaSaveState {
@@ -771,6 +811,30 @@ export function autoEquipBestGear(save: MetaSaveState): MetaSaveState {
     ...p,
     gear: bestBySlot,
   }));
+}
+
+export function autoEquipBestTeam(save: MetaSaveState): MetaSaveState {
+  const ranked = Object.values(save.owned)
+    .sort((a, b) => {
+      const defA = getChibiById(a.chibiId);
+      const defB = getChibiById(b.chibiId);
+      const statsA = computeChibiStats(defA, a.stars, 1);
+      const statsB = computeChibiStats(defB, b.stars, 1);
+      const scoreA = defA.rarity * 10000 + a.stars * 1200 + statsA.maxHp * 0.4 + statsA.str + statsA.agi + statsA.int;
+      const scoreB = defB.rarity * 10000 + b.stars * 1200 + statsB.maxHp * 0.4 + statsB.str + statsB.agi + statsB.int;
+      return scoreB - scoreA;
+    })
+    .map((o) => o.chibiId);
+
+  const nextTeam = sanitizeTeamIds(ranked.slice(0, 3), save.owned, save.teamIds);
+  const withPreset = updateActivePreset(save, (p) => ({
+    ...p,
+    teamIds: nextTeam,
+  }));
+  return {
+    ...withPreset,
+    teamIds: nextTeam,
+  };
 }
 
 export function equipSkillSlot(
@@ -992,7 +1056,10 @@ export function applyRunCompletion(
       : summary.reachedFloor
     : (save.dailyBestFloor ?? 0);
 
-  const nextBestFloor = Math.max(save.bestFloor, summary.reachedFloor);
+  const nextBestFloor =
+    summary.difficulty === 'nightmare'
+      ? save.bestFloor
+      : Math.max(save.bestFloor, summary.reachedFloor);
   const nightmareUnlocked = Boolean(save.nightmareUnlocked || nextBestFloor >= 120);
   const nextNightmareBestFloor =
     summary.difficulty === 'nightmare'
@@ -1096,7 +1163,10 @@ export function pullEquipmentGacha(
     const item: OwnedEquipmentItem = {
       uid: makeEquipUid('eq'),
       defId: def.id,
-      level: Math.max(1, Math.min(100, 1 + Math.floor(save.bestFloor / 2))),
+      level: Math.max(
+        1,
+        Math.min(100, 1 + Math.floor(Math.max(save.bestFloor, save.nightmareBestFloor ?? 0) / 2)),
+      ),
       enhance: 0,
     };
     const isNew = !existingDefIds.has(def.id);
@@ -1393,11 +1463,17 @@ export function fuseSevenStarChibi(
     nextOwned[targetChibiId] = { chibiId: targetChibiId, stars: 7, shards: 0, inheritedPassiveId: null };
   }
 
+  const nextPresets = save.presets.map((p) => ({
+    ...p,
+    teamIds: sanitizeTeamIds(p.teamIds, nextOwned, save.teamIds),
+  })) as [LoadoutPreset, LoadoutPreset, LoadoutPreset];
+
   return {
     save: {
       ...save,
       essence: save.essence + (isDuplicate ? 150 : 0),
       owned: nextOwned,
+      presets: nextPresets,
     },
     fused: true,
     isDuplicate,
@@ -1450,8 +1526,12 @@ export function setTeamSlot(
   } else {
     nextTeam[slotIndex] = chibiId;
   }
+  const withPreset = updateActivePreset(save, (p) => ({
+    ...p,
+    teamIds: nextTeam,
+  }));
   return {
-    ...save,
+    ...withPreset,
     teamIds: nextTeam,
   };
 }
@@ -1471,26 +1551,32 @@ export function forgeArtifact(
   }
   const picked = locked[Math.floor(rng() * locked.length)];
   const nextUnlocked = [...save.unlockedArtifactIds, picked.id];
+  const nextArtifactId = save.equippedArtifactId ?? picked.id;
+  const withPreset = updateActivePreset(save, (p) => ({
+    ...p,
+    artifactId: p.artifactId ?? nextArtifactId,
+  }));
   return {
     save: {
-      ...save,
+      ...withPreset,
       artifactShards: save.artifactShards - shardCost,
       unlockedArtifactIds: nextUnlocked,
-      equippedArtifactId: save.equippedArtifactId ?? picked.id,
+      equippedArtifactId: nextArtifactId,
     },
     relicId: picked.id,
   };
 }
 
 export function setEquippedArtifact(save: MetaSaveState, relicId: string | null): MetaSaveState {
-  if (relicId === null) {
-    return { ...save, equippedArtifactId: null };
-  }
-  if (!save.unlockedArtifactIds.includes(relicId)) {
+  if (relicId !== null && !save.unlockedArtifactIds.includes(relicId)) {
     return save;
   }
+  const withPreset = updateActivePreset(save, (p) => ({
+    ...p,
+    artifactId: relicId,
+  }));
   return {
-    ...save,
+    ...withPreset,
     equippedArtifactId: relicId,
   };
 }
