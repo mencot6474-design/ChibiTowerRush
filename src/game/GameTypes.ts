@@ -718,6 +718,7 @@ export interface CombatState {
   chapterId?: string;
   turn: number;
   actionSeq?: number;
+  lastDamageSource?: string;
   slots: [EquippedChibiSlot, EquippedChibiSlot, EquippedChibiSlot];
   activeSlotIndex: 0 | 1 | 2;
   runLevel: number;
@@ -798,6 +799,15 @@ export interface ShopItem {
 
 export type TowerDifficulty = 'normal' | 'nightmare';
 
+export interface DefeatCauseSummary {
+  floor: number;
+  enemyId: string;
+  enemyName: string;
+  isBoss: boolean;
+  isElite: boolean;
+  sourceLabel?: string;
+}
+
 export interface RunSummary {
   runSeed?: number;
   dailyDateKey?: string;
@@ -823,6 +833,8 @@ export interface RunSummary {
   lootRetentionPct?: number;
   activePacts?: TowerPactId[];
   pactLootBonusPct?: number;
+  defeatCause?: DefeatCauseSummary;
+  newlyUnlocked?: string[];
 }
 
 export type AscensionModifierId =

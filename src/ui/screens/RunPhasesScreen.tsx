@@ -5,6 +5,7 @@ import { getChibiById } from '../../game/ChibiCatalog';
 import { getEffectiveSkillCooldown } from '../../game/CombatEngine';
 import { getEventById, getEventSignalTier } from '../../game/EventCatalog';
 import type { EventOptionDef, SignalTier, TowerRunState } from '../../game/GameTypes';
+import { tr } from '../../game/I18n';
 import { getMaterialById } from '../../game/MaterialCatalog';
 import { MAX_ACTIVE_RELICS, getRelicById } from '../../game/RelicCatalog';
 import {
@@ -252,6 +253,7 @@ interface RunPhasesScreenProps {
   skillPicker: SkillPickerMode;
   endingCutsceneStep: number;
   reducedMotion: boolean;
+  reduceFlashes?: boolean;
   controller: GameController;
 }
 
@@ -261,8 +263,10 @@ export function RunPhasesScreen({
   skillPicker,
   endingCutsceneStep,
   reducedMotion,
+  reduceFlashes = false,
   controller,
 }: RunPhasesScreenProps) {
+  const lang = battleUi.lang;
   const [selectedRouteIdx, setSelectedRouteIdx] = useState(1);
   const [showEventLore, setShowEventLore] = useState(false);
   const [showShopDetails, setShowShopDetails] = useState(false);
@@ -275,7 +279,12 @@ export function RunPhasesScreen({
       <SkillPickerModal run={run} mode={skillPicker} controller={controller} />
       {battleUi.guideOpen && (
         <Suspense fallback={null}>
-          <GuideModal open={battleUi.guideOpen} onClose={() => controller.toggleBattleGuide(false)} />
+          <GuideModal
+            open={battleUi.guideOpen}
+            lang={lang}
+            onChangeLang={controller.setLanguage}
+            onClose={() => controller.toggleBattleGuide(false)}
+          />
         </Suspense>
       )}
     </>
@@ -527,11 +536,11 @@ export function RunPhasesScreen({
                   isBossFloor ? 'text-[14.5px] text-[#ff8aa8]' : 'text-[14.5px] text-white'
                 }`}
               >
-                {isBossFloor ? 'BOSS CHAMBER' : 'CHOOSE YOUR PATH'}
+                {isBossFloor ? tr(lang, 'BOSS CHAMBER', 'RUANG BOS') : tr(lang, 'CHOOSE YOUR PATH', 'PILIH JALURMU')}
               </span>
               <span className="ctr-font-mono flex items-center gap-1.5 text-[8px] leading-none font-black tracking-[0.12em] uppercase">
                 <span className="text-[#f3e600]">
-                  {isBossFloor ? 'TAP BOSS GATE' : 'TAP 1 GATE TO ENTER'}
+                  {isBossFloor ? tr(lang, 'TAP BOSS GATE', 'KETUK GERBANG BOS') : tr(lang, 'TAP 1 GATE TO ENTER', 'PILIH 1 GERBANG')}
                 </span>
                 <span className="text-white/40">·</span>
                 <span className="text-[#00e5ff]">B{run.floor}F</span>
@@ -631,7 +640,7 @@ export function RunPhasesScreen({
             variant="yellow"
             size="sm"
             className="shrink-0"
-            title={`BLACK MARKET · B${run.floor}F`}
+            title={`${tr(lang, 'BLACK MARKET', 'PASAR GELAP')} · B${run.floor}F`}
             subtitle={`×${priceScale.toFixed(1)} · RELICS ${run.relicIds.length}/${MAX_ACTIVE_RELICS}`}
           />
 
@@ -832,7 +841,7 @@ export function RunPhasesScreen({
               variant={isBossVictory ? 'pink' : 'yellow'}
               size="sm"
               className="shrink-0"
-              title={isBossVictory ? 'BOSS CLEARED' : 'VICTORY'}
+              title={isBossVictory ? tr(lang, 'BOSS CLEARED', 'BOS KALAH') : tr(lang, 'VICTORY', 'MENANG')}
               subtitle={`B${run.floor}F · +1 BOON`}
             />
 
@@ -1148,7 +1157,7 @@ export function RunPhasesScreen({
               variant="emerald"
               size="sm"
               className="shrink-0"
-              title={`SAFEHOUSE · B${run.floor}F`}
+              title={`${tr(lang, 'SAFEHOUSE', 'POS AMAN')} · B${run.floor}F`}
               subtitle={`+${run.earnedGold}G · +${run.earnedGems} GEMS READY`}
             />
 
@@ -1216,7 +1225,7 @@ export function RunPhasesScreen({
                 >
                   <span className="flex items-center gap-2">
                     <span className="ns-font-comic text-[11.5px] leading-none tracking-wider text-[#06070b] uppercase">
-                      SAFE EXTRACT · 100% LOOT
+                      {tr(lang, 'SAFE EXTRACT · 100% LOOT', 'EKSTRAK AMAN · 100% JARAHAN')}
                     </span>
                     <span className="ctr-font-mono bg-[#06070b] px-1.5 py-0.5 text-[8px] font-black text-[#f3e600]">
                       EXIT ›
@@ -1252,7 +1261,7 @@ export function RunPhasesScreen({
             >
               <span className="flex items-center gap-2">
                 <span className="ns-font-comic text-[11.5px] leading-none tracking-wider text-[#06070b] uppercase">
-                  SAFE EXTRACT · 100% LOOT
+                  {tr(lang, 'SAFE EXTRACT · 100% LOOT', 'EKSTRAK AMAN · 100% JARAHAN')}
                 </span>
                 <span className="ctr-font-mono bg-[#06070b] px-1.5 py-0.5 text-[8px] font-black text-[#f3e600]">
                   EXIT ›
@@ -1901,7 +1910,7 @@ export function RunPhasesScreen({
                   >
                     <span className="flex flex-col items-center gap-[2px] leading-none">
                       <span className="ns-font-comic text-[9px] font-black text-[#f3e600] uppercase">
-                        SAFE EXTRACT
+                        {tr(lang, 'SAFE EXTRACT', 'EKSTRAK AMAN')}
                       </span>
                       <span className="ctr-font-mono text-[6.5px] font-extrabold text-emerald-300">100% LOOT</span>
                     </span>
@@ -1934,6 +1943,7 @@ export function RunPhasesScreen({
                 run={run}
                 endingCutsceneStep={endingCutsceneStep}
                 reducedMotion={reducedMotion}
+                reduceFlashes={reduceFlashes}
                 controller={controller}
               />
             </Suspense>
@@ -2083,7 +2093,7 @@ export function RunPhasesScreen({
                 <ShibuyaRibbon
                   variant={s.victory ? 'yellow' : 'pink'}
                   size="lg"
-                  title={s.victory ? 'MISSION COMPLETE' : 'SIGNAL LOST'}
+                  title={s.victory ? tr(lang, 'MISSION COMPLETE', 'MISI SELESAI') : tr(lang, 'SIGNAL LOST', 'SINYAL HILANG')}
                   subtitle={retentionInfo.label}
                 />
               </div>
@@ -2140,10 +2150,26 @@ export function RunPhasesScreen({
                 <span>·</span>
                 <span className="ctr-font-mono text-[#f3e600]">B{s.reachedFloor}F</span>
                 <span>·</span>
-                <span>{s.defeatedBosses} Bosses</span>
-                {totalMats > 0 ? <span>· +{totalMats} Mats</span> : null}
+                <span>{s.defeatedBosses} {tr(lang, 'Bosses', 'Bos')}</span>
+                {totalMats > 0 ? <span>· +{totalMats} {tr(lang, 'Mats', 'Material')}</span> : null}
                 {typeof seedVal === 'number' ? <span className="ctr-font-mono text-sky-300">· #{formatRunSeed(seedVal)}</span> : null}
               </div>
+
+              {!s.victory && s.defeatCause && (
+                <div className="mt-1.5 inline-flex max-w-full flex-wrap items-center justify-center gap-1 border border-[#ff1e5a]/75 bg-[#190811]/92 px-2.5 py-1 text-[9px] font-extrabold text-rose-200 shadow-[2px_2px_0_#070709]">
+                  <span className="ctr-font-mono text-[#ff6b98] uppercase">
+                    {tr(lang, 'DEFEAT CAUSE:', 'PENYEBAB KALAH:')}
+                  </span>
+                  <span className="text-white">
+                    {s.defeatCause.enemyName}
+                    {s.defeatCause.isBoss ? ' [BOSS]' : s.defeatCause.isElite ? ' [ELITE]' : ''}
+                  </span>
+                  {s.defeatCause.sourceLabel ? (
+                    <span className="text-amber-300">· {s.defeatCause.sourceLabel}</span>
+                  ) : null}
+                  <span className="ctr-font-mono text-slate-300">@ B{s.defeatCause.floor}F</span>
+                </div>
+              )}
             </div>
 
             {/* Bottom Shibuya Spoils & Action Deck */}
@@ -2152,12 +2178,12 @@ export function RunPhasesScreen({
               className="desktop:mx-auto desktop:mb-2 desktop:w-full desktop:max-w-[780px]"
               headerLeft={
                 <span className="ns-font-comic text-[11px] leading-none tracking-wider text-[#f3e600] uppercase">
-                  EXTRACTION SPOILS
+                  {tr(lang, 'EXTRACTION SPOILS', 'HASIL EKSTRAKSI')}
                 </span>
               }
               headerRight={
                 <span className="ctr-font-mono text-[8px] leading-none font-black text-violet-300 uppercase">
-                  {s.encounteredEnemyIds.length} UNITS MET
+                  {s.encounteredEnemyIds.length} {tr(lang, 'UNITS MET', 'MUSUH DITEMUI')}
                 </span>
               }
             >
@@ -2214,6 +2240,18 @@ export function RunPhasesScreen({
                 </div>
               )}
 
+              {s.newlyUnlocked && s.newlyUnlocked.length > 0 && (
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  {s.newlyUnlocked.map((unlockLabel) => (
+                    <SlantedPlate key={unlockLabel} variant="goldOutline" className="h-[24px] px-3">
+                      <span className="ctr-font-mono whitespace-nowrap text-[8.5px] leading-none font-extrabold text-[#f3e600] uppercase">
+                        ★ {unlockLabel}
+                      </span>
+                    </SlantedPlate>
+                  ))}
+                </div>
+              )}
+
               <div className="flex flex-col gap-2">
                 <div className={`grid gap-2 ${typeof seedVal === 'number' ? 'grid-cols-2' : 'grid-cols-1'}`}>
                   {typeof seedVal === 'number' && (
@@ -2224,7 +2262,7 @@ export function RunPhasesScreen({
                       className="h-[36px] px-3"
                     >
                       <span className="ns-font-comic text-[10px] leading-none font-black tracking-wider text-[#f3e600] uppercase">
-                        REPLAY SEED
+                        {tr(lang, 'REPLAY SEED', 'ULANG SEED')}
                       </span>
                     </ShibuyaCtaButton>
                   )}
@@ -2235,7 +2273,7 @@ export function RunPhasesScreen({
                     className="h-[36px] px-3"
                   >
                     <span className="ns-font-comic text-[10px] leading-none font-black tracking-wider text-[#06070b] uppercase">
-                      OPEN GACHA
+                      {tr(lang, 'OPEN GACHA', 'BUKA GACHA')}
                     </span>
                   </ShibuyaCtaButton>
                 </div>
@@ -2246,7 +2284,7 @@ export function RunPhasesScreen({
                   className="h-[42px] w-full"
                 >
                   <span className="ns-font-comic whitespace-nowrap text-[13px] leading-none tracking-[0.1em] text-[#06070b] uppercase">
-                    RETURN TO BASE
+                    {tr(lang, 'RETURN TO BASE', 'KEMBALI KE MARKAS')}
                   </span>
                 </ShibuyaCtaButton>
               </div>

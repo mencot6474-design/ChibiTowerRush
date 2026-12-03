@@ -12,6 +12,7 @@ import type {
   AscensionModifierId,
   CombatSkillSlot,
   CombatState,
+  DefeatCauseSummary,
   EquippedChibiSlot,
   FloorNodeKind,
   OwnedEquipmentItem,
@@ -2327,6 +2328,7 @@ function buildFinalRunSummary(
   run: TowerRunState,
   victory: boolean,
   mode: ExtractionMode = 'safe',
+  defeatCause?: DefeatCauseSummary,
 ): RunSummary {
   const retention = getExtractionRetention(mode);
   const rawDepthGems = computeExtractionDepthGems(run);
@@ -2355,6 +2357,7 @@ function buildFinalRunSummary(
     victory,
     extractionMode: mode,
     lootRetentionPct: retention.goldEssencePct,
+    ...(defeatCause ? { defeatCause } : {}),
     ...(run.activePacts && run.activePacts.length > 0
       ? {
           activePacts: [...run.activePacts],
@@ -2382,8 +2385,19 @@ export function safeExtractFromRun(run: TowerRunState): TowerRunState {
   };
 }
 
-export function resolveCombatDefeat(run: TowerRunState): TowerRunState {
-  const summary = buildFinalRunSummary(run, false, 'defeat');
+export function resolveCombatDefeat(run: TowerRunState, combatOverride?: CombatState | null): TowerRunState {
+  const combat = combatOverride ?? run.combat;
+  const defeatCause: DefeatCauseSummary | undefined = combat
+    ? {
+        floor: run.floor,
+        enemyId: combat.enemy.chibiId,
+        enemyName: combat.enemy.name,
+        isBoss: Boolean(combat.enemy.isBoss),
+        isElite: Boolean(combat.enemy.isElite),
+        ...(combat.lastDamageSource ? { sourceLabel: combat.lastDamageSource } : {}),
+      }
+    : undefined;
+  const summary = buildFinalRunSummary(run, false, 'defeat', defeatCause);
   return {
     ...run,
     hp: 0,
@@ -2403,7 +2417,18 @@ export function resolveCombatDefeat(run: TowerRunState): TowerRunState {
  */
 export function retreatFromRun(run: TowerRunState): TowerRunState {
   const mode: ExtractionMode = run.phase === 'combat' ? 'abort-combat' : 'abort-run';
-  const summary = buildFinalRunSummary(run, false, mode);
+  const defeatCause: DefeatCauseSummary | undefined =
+    run.phase === 'combat' && run.combat
+      ? {
+          floor: run.floor,
+          enemyId: run.combat.enemy.chibiId,
+          enemyName: run.combat.enemy.name,
+          isBoss: Boolean(run.combat.enemy.isBoss),
+          isElite: Boolean(run.combat.enemy.isElite),
+          sourceLabel: 'Combat Retreat',
+        }
+      : undefined;
+  const summary = buildFinalRunSummary(run, false, mode, defeatCause);
   return {
     ...run,
     earnedGold: summary.earnedGold,

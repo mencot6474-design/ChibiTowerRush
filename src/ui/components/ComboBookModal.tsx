@@ -64,12 +64,15 @@ type InspectTarget =
 
 interface ComboBookModalProps {
   open: boolean;
+  lang?: ComboBookLang;
+  onChangeLang?: (lang: ComboBookLang) => void;
   onClose: () => void;
 }
 
-export function ComboBookModal({ open, onClose }: ComboBookModalProps) {
+export function ComboBookModal({ open, lang: langProp, onChangeLang, onClose }: ComboBookModalProps) {
   const [tab, setTab] = useState<ComboBookTab>('basics');
-  const [lang, setLang] = useState<ComboBookLang>(readInitialLang);
+  const [localLang, setLocalLang] = useState<ComboBookLang>(readInitialLang);
+  const lang = langProp ?? localLang;
   const [inspected, setInspected] = useState<InspectTarget>(null);
   const [selectedBossIdx, setSelectedBossIdx] = useState(0);
   const [showStepNotes, setShowStepNotes] = useState(false);
@@ -79,7 +82,8 @@ export function ComboBookModal({ open, onClose }: ComboBookModalProps) {
   const t = (text: BiText) => text[lang];
 
   const handleSetLang = (next: ComboBookLang) => {
-    setLang(next);
+    setLocalLang(next);
+    onChangeLang?.(next);
     try {
       window.localStorage.setItem(LANG_STORAGE_KEY, next);
     } catch {

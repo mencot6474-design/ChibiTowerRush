@@ -12,6 +12,7 @@ interface EndingCutsceneModalProps {
   run: TowerRunState;
   endingCutsceneStep: number;
   reducedMotion: boolean;
+  reduceFlashes?: boolean;
   controller: GameController;
 }
 
@@ -186,10 +187,12 @@ function drawSpriteContain(
 function EndingCinematicCanvas({
   run,
   reducedMotion,
+  reduceFlashes = false,
   onComplete,
 }: {
   run: TowerRunState;
   reducedMotion: boolean;
+  reduceFlashes?: boolean;
   onComplete: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -553,8 +556,8 @@ function EndingCinematicCanvas({
         }
       }
 
-      // Brief crisp impact flash right on shatter (1.94..2.20s, soft opacity for eye comfort)
-      if (sec >= 1.94 && sec <= 2.22) {
+      // Brief crisp impact flash right on shatter (suppressed under reducedMotion / reduceFlashes)
+      if (!reducedMotion && !reduceFlashes && sec >= 1.94 && sec <= 2.22) {
         const fp = 1 - (sec - 1.94) / 0.28;
         ctx.fillStyle = `rgba(255, 252, 230, ${0.52 * fp * fp})`;
         ctx.fillRect(-12, -12, w + 24, h + 24);
@@ -715,7 +718,7 @@ function EndingCinematicCanvas({
       cancelAnimationFrame(rafId);
       ro?.disconnect();
     };
-  }, [run, reducedMotion]);
+  }, [run, reducedMotion, reduceFlashes]);
 
   return (
     <div
@@ -747,6 +750,7 @@ export function EndingCutsceneModal({
   run,
   endingCutsceneStep,
   reducedMotion,
+  reduceFlashes = false,
   controller,
 }: EndingCutsceneModalProps) {
   const [playingMovie, setPlayingMovie] = useState(true);
@@ -790,6 +794,7 @@ export function EndingCutsceneModal({
         key={movieKey}
         run={run}
         reducedMotion={reducedMotion}
+        reduceFlashes={reduceFlashes}
         onComplete={() => setPlayingMovie(false)}
       />
     );

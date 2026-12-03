@@ -2,6 +2,17 @@ import { getSkillById } from '../game/AbilityCatalog';
 import { ART_MANIFEST, artUrl, chibiIdleUrl, getAllManifestPaths } from '../game/ArtManifest';
 import { getChibiById } from '../game/ChibiCatalog';
 import { customEquipmentIconPath, customRelicIconPath, customSkillIconPath } from '../game/IconRegistry';
+import { readStoredLang, writeStoredLang, type AppLang } from '../game/I18n';
+import {
+  cloneDefaultKeyBindings,
+  loadKeyBindings,
+  rebindInputAction,
+  saveKeyBindings,
+  swapAndRebindInputAction,
+  type CombatInputAction,
+  type InputDeviceKind,
+  type KeyBindingsMap,
+} from '../game/InputBindings';
 import {
   castEquippedSkill,
   chooseAutoCombatAction,
@@ -111,6 +122,7 @@ import {
 } from '../game/TowerRunEngine';
 import type { TowerPixiStage } from '../render/PixiApp';
 import { hasOpenModalDialog } from './components/Modal';
+import { startGamepadPolling, type PadDirection } from './GamepadSupport';
 import {
   cgGameplayStart,
   cgGameplayStop,
@@ -175,6 +187,10 @@ export interface LobbyUiState {
   // Misc
   guideOpen: boolean;
   loginModalOpen: boolean;
+  comboBookOpen: boolean;
+  leaderboardOpen: boolean;
+  codexOpen: boolean;
+  missionsOpen: boolean;
   lastLoginClaim: LoginClaimResult | null;
   saveNotice: string | null;
   // Forge state
@@ -194,11 +210,18 @@ export interface BattleUiState {
   lastActionTone: ActionBannerTone;
   actionLocked: boolean;
   autoBattle: boolean;
-  battleSpeed: 1 | 1.5 | 2;
+  battleSpeed: 1 | 1.5;
   muted: boolean;
   reducedMotion: boolean;
+  shakeStrength: number;
+  reduceFlashes: boolean;
+  lang: AppLang;
+  lastInputDevice: InputDeviceKind;
+  keyBindings: KeyBindingsMap;
   saveNotice: string | null;
 }
+
+export type UiTextScale = 1 | 1.25 | 1.5 | 2;
 
 export interface SettingsUiState {
   open: boolean;
@@ -207,6 +230,12 @@ export interface SettingsUiState {
   sfxVolume: number;
   uiVolume: number;
   reducedMotion: boolean;
+  shakeStrength: number;
+  reduceFlashes: boolean;
+  textScale: UiTextScale;
+  lang: AppLang;
+  keyBindings: KeyBindingsMap;
+  lastInputDevice: InputDeviceKind;
   saveReadOnly: boolean;
   resetConfirmArmed: boolean;
   crazyGamesEnv: boolean;
@@ -224,6 +253,9 @@ export interface GameUiSnapshot {
 }
 
 const REDUCED_MOTION_STORAGE_KEY = 'chibi_tower_rush_reduced_motion_v1';
+const SHAKE_STRENGTH_STORAGE_KEY = 'chibi_tower_rush_shake_strength_v1';
+const REDUCE_FLASHES_STORAGE_KEY = 'chibi_tower_rush_reduce_flashes_v1';
+const TEXT_SCALE_STORAGE_KEY = 'chibi_tower_rush_text_scale_v1';
 const BATTLE_SPEED_STORAGE_KEY = 'chibi_tower_rush_battle_speed_v1';
 const AUTO_BATTLE_STORAGE_KEY = 'chibi_tower_rush_auto_battle_v1';
 
@@ -271,6 +303,10 @@ export class GameController {
     lastForgedArtifactId: null,
     guideOpen: false,
     loginModalOpen: false,
+    comboBookOpen: false,
+    leaderboardOpen: false,
+    codexOpen: false,
+    missionsOpen: false,
     lastLoginClaim: null,
     saveNotice: null,
     forgeSubTab: 'craft6',
@@ -292,8 +328,16 @@ export class GameController {
     battleSpeed: 1,
     muted: soundFx.isMuted(),
     reducedMotion: false,
+    shakeStrength: 1,
+    reduceFlashes: false,
+    lang: 'en',
+    lastInputDevice: 'pointer',
+    keyBindings: cloneDefaultKeyBindings(),
     saveNotice: null,
   };
+
+  private textScale: UiTextScale = 1;
+  private stopGamepad: (() => void) | null = null;
 
   private settingsOpen = false;
   private resetConfirmArmed = false;
@@ -361,15 +405,31 @@ export class GameController {
     }
 
     const initialReducedMotion = this.readReducedMotionPref();
+    const initialShakeStrength = this.readShakeStrengthPref();
+    const initialReduceFlashes = this.readReduceFlashesPref();
+    const initialTextScale = this.readTextScalePref();
+    const initialLang = readStoredLang();
+    const initialKeyBindings = loadKeyBindings();
     const initialBattleSpeed = this.readBattleSpeedPref();
     const initialAutoBattle = this.readAutoBattlePref();
+    this.textScale = initialTextScale;
     this.battleUi = {
       ...this.battleUi,
       reducedMotion: initialReducedMotion,
+      shakeStrength: initialShakeStrength,
+      reduceFlashes: initialReduceFlashes,
+      lang: initialLang,
+      keyBindings: initialKeyBindings,
       battleSpeed: initialBattleSpeed,
       autoBattle: initialAutoBattle,
     };
     this.applyReducedMotion(initialReducedMotion);
+    this.applyShakeStrength(initialShakeStrength);
+    this.applyReduceFlashes(initialReduceFlashes);
+    this.applyTextScale(initialTextScale);
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = initialLang;
+    }
     this.stage.setBattleSpeed(initialBattleSpeed);
     this.snapshot = this.buildSnapshot();
   }
@@ -397,6 +457,12 @@ export class GameController {
         sfxVolume: soundFx.getSfxVolume(),
         uiVolume: soundFx.getUiVolume(),
         reducedMotion: this.battleUi.reducedMotion,
+        shakeStrength: this.battleUi.shakeStrength,
+        reduceFlashes: this.battleUi.reduceFlashes,
+        textScale: this.textScale,
+        lang: this.battleUi.lang,
+        keyBindings: this.battleUi.keyBindings,
+        lastInputDevice: this.battleUi.lastInputDevice,
         saveReadOnly: !this.saveCanOverwrite,
         resetConfirmArmed: this.resetConfirmArmed,
         crazyGamesEnv: isCrazyGamesEnv(),
@@ -576,6 +642,19 @@ export class GameController {
     if (!this.keyHandlerBound && typeof window !== 'undefined') {
       this.keyHandlerBound = true;
       window.addEventListener('keydown', (e) => this.handleKeyDown(e));
+      window.addEventListener(
+        'pointerdown',
+        () => {
+          this.setLastInputDevice('pointer');
+        },
+        { passive: true },
+      );
+
+      this.stopGamepad = startGamepadPolling({
+        onGamepadActive: () => this.setLastInputDevice('gamepad'),
+        onButtonPress: (btn) => this.handleGamepadButton(btn),
+        onDirection: (dir) => this.handleGamepadDirection(dir),
+      });
 
       const warmAudio = () => soundFx.warmUp();
       window.addEventListener('pointerdown', warmAudio, { once: true, passive: true });
@@ -598,6 +677,17 @@ export class GameController {
     }
     await this.syncStage();
     this.schedulePostBootPrewarm();
+  }
+
+  dispose(): void {
+    this.stopGamepad?.();
+    this.stopGamepad = null;
+  }
+
+  private setLastInputDevice(device: InputDeviceKind): void {
+    if (this.battleUi.lastInputDevice === device) return;
+    this.battleUi = { ...this.battleUi, lastInputDevice: device };
+    this.emit();
   }
 
   private previewEndingDev(difficulty: TowerDifficulty): void {
@@ -637,11 +727,56 @@ export class GameController {
     return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   }
 
-  private readBattleSpeedPref(): 1 | 1.5 | 2 {
+  private readShakeStrengthPref(): number {
+    if (typeof window === 'undefined') return 1;
+    try {
+      const raw = window.localStorage.getItem(SHAKE_STRENGTH_STORAGE_KEY);
+      if (raw === null) return 1;
+      const n = Number(raw);
+      return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 1;
+    } catch {
+      return 1;
+    }
+  }
+
+  private readReduceFlashesPref(): boolean {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(REDUCE_FLASHES_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  private readTextScalePref(): UiTextScale {
+    if (typeof window === 'undefined') return 1;
+    try {
+      const n = Number(window.localStorage.getItem(TEXT_SCALE_STORAGE_KEY));
+      if (n === 1.25 || n === 1.5 || n === 2) return n;
+      return 1;
+    } catch {
+      return 1;
+    }
+  }
+
+  private applyShakeStrength(strength01: number): void {
+    this.stage.setShakeStrength(strength01);
+  }
+
+  private applyReduceFlashes(enabled: boolean): void {
+    this.stage.setReduceFlashes(enabled);
+  }
+
+  private applyTextScale(scale: UiTextScale): void {
+    if (typeof document === 'undefined') return;
+    document.documentElement.style.setProperty('--ctr-text-scale', String(scale));
+    document.documentElement.classList.toggle('ctr-scaled-text', scale > 1);
+  }
+
+  private readBattleSpeedPref(): 1 | 1.5 {
     if (typeof window === 'undefined') return 1;
     try {
       const val = window.localStorage.getItem(BATTLE_SPEED_STORAGE_KEY);
-      if (val === '2') return 2;
       if (val === '1.5') return 1.5;
       return 1;
     } catch {
@@ -770,15 +905,36 @@ export class GameController {
   private commitRunSummaryToMeta(summaryRun: TowerRunState): TowerRunState {
     if (this.runCompletionCommitted || !summaryRun.summary) return summaryRun;
     this.runCompletionCommitted = true;
-    const preview = previewRunMilestoneGems(this.save, summaryRun.summary);
+    const prevSave = this.save;
+    const preview = previewRunMilestoneGems(prevSave, summaryRun.summary);
+    const nextSave = applyRunCompletion(prevSave, summaryRun.summary);
+    this.save = nextSave;
+
+    const newlyUnlocked: string[] = [];
+    if (!prevSave.nightmareUnlocked && nextSave.nightmareUnlocked) {
+      newlyUnlocked.push('Nightmare Tower Unlocked!');
+    }
+    const isNm = summaryRun.summary.difficulty === 'nightmare';
+    if (!isNm && nextSave.bestFloor > prevSave.bestFloor) {
+      newlyUnlocked.push(`New Best Floor: B${nextSave.bestFloor}F`);
+    } else if (isNm && (nextSave.nightmareBestFloor ?? 0) > (prevSave.nightmareBestFloor ?? 0)) {
+      newlyUnlocked.push(`New Nightmare Best: B${nextSave.nightmareBestFloor}F`);
+    }
+    if (preview.firstClearFloors.length > 0) {
+      newlyUnlocked.push(`First Clear Bonus (${preview.firstClearFloors.map((f) => `B${f}F`).join(', ')})`);
+    }
+    if (preview.chibiMasteryCount > 0) {
+      newlyUnlocked.push(`Chibi Mastery Milestone ×${preview.chibiMasteryCount}`);
+    }
+
     const enrichedSummary = {
       ...summaryRun.summary,
       firstClearMilestoneGems: preview.firstClearGems,
       firstClearFloors: preview.firstClearFloors,
       chibiMasteryGems: preview.chibiMasteryGems,
       chibiMasteryCount: preview.chibiMasteryCount,
+      ...(newlyUnlocked.length > 0 ? { newlyUnlocked } : {}),
     };
-    this.save = applyRunCompletion(this.save, summaryRun.summary);
     this.persistSave();
     if (
       summaryRun.summary.reachedFloor >= 1 &&
@@ -829,6 +985,10 @@ export class GameController {
     | 'lobby-detail'
     | 'forge-recipe'
     | 'gacha-rates'
+    | 'combo-book'
+    | 'leaderboard'
+    | 'codex'
+    | 'missions'
     | 'login-modal'
     | 'lobby-guide'
     | 'new-run'
@@ -859,6 +1019,10 @@ export class GameController {
       }
       if (this.lobbyUi.forgeInspectedRecipeId) return 'forge-recipe';
       if (this.lobbyUi.gachaRatesOpen) return 'gacha-rates';
+      if (this.lobbyUi.comboBookOpen) return 'combo-book';
+      if (this.lobbyUi.leaderboardOpen) return 'leaderboard';
+      if (this.lobbyUi.codexOpen) return 'codex';
+      if (this.lobbyUi.missionsOpen) return 'missions';
       if (this.lobbyUi.loginModalOpen) return 'login-modal';
       if (this.lobbyUi.guideOpen) return 'lobby-guide';
       if (this.lobbyUi.newRunModalOpen) return 'new-run';
@@ -904,6 +1068,14 @@ export class GameController {
       this.lobbyUi = { ...this.lobbyUi, forgeInspectedRecipeId: null };
     } else if (top === 'gacha-rates') {
       this.lobbyUi = { ...this.lobbyUi, gachaRatesOpen: false };
+    } else if (top === 'combo-book') {
+      this.lobbyUi = { ...this.lobbyUi, comboBookOpen: false };
+    } else if (top === 'leaderboard') {
+      this.lobbyUi = { ...this.lobbyUi, leaderboardOpen: false };
+    } else if (top === 'codex') {
+      this.lobbyUi = { ...this.lobbyUi, codexOpen: false };
+    } else if (top === 'missions') {
+      this.lobbyUi = { ...this.lobbyUi, missionsOpen: false };
     } else if (top === 'login-modal') {
       this.lobbyUi = { ...this.lobbyUi, loginModalOpen: false, lastLoginClaim: null };
     } else if (top === 'lobby-guide') {
@@ -941,6 +1113,7 @@ export class GameController {
     ) {
       return;
     }
+    this.setLastInputDevice('keyboard');
 
     if (e.key === 'Escape') {
       if (this.dismissTopOverlay()) return;
@@ -951,12 +1124,13 @@ export class GameController {
       return;
     }
 
-    const digitIdx =
-      e.code === 'Digit1' || e.code === 'Numpad1'
+    const kb = this.battleUi.keyBindings;
+    const roomIdx =
+      e.code === kb.room1 || (kb.room1 === 'Digit1' && e.code === 'Numpad1')
         ? 0
-        : e.code === 'Digit2' || e.code === 'Numpad2'
+        : e.code === kb.room2 || (kb.room2 === 'Digit2' && e.code === 'Numpad2')
           ? 1
-          : e.code === 'Digit3' || e.code === 'Numpad3'
+          : e.code === kb.room3 || (kb.room3 === 'Digit3' && e.code === 'Numpad3')
             ? 2
             : -1;
 
@@ -966,11 +1140,11 @@ export class GameController {
       !this.combatResolving &&
       this.getTopOverlay() === null &&
       !hasOpenModalDialog() &&
-      digitIdx >= 0
+      roomIdx >= 0
     ) {
-      if (digitIdx < this.run.roomChoices.length) {
+      if (roomIdx < this.run.roomChoices.length) {
         e.preventDefault();
-        this.selectRoom(digitIdx);
+        this.selectRoom(roomIdx);
         return;
       }
     }
@@ -995,29 +1169,137 @@ export class GameController {
       }
     };
 
-    // Physical key codes keep 2x2 Q/W/A/S skill grid intact on AZERTY/QWERTZ keyboards
-    if (e.code === 'KeyQ') {
+    const switchIdx =
+      e.code === kb.switch1 || (kb.switch1 === 'Digit1' && e.code === 'Numpad1')
+        ? 0
+        : e.code === kb.switch2 || (kb.switch2 === 'Digit2' && e.code === 'Numpad2')
+          ? 1
+          : e.code === kb.switch3 || (kb.switch3 === 'Digit3' && e.code === 'Numpad3')
+            ? 2
+            : -1;
+
+    if (e.code === kb.skill0) {
       runOrBuffer(() => this.castSkill(0));
-    } else if (e.code === 'KeyW') {
+    } else if (e.code === kb.skill1) {
       runOrBuffer(() => this.castSkill(1));
-    } else if (e.code === 'KeyA') {
+    } else if (e.code === kb.skill2) {
       runOrBuffer(() => this.castSkill(2));
-    } else if (e.code === 'KeyS') {
+    } else if (e.code === kb.skill3) {
       runOrBuffer(() => this.castSkill(3));
-    } else if (e.code === 'Space') {
+    } else if (e.code === kb.basicAttack) {
       e.preventDefault();
       runOrBuffer(() => this.basicAttack());
-    } else if (digitIdx >= 0) {
-      const slot = digitIdx as 0 | 1 | 2;
+    } else if (switchIdx >= 0) {
+      const slot = switchIdx as 0 | 1 | 2;
       runOrBuffer(() => {
         const liveCombat = this.run?.combat;
         if (liveCombat && slot !== liveCombat.activeSlotIndex && liveCombat.ap >= liveCombat.switchCost) {
           this.switchSlot(slot);
         }
       });
-    } else if ((e.code === 'KeyE' || e.code === 'Enter') && !this.combatResolving) {
+    } else if (e.code === kb.endTurn || e.code === 'Enter') {
       e.preventDefault();
-      this.endTurn();
+      runOrBuffer(() => this.endTurn());
+    }
+  }
+
+  private getFocusableInActiveScope(): HTMLElement[] {
+    if (typeof document === 'undefined') return [];
+    const dialogs = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"]'));
+    const scope = dialogs.length > 0 ? dialogs[dialogs.length - 1] : document.getElementById('hudRoot');
+    if (!scope) return [];
+    const nodes = Array.from(
+      scope.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+    return nodes.filter((el) => el.offsetParent !== null || el.getClientRects().length > 0);
+  }
+
+  private handleGamepadDirection(dir: PadDirection): void {
+    const items = this.getFocusableInActiveScope();
+    if (items.length === 0) return;
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const currentIdx = active ? items.indexOf(active) : -1;
+    if (currentIdx === -1) {
+      items[0].focus({ preventScroll: true });
+      return;
+    }
+    const delta = dir === 'left' || dir === 'up' ? -1 : 1;
+    const nextIdx = (currentIdx + delta + items.length) % items.length;
+    items[nextIdx].focus({ preventScroll: true });
+  }
+
+  private handleGamepadButton(btn: number): void {
+    const modalOpen = this.getTopOverlay() !== null || hasOpenModalDialog();
+    // B (1): Cancel / Back / Dismiss overlay
+    if (btn === 1) {
+      if (this.dismissTopOverlay()) {
+        soundFx.playUiBack();
+        return;
+      }
+      if (typeof window !== 'undefined' && hasOpenModalDialog()) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+      }
+      return;
+    }
+
+    // Start (9): Toggle Run Menu or Settings
+    if (btn === 9) {
+      if (this.run && this.run.phase !== 'summary') {
+        this.toggleRunMenu(!this.battleUi.runMenuOpen);
+      } else if (!this.settingsOpen) {
+        this.openSettings();
+      } else {
+        this.closeSettings();
+      }
+      return;
+    }
+
+    // A (0): Click currently focused control (or focus first control)
+    if (btn === 0) {
+      const items = this.getFocusableInActiveScope();
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (active && items.includes(active)) {
+        active.click();
+      } else if (items.length > 0) {
+        items[0].focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    if (modalOpen) return;
+
+    // Lobby LB (4) / RB (5): Cycle bottom nav tabs
+    if (!this.run && (btn === 4 || btn === 5)) {
+      const order: readonly LobbyTab[] = ['tower', 'units', 'skills', 'parts', 'gacha', 'forge'];
+      const cur = order.indexOf(this.lobbyUi.tab);
+      const next = (cur + (btn === 5 ? 1 : -1) + order.length) % order.length;
+      this.changeTab(order[next]);
+      return;
+    }
+
+    // Combat direct shortcuts: X (2)=Strike, Y (3)=End Turn, LB (4)/RB (5)=Switch Bench Slot
+    if (this.run?.phase === 'combat' && this.run.combat?.outcome === 'ongoing') {
+      const runOrBuffer = (fn: () => void): void => {
+        if (this.combatResolving) {
+          this.bufferCombatAction(fn);
+        } else {
+          fn();
+        }
+      };
+      if (btn === 2) {
+        runOrBuffer(() => this.basicAttack());
+      } else if (btn === 3) {
+        runOrBuffer(() => this.endTurn());
+      } else if (btn === 4 || btn === 5) {
+        const combat = this.run.combat;
+        const bench = ([0, 1, 2] as const).filter((i) => i !== combat.activeSlotIndex);
+        const target = btn === 4 ? bench[0] : bench[1];
+        if (typeof target === 'number' && combat.ap >= combat.switchCost) {
+          runOrBuffer(() => this.switchSlot(target));
+        }
+      }
     }
   }
 
@@ -1084,6 +1366,79 @@ export class GameController {
     } catch {
       // Ignore storage errors
     }
+    this.emit();
+  };
+
+  setShakeStrength = (strength01: number): void => {
+    const clamped = Math.max(0, Math.min(1, Math.round(strength01 * 20) / 20));
+    this.battleUi = { ...this.battleUi, shakeStrength: clamped };
+    this.applyShakeStrength(clamped);
+    try {
+      window.localStorage.setItem(SHAKE_STRENGTH_STORAGE_KEY, String(clamped));
+    } catch {
+      // Ignore storage errors
+    }
+    this.emit();
+  };
+
+  toggleReduceFlashes = (): void => {
+    const next = !this.battleUi.reduceFlashes;
+    this.battleUi = { ...this.battleUi, reduceFlashes: next };
+    this.applyReduceFlashes(next);
+    try {
+      window.localStorage.setItem(REDUCE_FLASHES_STORAGE_KEY, next ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+    this.emit();
+  };
+
+  setTextScale = (scale: UiTextScale): void => {
+    this.textScale = scale;
+    this.applyTextScale(scale);
+    try {
+      window.localStorage.setItem(TEXT_SCALE_STORAGE_KEY, String(scale));
+    } catch {
+      // Ignore storage errors
+    }
+    this.emit();
+  };
+
+  setLanguage = (lang: AppLang): void => {
+    if (this.battleUi.lang === lang) return;
+    writeStoredLang(lang);
+    this.battleUi = { ...this.battleUi, lang };
+    this.emit();
+  };
+
+  rebindKeyAction = (
+    action: CombatInputAction,
+    code: string,
+    allowSwap = true,
+  ): { ok: boolean; swappedWith?: CombatInputAction; reason?: 'reserved' | 'conflict' } => {
+    const direct = rebindInputAction(this.battleUi.keyBindings, action, code);
+    if (direct.ok) {
+      saveKeyBindings(direct.bindings);
+      this.battleUi = { ...this.battleUi, keyBindings: direct.bindings };
+      this.emit();
+      return { ok: true };
+    }
+    if (allowSwap && direct.reason === 'conflict') {
+      const swapped = swapAndRebindInputAction(this.battleUi.keyBindings, action, code);
+      if (swapped.ok) {
+        saveKeyBindings(swapped.bindings);
+        this.battleUi = { ...this.battleUi, keyBindings: swapped.bindings };
+        this.emit();
+        return { ok: true, swappedWith: swapped.swappedWith };
+      }
+    }
+    return { ok: false, reason: direct.reason };
+  };
+
+  resetKeyBindings = (): void => {
+    const defaults = cloneDefaultKeyBindings();
+    saveKeyBindings(defaults);
+    this.battleUi = { ...this.battleUi, keyBindings: defaults };
     this.emit();
   };
 
@@ -1343,6 +1698,26 @@ export class GameController {
 
   toggleLobbyGuide = (open: boolean): void => {
     this.lobbyUi = { ...this.lobbyUi, guideOpen: open };
+    this.emit();
+  };
+
+  toggleComboBook = (open: boolean): void => {
+    this.lobbyUi = { ...this.lobbyUi, comboBookOpen: open };
+    this.emit();
+  };
+
+  toggleLeaderboard = (open: boolean): void => {
+    this.lobbyUi = { ...this.lobbyUi, leaderboardOpen: open };
+    this.emit();
+  };
+
+  toggleCodex = (open: boolean): void => {
+    this.lobbyUi = { ...this.lobbyUi, codexOpen: open };
+    this.emit();
+  };
+
+  toggleMissions = (open: boolean): void => {
+    this.lobbyUi = { ...this.lobbyUi, missionsOpen: open };
     this.emit();
   };
 
@@ -2080,8 +2455,7 @@ export class GameController {
   };
 
   toggleBattleSpeed = (): void => {
-    const next: 1 | 1.5 | 2 =
-      this.battleUi.battleSpeed === 1 ? 1.5 : this.battleUi.battleSpeed === 1.5 ? 2 : 1;
+    const next: 1 | 1.5 = this.battleUi.battleSpeed === 1 ? 1.5 : 1;
     this.battleUi = { ...this.battleUi, battleSpeed: next };
     this.stage.setBattleSpeed(next);
     soundFx.playCardCycle();
@@ -2120,8 +2494,7 @@ export class GameController {
       return;
     }
 
-    const delayMs =
-      this.battleUi.battleSpeed === 2 ? 75 : this.battleUi.battleSpeed === 1.5 ? 105 : 140;
+    const delayMs = this.battleUi.battleSpeed === 1.5 ? 105 : 140;
     this.autoBattleTimeoutId = window.setTimeout(() => {
       this.autoBattleTimeoutId = null;
       if (
@@ -2559,7 +2932,9 @@ export class GameController {
       } else if (!isVictory) {
         cgGameplayStop();
       }
-      let resolvedRun = isVictory ? resolveCombatVictory(this.run, nextCombat) : resolveCombatDefeat(this.run);
+      let resolvedRun = isVictory
+        ? resolveCombatVictory(this.run, nextCombat)
+        : resolveCombatDefeat(this.run, nextCombat);
 
       if (isVictory) {
         this.save = recordDailyMissionProgress(this.save, 'clear_floors', 1);
@@ -2578,11 +2953,7 @@ export class GameController {
       const outcomeDelayMs = Math.round(schedule.outcomeDelaySec * 1000);
       const baseSettleMs = 960;
       const settleMs =
-        this.battleUi.battleSpeed === 2
-          ? Math.round(baseSettleMs * 0.56)
-          : this.battleUi.battleSpeed === 1.5
-            ? Math.round(baseSettleMs * 0.72)
-            : baseSettleMs;
+        this.battleUi.battleSpeed === 1.5 ? Math.round(baseSettleMs * 0.72) : baseSettleMs;
       const totalOutcomeMs = outcomeDelayMs + settleMs;
 
       if (showedSpecialBanner && outcomeDelayMs > 320 && typeof window !== 'undefined') {

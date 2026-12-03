@@ -183,4 +183,27 @@ describe('SoundFx (audio-design polyphony & ducking)', () => {
     expect(calls[3].startTime).toBeCloseTo(11.45, 4);
     expect(calls[3].target).toBe(1);
   });
+
+  it('routes playEnemyMiss through switch-tag sample playback and falls back cleanly', () => {
+    const { startedOscTimes } = installMockAudioContext();
+    soundFx.setMuted(false);
+    soundFx.setSfxVolume(0.8);
+
+    const playSampleSpy = vi
+      .spyOn(soundFx as unknown as { playSample: (...args: unknown[]) => boolean }, 'playSample')
+      .mockReturnValueOnce(true)
+      .mockReturnValueOnce(false);
+
+    soundFx.playEnemyMiss(0);
+    expect(playSampleSpy).toHaveBeenNthCalledWith(
+      1,
+      'switch-tag',
+      expect.objectContaining({ bus: 'sfx', volume: 0.22, rate: 0.68 }),
+    );
+    expect(startedOscTimes).toHaveLength(0);
+
+    // Uncached fallback uses soft synth tone
+    soundFx.playEnemyMiss(0);
+    expect(startedOscTimes).toHaveLength(1);
+  });
 });

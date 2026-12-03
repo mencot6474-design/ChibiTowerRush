@@ -19,6 +19,7 @@ import {
   claimCodexMilestone,
   claimDailyMissionReward,
   claimSevenDayLoginReward,
+  computeMetaCombatPower,
   computeMetaTeamStats,
   craftSixStarChibi,
   createInitialMetaSave,
@@ -737,5 +738,57 @@ describe('MetaEngine (Equipment, Skill Loadout, Gacha & Save Migration)', () => 
     // Rejects invalid code
     const bad = importLoadoutPresetCode(fresh, 'INVALID:123', 0);
     expect(bad.ok).toBe(false);
+  });
+
+  it('preserves exact derived stats and Combat Power across full Preset round-trips (Gear + 6pc Synergy + Artifact + Echo + Resonance)', () => {
+    let save = { ...createInitialMetaSave(), gems: 50000, gold: 100000 };
+    save = pullGacha(save, 'premium', 10, () => 0.15).save;
+    save = pullSkillGacha(save, 'gems', 10, () => 0.35).save;
+
+    // Grant 6pc Crimson gear + forge an Artifact + unlock a 4th Chibi for Echo/Preset swap
+    const crimsonGear = (['weapon', 'helm', 'accessory', 'armor', 'wings', 'core'] as const).map((slot, i) => {
+      const def = EQUIPMENT_CATALOG.find((e) => e.slot === slot && e.setTrait === 'crimson')!;
+      return { uid: `p0-crimson-${i}`, defId: def.id, level: 25, enhance: 12 };
+    });
+    save = { ...save, equipmentInventory: [...save.equipmentInventory, ...crimsonGear] };
+    for (const item of crimsonGear) {
+      save = equipGearItem(save, item.uid);
+    }
+    save = applyRunCompletion(save, {
+      reachedFloor: 10,
+      defeatedBosses: 1,
+      earnedGold: 100,
+      earnedGems: 25,
+      earnedEssence: 50,
+      earnedArtifactShards: getArtifactForgeCost(save.unlockedArtifactIds.length),
+      encounteredEnemyIds: ['bramble-cat'],
+      victory: true,
+    });
+    const forged = forgeArtifact(save, () => 0.1);
+    expect(forged.relicId).not.toBeNull();
+    save = setEquippedArtifact(forged.save, forged.relicId);
+    const extraOwnedId = Object.keys(save.owned).find((id) => !save.teamIds.includes(id));
+    if (extraOwnedId) {
+      save = equipSoulInherit(save, save.teamIds[0], extraOwnedId);
+    }
+
+    const p0Stats = computeMetaTeamStats(save);
+    const p0Cp = computeMetaCombatPower(save);
+
+    // Switch to Preset 1, alter team, strip gear, clear artifact, then swap back to Preset 0
+    let p1 = setActivePreset(save, 1);
+    if (extraOwnedId) {
+      p1 = setTeamSlot(p1, 0, extraOwnedId);
+    }
+    for (const slot of ['weapon', 'helm', 'accessory', 'armor', 'wings', 'core'] as const) {
+      p1 = unequipGearSlot(p1, slot);
+    }
+    p1 = setEquippedArtifact(p1, null);
+    expect(computeMetaTeamStats(p1)).not.toEqual(p0Stats);
+
+    const backToP0 = setActivePreset(p1, 0);
+    expect(computeMetaTeamStats(backToP0)).toEqual(p0Stats);
+    expect(computeMetaCombatPower(backToP0)).toBe(p0Cp);
+    expect(backToP0.equippedArtifactId).toBe(forged.relicId);
   });
 });

@@ -103,7 +103,7 @@ canvas {
   .ns-label-tag,
   .ns-stage-caption,
   .ns-stat-chip {
-    font-size: 9.5px;
+    font-size: 11.5px;
   }
 }
 
@@ -4969,4 +4969,13 @@ canvas {
   box-shadow:
     2.5px 2.5px 0 #06070b,
     inset 0 1.5px 0 rgba(255, 255, 255, 0.6);
+}
+
+/* User-selectable Text Scale accessibility boost (up to 200% readable body/mono text) */
+.ctr-scaled-text .ctr-hud-root p,
+.ctr-scaled-text .ctr-hud-root .ns-label-tag,
+.ctr-scaled-text .ctr-hud-root .ns-stage-caption,
+.ctr-scaled-text .ctr-hud-root .ns-stat-chip {
+  font-size: calc(11.5px * var(--ctr-text-scale, 1));
+  line-height: 1.4;
 }

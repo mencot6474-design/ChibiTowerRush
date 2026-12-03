@@ -39,6 +39,7 @@ import { UnitDetailModal } from '../components/UnitDetailModal';
 interface SoulPartsScreenProps {
   save: MetaSaveState;
   lobbyUi: LobbyUiState;
+  lang?: 'en' | 'id';
   controller: GameController;
 }
 
@@ -122,7 +123,7 @@ function getStarDisplay(rarity: RarityTier): { src: string; textClass: string; s
   return { src: ART_MANIFEST.uiKit.unitsStarGold, textClass: 'text-[#34D399]', sizeClass: 'h-2.5 w-2.5' };
 }
 
-export function SoulPartsScreen({ save, lobbyUi, controller }: SoulPartsScreenProps) {
+export function SoulPartsScreen({ save, lobbyUi, lang = 'en', controller }: SoulPartsScreenProps) {
   const [bagExpanded, setBagExpanded] = useState(false);
   const [showGearLore, setShowGearLore] = useState(false);
   const equippedItems = getEquippedGearItems(save);
@@ -719,7 +720,7 @@ export function SoulPartsScreen({ save, lobbyUi, controller }: SoulPartsScreenPr
       </section>
       </div>
 
-      <BottomNav activeTab={lobbyUi.tab} save={save} onChangeTab={controller.changeTab} />
+      <BottomNav activeTab={lobbyUi.tab} save={save} lang={lang} onChangeTab={controller.changeTab} />
 
       {/* Set Synergy Inspector Modal (Neo-Shibuya Shell) */}
       {lobbyUi.synergyModalOpen && (() => {

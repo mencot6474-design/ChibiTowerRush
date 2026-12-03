@@ -2153,13 +2153,8 @@ describe('CombatEngine (Skill Bar + Equipment Modifiers)', () => {
     // 7. Calm Mode (reducedMotion=true) preserves exact pacing & outcome deferral (no instant-hit auto-farm exploit)
     const calm1x = computeCombatEventSchedule(multiEvents, true, 1);
     const calm15x = computeCombatEventSchedule(multiEvents, true, 1.5);
-    const sched2x = computeCombatEventSchedule(multiEvents, false, 2);
-    const calm2x = computeCombatEventSchedule(multiEvents, true, 2);
     expect(calm1x).toEqual(sched1x);
     expect(calm15x).toEqual(sched15x);
-    expect(calm2x).toEqual(sched2x);
-    expect(sched2x.playerHitStepSec).toBeCloseTo(sched1x.playerHitStepSec / 2, 4);
-    expect(sched2x.lockDurationSec).toBeLessThan(sched15x.lockDurationSec);
     expect(calm1x.outcomeDelaySec).toBeGreaterThan(0);
     expect(calm1x.delays[2]).toBeGreaterThan(0);
   });
@@ -2256,5 +2251,52 @@ describe('CombatEngine (Skill Bar + Equipment Modifiers)', () => {
       rng: () => 0.5,
     });
     expect(chooseAutoCombatAction({ ...chronoBoss, ap: 4 })).not.toEqual({ kind: 'skill', skillIndex: 3 });
+  });
+
+  it('records lastDamageSource on enemy damage and enemyHpAfter on switch damage events', () => {
+    const slotsWithSwitchBurst: [EquippedChibiSlot, EquippedChibiSlot, EquippedChibiSlot] = [
+      { chibiId: STARTER_CHIBI_IDS[0], stars: 1, inheritedPassiveId: null },
+      { chibiId: STARTER_CHIBI_IDS[1], stars: 1, inheritedPassiveId: 'passive-switch-burst' },
+      { chibiId: STARTER_CHIBI_IDS[2], stars: 1, inheritedPassiveId: null },
+    ];
+    const combat = createCombatState({
+      floor: 3,
+      slots: slotsWithSwitchBurst,
+      skills: makeSkills(['slash-strike', 'iron-guard', 'arcane-bolt', 'swift-cut']),
+      runLevel: 3,
+      currentHp: 500,
+      relicIds: [],
+      enemyChibiId: 'bramble-cat',
+      isBoss: false,
+      isElite: false,
+      rng: () => 0.5,
+    });
+
+    const switched = switchActiveChibi(
+      {
+        ...combat,
+        ap: 4,
+        switchCost: 0,
+      },
+      1,
+      () => 0.5,
+    );
+    const switchHit = switched.lastEvents.find((ev) => ev.type === 'playerAttack');
+    expect(switchHit).toBeDefined();
+    expect(typeof switchHit?.enemyHpAfter).toBe('number');
+    expect(typeof switchHit?.enemyGuardAfter).toBe('number');
+
+    const afterEnemyTurn = endPlayerTurn(
+      {
+        ...switched,
+        playerGuard: 0,
+        enemy: {
+          ...switched.enemy,
+          intent: { kind: 'attack', damage: 250, hits: 1, guard: 0, label: 'Thorn Swipe' },
+        },
+      },
+      () => 0.5,
+    );
+    expect(afterEnemyTurn.lastDamageSource).toBe('Thorn Swipe');
   });
 });

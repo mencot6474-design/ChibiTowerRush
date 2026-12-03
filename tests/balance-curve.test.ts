@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { STARTER_CHIBI_IDS } from '../src/game/ChibiCatalog';
+import { SEVEN_STAR_CHIBI_IDS, SIX_STAR_CHIBI_IDS, STARTER_CHIBI_IDS } from '../src/game/ChibiCatalog';
 import { castEquippedSkill, createCombatState, endPlayerTurn, useBasicAttack } from '../src/game/CombatEngine';
 import { EQUIPMENT_CATALOG } from '../src/game/EquipmentCatalog';
-import type { CombatSkillSlot, CombatState, EquippedChibiSlot, OwnedEquipmentItem, RarityTier } from '../src/game/GameTypes';
+import type { ChibiTrait, CombatSkillSlot, CombatState, EquippedChibiSlot, OwnedEquipmentItem, RarityTier } from '../src/game/GameTypes';
 import {
   getChapterBackdropId,
   getCheckpointScaling,
@@ -282,5 +282,101 @@ describe('RPG Balance Curve (Floors 1 to 120, Checkpoints, Nightmare & Ascension
     ];
     const cp50 = startTowerRun(cpSlots, 100, () => 0.4, [], [], undefined, 5050, undefined, 'normal', 50);
     expect(cp50.expToNext).toBe(getExpToNextLevel(cp50.runLevel));
+  });
+
+  it('stress-tests ★6/★7 Apex + 6pc Set Synergy + 5 Relics at B120F Normal and B100F Nightmare under extreme RNG', () => {
+    const build6pcGear = (trait: ChibiTrait, level: number, enhance: number): OwnedEquipmentItem[] => {
+      const slots = ['weapon', 'helm', 'accessory', 'armor', 'wings', 'core'] as const;
+      return slots.map((slot, idx) => {
+        const def = EQUIPMENT_CATALOG.find((e) => e.slot === slot && e.setTrait === trait)!;
+        return { uid: `set-${trait}-${idx}`, defId: def.id, level, enhance };
+      });
+    };
+
+    const apexSlots: [EquippedChibiSlot, EquippedChibiSlot, EquippedChibiSlot] = [
+      { chibiId: SEVEN_STAR_CHIBI_IDS[0], stars: 7, inheritedPassiveId: null },
+      { chibiId: SIX_STAR_CHIBI_IDS[0], stars: 6, inheritedPassiveId: null },
+      { chibiId: SIX_STAR_CHIBI_IDS[1], stars: 6, inheritedPassiveId: null },
+    ];
+    const crimson6pc = build6pcGear('crimson', 90, 90);
+    const endgameSkills: CombatSkillSlot[] = [
+      { skillId: 'crimson-cleave', level: 20, currentCooldown: 0, runBonusPct: 180 },
+      { skillId: 'blood-surge', level: 20, currentCooldown: 0, runBonusPct: 180 },
+      { skillId: 'eclipse-breaker', level: 20, currentCooldown: 0, runBonusPct: 180 },
+      { skillId: 'frost-barrier', level: 20, currentCooldown: 0, runBonusPct: 180 },
+    ];
+    const relics = [
+      'relic-crimson-fang',
+      'relic-titan-heart',
+      'relic-chrono-gear',
+      'relic-detonator-core',
+      'relic-frost-plate',
+    ];
+
+    for (const rngVal of [0.05, 0.95]) {
+      const rng = () => rngVal;
+      const b120Boss = createCombatState({
+        floor: 120,
+        chapterId: getChapterBackdropId(120),
+        slots: apexSlots,
+        equippedGear: crimson6pc,
+        skills: endgameSkills,
+        runStatBonusPct: 360,
+        runBonusMaxHp: 1800,
+        runLevel: 70,
+        currentHp: 999999,
+        relicIds: relics,
+        enemyChibiId: 'abyssal-leviathan',
+        isBoss: true,
+        isElite: false,
+      });
+
+      let s = b120Boss;
+      let turns = 0;
+      while (s.outcome === 'ongoing' && turns < 25) {
+        turns += 1;
+        let acted = true;
+        while (acted && s.outcome === 'ongoing') {
+          acted = false;
+          for (const idx of [1, 0, 2, 3]) {
+            const beforeAp = s.ap;
+            const next = castEquippedSkill(s, idx, rng);
+            if (next.ap !== beforeAp || next.outcome !== s.outcome) {
+              s = next;
+              acted = true;
+              break;
+            }
+          }
+          if (!acted && s.ap >= 1) {
+            s = useBasicAttack(s, rng);
+            acted = true;
+          }
+        }
+        if (s.outcome === 'ongoing') {
+          s = endPlayerTurn(s, rng);
+        }
+      }
+      expect(s.outcome).toBe('victory');
+      expect(turns).toBeGreaterThanOrEqual(1);
+      expect(turns).toBeLessThanOrEqual(18);
+
+      const nm100Run = startTowerRun(
+        apexSlots,
+        500,
+        rng,
+        relics,
+        crimson6pc,
+        endgameSkills,
+        9090,
+        undefined,
+        'nightmare',
+        100,
+      );
+      const nmCombat = selectFloorChoice(nm100Run, 0, rng);
+      expect(nmCombat.combat).not.toBeNull();
+      const nmSim = simulateCombat(nmCombat.combat!, 30);
+      expect(nmSim.survivedFirstEnemyTurn).toBe(true);
+      expect(nmSim.outcome).toBe('victory');
+    }
   });
 });

@@ -34,6 +34,8 @@ const MISSION_SHORT_TITLE: Record<DailyMissionId, { en: string; id: string }> = 
 interface MissionsModalProps {
   open: boolean;
   save: MetaSaveState;
+  lang?: ComboBookLang;
+  onChangeLang?: (lang: ComboBookLang) => void;
   onClaimMission: (id: DailyMissionId) => void;
   onClaimAll: () => void;
   onClose: () => void;
@@ -42,11 +44,14 @@ interface MissionsModalProps {
 export function MissionsModal({
   open,
   save,
+  lang: langProp,
+  onChangeLang,
   onClaimMission,
   onClaimAll,
   onClose,
 }: MissionsModalProps) {
-  const [lang, setLang] = useState<ComboBookLang>(readInitialLang);
+  const [localLang, setLocalLang] = useState<ComboBookLang>(readInitialLang);
+  const lang = langProp ?? localLang;
 
   if (!open) return null;
 
@@ -56,7 +61,8 @@ export function MissionsModal({
   const claimableCount = missions.filter((m) => m.claimable).length;
 
   const handleSetLang = (next: ComboBookLang) => {
-    setLang(next);
+    setLocalLang(next);
+    onChangeLang?.(next);
     try {
       window.localStorage.setItem(LANG_STORAGE_KEY, next);
     } catch {

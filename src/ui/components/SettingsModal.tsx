@@ -1,26 +1,19 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
 import { CHIBI_CATALOG } from '../../game/ChibiCatalog';
 import type { MetaSaveState } from '../../game/GameTypes';
+import { tr, type AppLang } from '../../game/I18n';
+import {
+  KEYBIND_DISPLAY_ORDER,
+  formatKeyCodeLabel,
+  type CombatInputAction,
+} from '../../game/InputBindings';
 import { META_SAVE_VERSION } from '../../game/MetaEngine';
 import { soundFx } from '../../game/SoundFx';
-import type { GameController, SettingsUiState } from '../GameStore';
-import type { ComboBookLang } from './ComboBookData';
+import type { GameController, SettingsUiState, UiTextScale } from '../GameStore';
 import { ModalBackdrop } from './Modal';
 
-type SettingsTab = 'audio' | 'display' | 'data';
-
-const LANG_STORAGE_KEY = 'ctr_combo_book_lang';
-
-function readInitialLang(): ComboBookLang {
-  try {
-    const saved = window.localStorage.getItem(LANG_STORAGE_KEY);
-    if (saved === 'en' || saved === 'id') return saved;
-  } catch {
-    // ignore storage failures
-  }
-  return 'en';
-}
+type SettingsTab = 'audio' | 'display' | 'controls' | 'data';
 
 interface SettingsModalProps {
   settings: SettingsUiState;
@@ -163,27 +156,57 @@ function EqualizerChannel({
 
 export function SettingsModal({ settings, save, controller }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('audio');
-  const [lang, setLang] = useState<ComboBookLang>(readInitialLang);
+  const [listeningAction, setListeningAction] = useState<CombatInputAction | null>(null);
+  const [bindNotice, setBindNotice] = useState<string | null>(null);
+
+  const lang = settings.lang;
+  const isId = lang === 'id';
+
+  useEffect(() => {
+    if (!listeningAction) return;
+    const onCaptureKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.key === 'Escape') {
+        setListeningAction(null);
+        setBindNotice(null);
+        return;
+      }
+      const res = controller.rebindKeyAction(listeningAction, e.code, true);
+      if (!res.ok) {
+        setBindNotice(isId ? 'Tombol sistem terkunci.' : 'Reserved system key.');
+        return;
+      }
+      soundFx.playCardCycle();
+      setBindNotice(
+        res.swappedWith
+          ? isId
+            ? `Ditukar dengan ${res.swappedWith}`
+            : `Swapped with ${res.swappedWith}`
+          : null,
+      );
+      setListeningAction(null);
+    };
+    window.addEventListener('keydown', onCaptureKey, { capture: true });
+    return () => window.removeEventListener('keydown', onCaptureKey, { capture: true });
+  }, [listeningAction, controller, isId]);
 
   if (!settings.open) return null;
 
-  const isId = lang === 'id';
   const musicPct = Math.round(settings.musicVolume * 100);
   const sfxPct = Math.round(settings.sfxVolume * 100);
   const uiPct = Math.round(settings.uiVolume * 100);
+  const shakePct = Math.round(settings.shakeStrength * 100);
 
-  const handleSetLang = (next: ComboBookLang) => {
-    setLang(next);
+  const handleSetLang = (next: AppLang) => {
+    controller.setLanguage(next);
     soundFx.playCardCycle();
-    try {
-      window.localStorage.setItem(LANG_STORAGE_KEY, next);
-    } catch {
-      // ignore storage failures
-    }
   };
 
   const handleSwitchTab = (next: SettingsTab) => {
     if (next === activeTab) return;
+    setListeningAction(null);
+    setBindNotice(null);
     soundFx.playTabSwipe(1);
     setActiveTab(next);
   };
@@ -204,7 +227,8 @@ export function SettingsModal({ settings, save, controller }: SettingsModalProps
 
   const tabs: readonly { id: SettingsTab; label: string; accent: string; darkText: boolean }[] = [
     { id: 'audio', label: 'AUDIO', accent: '#ff1e6e', darkText: false },
-    { id: 'display', label: isId ? 'VISUAL' : 'DISPLAY', accent: '#f3e600', darkText: true },
+    { id: 'display', label: tr(lang, 'DISPLAY', 'VISUAL'), accent: '#f3e600', darkText: true },
+    { id: 'controls', label: tr(lang, 'INPUT', 'KONTROL'), accent: '#a855f7', darkText: false },
     { id: 'data', label: 'DATA', accent: '#00e5ff', darkText: true },
   ];
 
@@ -273,11 +297,11 @@ export function SettingsModal({ settings, save, controller }: SettingsModalProps
         </div>
       </div>
 
-      {/* 3-TAB GAME CONSOLE SWITCHER */}
+      {/* 4-TAB GAME CONSOLE SWITCHER */}
       <div
         role="tablist"
         aria-label="Settings Categories"
-        className="grid shrink-0 grid-cols-3 gap-2 border-b-2 border-white/20 bg-[#07080e] px-3 py-2"
+        className="grid shrink-0 grid-cols-4 gap-1.5 border-b-2 border-white/20 bg-[#07080e] px-3 py-2"
       >
         {tabs.map((tab) => {
           const active = activeTab === tab.id;
@@ -288,7 +312,7 @@ export function SettingsModal({ settings, save, controller }: SettingsModalProps
               type="button"
               aria-selected={active}
               onClick={() => handleSwitchTab(tab.id)}
-              className={`p5-zine-tab h-[30px] px-2 ${active ? 'p5-zine-tab-active' : 'text-slate-300'}`}
+              className={`p5-zine-tab h-[30px] px-1.5 ${active ? 'p5-zine-tab-active' : 'text-slate-300'}`}
               style={
                 active
                   ? ({
@@ -299,7 +323,7 @@ export function SettingsModal({ settings, save, controller }: SettingsModalProps
                   : undefined
               }
             >
-              <span className="ns-font-comic inline-flex skew-x-9 items-center gap-1.5 text-[11px] leading-none font-black tracking-wider italic uppercase">
+              <span className="ns-font-comic inline-flex skew-x-9 items-center gap-1 text-[10px] leading-none font-black tracking-wider italic uppercase desktop:text-[11px]">
                 {tab.id === 'audio' && (
                   <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5 fill-current">
                     <path d="M2 5.5h3l4-3v11l-4-3H2v-5zm9.5-.5a4 4 0 010 6m2-8a6.5 6.5 0 010 10" stroke="currentColor" strokeWidth="1.4" fill="none" />
@@ -309,6 +333,11 @@ export function SettingsModal({ settings, save, controller }: SettingsModalProps
                 {tab.id === 'display' && (
                   <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5 fill-current">
                     <path d="M9 1L3 9h4l-1 6 7-8H9l0-6z" />
+                  </svg>
+                )}
+                {tab.id === 'controls' && (
+                  <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5 fill-current">
+                    <path d="M2 5a2 2 0 012-2h8a2 2 0 012 2v5a3 3 0 01-3 3l-1.5-2h-3L5 13a3 3 0 01-3-3V5zm3 1v2H3v1h2v2h1V9h2V8H6V6H5zm6.5 1a1 1 0 100 2 1 1 0 000-2z" />
                   </svg>
                 )}
                 {tab.id === 'data' && (
@@ -556,11 +585,87 @@ export function SettingsModal({ settings, save, controller }: SettingsModalProps
               </div>
             </div>
 
+            {/* Granular Screen Shake Strength + Reduce Flashes + Text Scale */}
+            <EqualizerChannel
+              tag="SHK"
+              label={isId ? 'GETARAN KAMERA (SHAKE)' : 'SCREEN SHAKE'}
+              valuePct={shakePct}
+              accent="#00e5ff"
+              textOnAccent="#06070b"
+              disabled={settings.reducedMotion}
+              onChangePct={(pct) => controller.setShakeStrength(pct / 100)}
+            />
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                aria-pressed={settings.reduceFlashes}
+                onClick={() => {
+                  controller.toggleReduceFlashes();
+                  soundFx.playCardCycle();
+                }}
+                className={`p5-zine-panel flex items-center justify-between gap-2 px-2.5 py-2 text-left transition ${
+                  settings.reduceFlashes ? 'border-[#00e5ff] bg-[#0a1a24]' : ''
+                }`}
+                style={{ borderLeft: `4px solid ${settings.reduceFlashes ? '#00e5ff' : '#64748b'}` }}
+              >
+                <div className="min-w-0">
+                  <div className="ns-font-comic text-[10px] leading-none font-black text-white uppercase">
+                    {isId ? 'KURANGI KILAT' : 'REDUCE FLASH'}
+                  </div>
+                  <div className="ctr-font-mono mt-1 text-[7.5px] font-bold text-slate-300 uppercase">
+                    {settings.reduceFlashes ? 'ON · TINT ONLY' : 'OFF · FULL FLASH'}
+                  </div>
+                </div>
+                <span
+                  className={`ctr-font-mono shrink-0 px-1.5 py-0.5 text-[8px] font-black uppercase ${
+                    settings.reduceFlashes ? 'bg-[#00e5ff] text-[#06070b]' : 'bg-white/10 text-slate-300'
+                  }`}
+                >
+                  {settings.reduceFlashes ? 'ON' : 'OFF'}
+                </span>
+              </button>
+
+              <div className="p5-zine-panel flex flex-col justify-between gap-1.5 px-2.5 py-2" style={{ borderLeft: '4px solid #f3e600' }}>
+                <div className="flex items-center justify-between">
+                  <span className="ns-font-comic text-[10px] leading-none font-black text-white uppercase">
+                    {isId ? 'SKALA TEKS' : 'TEXT SCALE'}
+                  </span>
+                  <span className="ctr-font-mono text-[8px] font-black text-[#f3e600]">
+                    {Math.round(settings.textScale * 100)}%
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1">
+                  {([1, 1.25, 1.5, 2] as const satisfies readonly UiTextScale[]).map((sc) => {
+                    const active = settings.textScale === sc;
+                    return (
+                      <button
+                        key={sc}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          controller.setTextScale(sc);
+                          soundFx.playCardCycle();
+                        }}
+                        className={`ctr-font-mono h-5 border text-[7.5px] font-black transition ${
+                          active
+                            ? 'border-[#06070b] bg-[#f3e600] text-[#06070b]'
+                            : 'border-white/25 bg-[#0b0e17] text-slate-300 hover:border-[#f3e600]'
+                        }`}
+                      >
+                        {Math.round(sc * 100)}%
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
             {/* Guide & Zine Language Selector */}
             <div className="p5-zine-panel p-2.5" style={{ borderLeft: '4px solid #00e5ff' }}>
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="ns-font-comic text-[11.5px] leading-none font-black tracking-wide text-[#00e5ff] italic uppercase">
-                  {isId ? 'BAHASA PANDUAN & MODAL' : 'GUIDE & ZINE LANGUAGE'}
+                  {isId ? 'BAHASA GAME & PANDUAN' : 'GAME & GUIDE LANGUAGE'}
                 </span>
                 <span className="ctr-font-mono text-[8px] font-black text-slate-400 uppercase">ID / EN</span>
               </div>
@@ -568,8 +673,8 @@ export function SettingsModal({ settings, save, controller }: SettingsModalProps
               <div className="grid grid-cols-2 gap-2">
                 {(
                   [
-                    { code: 'id' as const, title: 'INDONESIA', sub: 'Combo Book · Guide · Login' },
-                    { code: 'en' as const, title: 'ENGLISH', sub: 'Combo Book · Guide · Login' },
+                    { code: 'id' as const, title: 'INDONESIA', sub: 'UI · Panduan · Zine' },
+                    { code: 'en' as const, title: 'ENGLISH', sub: 'UI · Guide · Zine' },
                   ] as const
                 ).map((item) => {
                   const active = lang === item.code;
@@ -630,7 +735,98 @@ export function SettingsModal({ settings, save, controller }: SettingsModalProps
           </>
         )}
 
-        {/* ======================== TAB 3: DATA CARTRIDGE ======================== */}
+        {/* ======================== TAB 3: CONTROLS & GAMEPAD ======================== */}
+        {activeTab === 'controls' && (
+          <>
+            <div className="p5-zine-panel flex items-center justify-between gap-2 px-3 py-2" style={{ borderLeft: '4px solid #a855f7' }}>
+              <div>
+                <div className="ns-font-comic text-[11.5px] leading-none font-black text-white uppercase">
+                  {isId ? 'PERANGKAT INPUT AKTIF' : 'ACTIVE INPUT DEVICE'}
+                </div>
+                <div className="ctr-font-mono mt-1 text-[8px] font-bold text-slate-300 uppercase">
+                  {isId
+                    ? 'Gamepad (XInput) & Keyboard didukung otomatis'
+                    : 'Gamepad (D-Pad/Stick/A/B/X/Y/LB/RB) + Keyboard auto-detected'}
+                </div>
+              </div>
+              <span className="ctr-font-mono border border-[#a855f7] bg-[#1b0e2e] px-2 py-1 text-[8.5px] font-black text-purple-200 uppercase">
+                {settings.lastInputDevice.toUpperCase()}
+              </span>
+            </div>
+
+            <div className="p5-zine-panel p-2.5" style={{ borderLeft: '4px solid #f3e600' }}>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="ns-font-comic text-[11px] leading-none font-black text-[#f3e600] uppercase">
+                  {isId ? 'ATUR TOMBOL KEYBOARD' : 'KEYBOARD BINDINGS (AZERTY SAFE)'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    controller.resetKeyBindings();
+                    setListeningAction(null);
+                    setBindNotice(isId ? 'Tombol dikembalikan ke default.' : 'Bindings reset to default.');
+                    soundFx.playCardCycle();
+                  }}
+                  className="ctr-font-mono border border-white/40 bg-[#141926] px-2 py-0.5 text-[7.5px] font-black text-slate-200 uppercase hover:border-[#f3e600] hover:text-[#f3e600]"
+                >
+                  {isId ? 'RESET DEFAULT' : 'RESET DEFAULTS'}
+                </button>
+              </div>
+
+              {bindNotice && (
+                <div className="ctr-font-mono mb-2 border border-[#00e5ff]/60 bg-[#081926] px-2 py-1 text-[8px] font-bold text-[#00e5ff]">
+                  {bindNotice}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-1.5">
+                {KEYBIND_DISPLAY_ORDER.map((item) => {
+                  const isListening = listeningAction === item.action;
+                  const code = settings.keyBindings[item.action];
+                  return (
+                    <button
+                      key={item.action}
+                      type="button"
+                      onClick={() => {
+                        setBindNotice(null);
+                        setListeningAction((cur) => (cur === item.action ? null : item.action));
+                        soundFx.playCardCycle();
+                      }}
+                      className={`flex items-center justify-between gap-1.5 border px-2 py-1.5 text-left transition ${
+                        isListening
+                          ? 'border-[#f3e600] bg-[#241f08]'
+                          : 'border-white/20 bg-[#0b0e18] hover:border-[#00e5ff]'
+                      }`}
+                    >
+                      <span className="ctr-font-mono truncate text-[8.5px] font-bold text-slate-200">
+                        {isId ? item.labelId : item.labelEn}
+                      </span>
+                      <kbd className="ctr-keycap shrink-0">
+                        {isListening ? (isId ? 'TEKAN...' : 'PRESS...') : formatKeyCodeLabel(code)}
+                      </kbd>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="p5-zine-panel p-2.5" style={{ borderLeft: '4px solid #00e5ff' }}>
+              <div className="ctr-font-mono mb-1.5 text-[8px] font-black tracking-[0.14em] text-[#00e5ff] uppercase">
+                // GAMEPAD CONTROLS
+              </div>
+              <div className="ctr-font-mono grid grid-cols-2 gap-1 text-[8px] font-bold text-slate-200">
+                <div>D-PAD / STICK: {isId ? 'Pindah Fokus' : 'Move Focus'}</div>
+                <div>A / CROSS: {isId ? 'Pilih / Konfirmasi' : 'Confirm / Cast'}</div>
+                <div>B / CIRCLE: {isId ? 'Kembali / Tutup' : 'Back / Close'}</div>
+                <div>X / SQUARE: {isId ? 'Basic Strike' : 'Basic Strike'}</div>
+                <div>Y / TRIANGLE: {isId ? 'Akhiri Giliran' : 'End Turn'}</div>
+                <div>LB / RB: {isId ? 'Tukar Unit / Tab' : 'Bench Swap / Tabs'}</div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* ======================== TAB 4: DATA CARTRIDGE ======================== */}
         {activeTab === 'data' && (
           <>
             {/* Save Cartridge Profile Card */}

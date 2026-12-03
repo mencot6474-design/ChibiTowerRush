@@ -155,6 +155,13 @@ if ((await skipTutBtn.count()) > 0 && (await skipTutBtn.isVisible().catch(() => 
 }
 
 const pixiState = await page.evaluate(() => {
+  const probe = window.__CTR_PIXI_PROBE__?.();
+  if (probe) {
+    return {
+      mode: 'prod-probe',
+      ...probe,
+    };
+  }
   const app = window.app;
   if (app?.renderer) {
     return {
@@ -195,6 +202,7 @@ const viewports = [
   { name: 'tall-1080x2340', width: 1080, height: 2340 },
   { name: 'desktop-1280x720', width: 1280, height: 720 },
   { name: 'desktop-1920x1080', width: 1920, height: 1080 },
+  { name: 'ultrawide-2560x1080', width: 2560, height: 1080 },
 ];
 
 const layoutChecks = [];
@@ -273,8 +281,9 @@ for (const tabLabel of ['UNITS', 'SKILLS', 'PARTS', 'GACHA', 'FORGE', 'TOWER']) 
   }
 }
 
-// Enter a real Tower Run -> Floor 1 Combat -> Cast Skill
+// Enter a real Tower Run -> Floor 1 Combat -> Cast Skill + Measure Frame Times
 let combatChecked = false;
+let combatFrameStats = null;
 const deployBtn = page.getByRole('button', { name: /DEPLOY/i }).first();
 if ((await deployBtn.count()) > 0) {
   await deployBtn.click();
@@ -290,9 +299,38 @@ if ((await deployBtn.count()) > 0) {
       await page.waitForTimeout(800);
       await checkImages('combat-floor-1');
       await page.screenshot({ path: path.join(outDir, 'smoke-combat.png') });
-      // Trigger a basic attack via keyboard Space
+      // Trigger a basic attack via keyboard Space and measure rAF frame deltas over ~90 frames
+      const frameMeasurePromise = page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const deltas = [];
+            let prev = performance.now();
+            function step(now) {
+              deltas.push(now - prev);
+              prev = now;
+              if (deltas.length >= 90) {
+                const sorted = [...deltas].sort((a, b) => a - b);
+                const sum = sorted.reduce((acc, v) => acc + v, 0);
+                const avgMs = Number((sum / sorted.length).toFixed(2));
+                const p95Ms = Number(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))].toFixed(2));
+                const p99Ms = Number(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))].toFixed(2));
+                const maxMs = Number(sorted[sorted.length - 1].toFixed(2));
+                resolve({ frames: sorted.length, avgMs, p95Ms, p99Ms, maxMs });
+                return;
+              }
+              requestAnimationFrame(step);
+            }
+            requestAnimationFrame((t0) => {
+              prev = t0;
+              requestAnimationFrame(step);
+            });
+          }),
+      );
       await page.keyboard.press('Space');
-      await page.waitForTimeout(550);
+      combatFrameStats = await frameMeasurePromise;
+      if (!combatFrameStats || combatFrameStats.maxMs > 1000) {
+        errors.push(`Combat frame stall detected: maxMs=${combatFrameStats?.maxMs ?? 'none'}`);
+      }
       combatChecked = true;
     }
   }
@@ -304,6 +342,7 @@ const report = {
   layoutChecks,
   tabChecks,
   combatChecked,
+  combatFrameStats,
   failedRequests,
   errors,
   passed: errors.length === 0 && failedRequests.length === 0,

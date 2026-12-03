@@ -1763,6 +1763,7 @@ function applyDirectHitToEnemy(
   let secondChanceCharges = state.secondChanceCharges ?? 0;
   let secondChanceUsed = state.secondChanceUsed ? { ...state.secondChanceUsed } : {};
   let outcome: CombatState['outcome'] = state.outcome;
+  let lastDamageSource = state.lastDamageSource;
 
   if (enemy.hp <= 0) {
     opts.events.push({ type: 'victory' });
@@ -1784,6 +1785,14 @@ function applyDirectHitToEnemy(
       const blocked = Math.min(playerGuard, reflectDmg);
       playerGuard -= blocked;
       const hpLoss = reflectDmg - blocked;
+      if (hpLoss > 0) {
+        lastDamageSource =
+          enemy.bossPassiveId === 'sovereign-thorns'
+            ? 'Obsidian Thorns'
+            : enemy.eliteTraitId === 'spiked-carapace'
+              ? 'Spiked Carapace'
+              : 'Counter Reflect';
+      }
       playerHp = Math.max(0, playerHp - hpLoss);
       opts.events.push({
         type: 'statusTick',
@@ -1833,6 +1842,7 @@ function applyDirectHitToEnemy(
     playerStatuses,
     secondChanceCharges,
     secondChanceUsed,
+    lastDamageSource,
     enemy,
     outcome,
   };
@@ -3188,7 +3198,14 @@ export function switchActiveChibi(
       );
       const swEvents = [...next.lastEvents];
       const swRes = applyBossHpProtection({ ...next.enemy, statuses: consumed.nextStatuses }, scaledSwitchDmg, swEvents);
-      swEvents.push({ type: 'playerAttack', chibiId: targetSlot.chibiId, damage: swRes.actualHpLoss, pierced: true });
+      swEvents.push({
+        type: 'playerAttack',
+        chibiId: targetSlot.chibiId,
+        damage: swRes.actualHpLoss,
+        pierced: true,
+        enemyHpAfter: swRes.enemy.hp,
+        enemyGuardAfter: swRes.enemy.guard,
+      });
       next = {
         ...next,
         enemy: swRes.enemy,
@@ -3626,6 +3643,7 @@ export function endPlayerTurn(
   let playerHp = s.playerHp;
   let playerGuard = s.playerGuard;
   let playerStatuses = s.playerStatuses;
+  let lastDamageSource = s.lastDamageSource;
   let secondChanceCharges = s.secondChanceCharges ?? 0;
   let secondChanceUsed: Partial<Record<0 | 1 | 2, number>> = { ...(s.secondChanceUsed ?? {}) };
   const protectCounterPct = eotPassives
@@ -3662,6 +3680,9 @@ export function endPlayerTurn(
       const blocked = Math.min(playerGuard, blockableDmg);
       playerGuard -= blocked;
       const hpDmg = (blockableDmg - blocked) + directPierceDmg;
+      if (hpDmg > 0) {
+        lastDamageSource = intent.label;
+      }
       playerHp = Math.max(0, playerHp - hpDmg);
       events.push({
         type: 'enemyAttack',
@@ -3848,6 +3869,7 @@ export function endPlayerTurn(
     if (playerHp > 0 && (playerStatuses.bleed ?? 0) > 0) {
       const bleedPerStack = Math.max(3, Math.round(s.enemy.atk * 0.12));
       const dmg = (playerStatuses.bleed ?? 0) * bleedPerStack;
+      if (dmg > 0) lastDamageSource = 'Bleed DoT';
       playerHp = Math.max(0, playerHp - dmg);
       events.push({
         type: 'statusTick',
@@ -3861,6 +3883,7 @@ export function endPlayerTurn(
     if (playerHp > 0 && (playerStatuses.curse ?? 0) > 0) {
       const cursePerStack = Math.max(4, Math.round(s.enemy.atk * 0.16));
       const dmg = (playerStatuses.curse ?? 0) * cursePerStack;
+      if (dmg > 0) lastDamageSource = 'Curse DoT';
       playerHp = Math.max(0, playerHp - dmg);
       events.push({
         type: 'statusTick',
@@ -3908,6 +3931,7 @@ export function endPlayerTurn(
       playerHp: 0,
       playerGuard,
       playerStatuses,
+      lastDamageSource,
       secondChanceCharges,
       secondChanceUsed,
       outcome: 'defeat',
@@ -3992,6 +4016,7 @@ export function endPlayerTurn(
     playerMaxHp: nextPlayerMaxHp,
     playerGuard: turnGuard,
     playerStatuses: decayedPlayerStatuses,
+    lastDamageSource,
     secondChanceCharges,
     secondChanceUsed,
     ap: Math.min(MAX_COMBAT_AP, s.maxAp),
@@ -4044,7 +4069,7 @@ export interface CombatEventSchedule {
 export function computeCombatEventSchedule(
   events: readonly CombatVisualEvent[],
   _reducedMotion = false,
-  speedMultiplier: 1 | 1.5 | 2 = 1,
+  speedMultiplier: 1 | 1.5 = 1,
 ): CombatEventSchedule {
   // Calm Mode (reducedMotion) softens camera shake/flashes/arcs visually,
   // never skipping combat pacing or action lockouts (prevents auto-farm speed exploits).

@@ -32,6 +32,7 @@ interface ForgeScreenProps {
   save: MetaSaveState;
   lobbyUi: LobbyUiState;
   reducedMotion?: boolean;
+  lang?: 'en' | 'id';
   controller: GameController;
 }
 
@@ -48,7 +49,7 @@ type CraftFilter = 'all' | 'ready' | 'unowned';
 type ApexFilter = 'all' | 'owned' | 'unowned';
 type VaultTab = 'boss' | 'enemy';
 
-export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }: ForgeScreenProps) {
+export function ForgeScreen({ save, lobbyUi, reducedMotion = false, lang = 'en', controller }: ForgeScreenProps) {
   const [selectedCraftId, setSelectedCraftId] = useState<string>(
     () =>
       SIX_STAR_CHIBI_IDS.find((id) => canCraftSixStarChibi(save, id)) ??
@@ -1635,7 +1636,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
       })()}
 
       {/* FIXED BOTTOM NAVIGATION BAR */}
-      <BottomNav activeTab={lobbyUi.tab} save={save} onChangeTab={controller.changeTab} />
+      <BottomNav activeTab={lobbyUi.tab} save={save} lang={lang} onChangeTab={controller.changeTab} />
 
       {/* ★6 Recipe Confirmation Modal (Razor-sharp Vector Neo-Shibuya Shell) */}
       {inspectedRecipeId && (() => {

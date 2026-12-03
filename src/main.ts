@@ -126,12 +126,14 @@ async function bootstrap(): Promise<void> {
 
     const onPageHide = (e: PageTransitionEvent) => {
       if (!e.persisted) {
+        controller.dispose();
         stage.destroy();
       }
     };
     window.addEventListener('pagehide', onPageHide);
     import.meta.hot?.dispose(() => {
       window.removeEventListener('pagehide', onPageHide);
+      controller.dispose();
       hudReactRoot.unmount();
       stage.destroy();
     });

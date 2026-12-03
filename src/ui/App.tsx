@@ -95,21 +95,50 @@ export function App({ controller }: { controller: GameController }) {
             save={snap.save}
             savedRun={snap.savedRun}
             lobbyUi={snap.lobbyUi}
+            lang={snap.battleUi.lang}
             controller={controller}
           />
         );
         break;
       case 'units':
-        lobbyScreen = <UnitsScreen save={snap.save} lobbyUi={snap.lobbyUi} controller={controller} />;
+        lobbyScreen = (
+          <UnitsScreen
+            save={snap.save}
+            lobbyUi={snap.lobbyUi}
+            lang={snap.battleUi.lang}
+            controller={controller}
+          />
+        );
         break;
       case 'skills':
-        lobbyScreen = <SkillsScreen save={snap.save} lobbyUi={snap.lobbyUi} controller={controller} />;
+        lobbyScreen = (
+          <SkillsScreen
+            save={snap.save}
+            lobbyUi={snap.lobbyUi}
+            lang={snap.battleUi.lang}
+            controller={controller}
+          />
+        );
         break;
       case 'parts':
-        lobbyScreen = <SoulPartsScreen save={snap.save} lobbyUi={snap.lobbyUi} controller={controller} />;
+        lobbyScreen = (
+          <SoulPartsScreen
+            save={snap.save}
+            lobbyUi={snap.lobbyUi}
+            lang={snap.battleUi.lang}
+            controller={controller}
+          />
+        );
         break;
       case 'gacha':
-        lobbyScreen = <GachaScreen save={snap.save} lobbyUi={snap.lobbyUi} controller={controller} />;
+        lobbyScreen = (
+          <GachaScreen
+            save={snap.save}
+            lobbyUi={snap.lobbyUi}
+            lang={snap.battleUi.lang}
+            controller={controller}
+          />
+        );
         break;
       case 'forge':
         lobbyScreen = (
@@ -117,6 +146,7 @@ export function App({ controller }: { controller: GameController }) {
             save={snap.save}
             lobbyUi={snap.lobbyUi}
             reducedMotion={snap.settings.reducedMotion}
+            lang={snap.battleUi.lang}
             controller={controller}
           />
         );
@@ -166,6 +196,7 @@ export function App({ controller }: { controller: GameController }) {
           skillPicker={snap.skillPicker}
           endingCutsceneStep={snap.endingCutsceneStep}
           reducedMotion={snap.settings.reducedMotion}
+          reduceFlashes={snap.settings.reduceFlashes}
           controller={controller}
         />
       </div>
@@ -223,6 +254,8 @@ export function App({ controller }: { controller: GameController }) {
         lobbyTab={snap.lobbyUi.tab}
         settingsOpen={snap.settings.open}
         reducedMotion={snap.settings.reducedMotion}
+        lang={snap.battleUi.lang}
+        onChangeLang={controller.setLanguage}
         controller={controller}
       />
     </>

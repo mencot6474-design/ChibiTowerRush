@@ -746,6 +746,7 @@ class SoundFxEngine {
   }
 
   playEnemyMiss(delay = 0): void {
+    if (this.playSample('switch-tag', { bus: 'sfx', volume: 0.22, rate: 0.68, pitchVar: 0.06, delay })) return;
     const v = this.varyPitch(0.05);
     this.tone(320 * v, 170 * v, 0.09, 'sine', 0.05, delay, 'sfx');
   }

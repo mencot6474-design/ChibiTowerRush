@@ -17,6 +17,12 @@ import {
   getSwitchShatterPreview,
 } from '../../game/CombatEngine';
 import type { CombatState, StatArchetype, StatusKind, StatusMap, TowerRunState } from '../../game/GameTypes';
+import { type AppLang, tr } from '../../game/I18n';
+import {
+  type InputDeviceKind,
+  type KeyBindingsMap,
+  formatKeyCodeLabel,
+} from '../../game/InputBindings';
 import { SKILL_MOD_LABELS, getFleePreview } from '../../game/TowerRunEngine';
 import { getBossPassiveById, getEliteTraitById } from '../../game/TowerSystemsCatalog';
 import type { BattleUiState, GameController } from '../GameStore';
@@ -343,6 +349,9 @@ function BenchSwapCards({
   onTogglePlayerStatuses,
   onSwitchSlot,
   compact = false,
+  lang = 'en',
+  lastInputDevice = 'pointer',
+  keyBindings,
 }: {
   combat: CombatState;
   benchSlotIndices: readonly (0 | 1 | 2)[];
@@ -356,6 +365,9 @@ function BenchSwapCards({
   onTogglePlayerStatuses: () => void;
   onSwitchSlot: (idx: 0 | 1 | 2) => void;
   compact?: boolean;
+  lang?: AppLang;
+  lastInputDevice?: InputDeviceKind;
+  keyBindings?: KeyBindingsMap;
 }) {
   return (
     <div className="relative flex flex-col gap-1">
@@ -403,10 +415,10 @@ function BenchSwapCards({
             <ShibuyaSwapIcon className="h-2.5 w-2.5" />
             <span>
               {crossSwapReady
-                ? 'CROSS READY!'
+                ? tr(lang, 'CROSS READY!', 'SIAP CROSS!')
                 : combat.switchCost === 0
-                  ? 'FREE SWAP'
-                  : `SWAP · ${combat.switchCost} AP`}
+                  ? tr(lang, 'FREE SWAP', 'TUKAR GRATIS')
+                  : `${tr(lang, 'SWAP', 'TUKAR')} · ${combat.switchCost} AP`}
             </span>
           </span>
         </div>
@@ -543,7 +555,7 @@ function BenchSwapCards({
                       ) : combat.switchCost === 0 ? (
                         <>
                           <ShibuyaSwapIcon className="h-2.5 w-2.5 text-[#06070b]" />
-                          <span>FREE</span>
+                          <span>{tr(lang, 'FREE', 'GRATIS')}</span>
                         </>
                       ) : (
                         <>
@@ -554,7 +566,19 @@ function BenchSwapCards({
                     </span>
                   </span>
                   </div>
-                  {compact && <kbd className="ctr-keycap !h-[15px] !min-w-[15px] !px-1 !text-[7px]">{slotIdx + 1}</kbd>}
+                  {compact && (
+                    <kbd className="ctr-keycap !h-[15px] !min-w-[15px] !px-1 !text-[7px]">
+                      {lastInputDevice === 'gamepad'
+                        ? bIdx === 0
+                          ? 'LB'
+                          : 'RB'
+                        : keyBindings
+                          ? formatKeyCodeLabel(
+                              keyBindings[(['switch1', 'switch2', 'switch3'] as const)[slotIdx]],
+                            )
+                          : slotIdx + 1}
+                    </kbd>
+                  )}
                 </div>
               </div>
             </button>
@@ -1452,11 +1476,7 @@ export function BattleHudScreen({
               aria-pressed={battleUi.battleSpeed > 1}
               onClick={controller.toggleBattleSpeed}
               className={`shb-hud-chip ctr-touch-expand h-[25px] min-w-[38px] px-2 ${
-                battleUi.battleSpeed === 2
-                  ? 'shb-hud-chip-yellow'
-                  : battleUi.battleSpeed === 1.5
-                    ? 'shb-hud-chip-cyan'
-                    : 'hover:border-[#00e5ff]'
+                battleUi.battleSpeed === 1.5 ? 'shb-hud-chip-cyan' : 'hover:border-[#00e5ff]'
               }`}
             >
               <span className="inline-flex items-center gap-0.5">
@@ -1582,6 +1602,9 @@ export function BattleHudScreen({
             playerStatusesOpen={playerStatusesOpen}
             onTogglePlayerStatuses={() => setPlayerStatusesOpen((cur) => !cur)}
             onSwitchSlot={controller.switchSlot}
+            lang={battleUi.lang}
+            lastInputDevice={battleUi.lastInputDevice}
+            keyBindings={battleUi.keyBindings}
           />
         </div>
       </div>
@@ -1639,10 +1662,14 @@ export function BattleHudScreen({
             className="jm-pop-in absolute inset-x-1 bottom-full z-40 mb-1.5 flex items-center justify-between gap-2 border-2 border-[#ff1e6e] bg-[#160710]/96 px-3 py-2 text-white shadow-[3px_3px_0_#070709] desktop:left-1/2 desktop:right-auto desktop:w-[460px] desktop:-translate-x-1/2"
           >
             <div className="min-w-0 text-[9.5px] leading-snug">
-              <div className="ns-font-comic text-[11px] text-[#ff1e6e] uppercase">TACTICAL ESCAPE?</div>
+              <div className="ns-font-comic text-[11px] text-[#ff1e6e] uppercase">
+                {tr(battleUi.lang, 'TACTICAL ESCAPE?', 'KABUR TAKTIS?')}
+              </div>
               <div className="ctr-font-mono text-[8.5px] text-slate-200">
-                Cost: {fleePreview.goldCost > 0 ? `-${fleePreview.goldCost}G` : `-${fleePreview.hpCost} HP`} · Odds{' '}
-                {fleePreview.successPct}% (Same floor · 0 loot · 1×/turn)
+                {tr(battleUi.lang, 'Cost:', 'Biaya:')}{' '}
+                {fleePreview.goldCost > 0 ? `-${fleePreview.goldCost}G` : `-${fleePreview.hpCost} HP`} ·{' '}
+                {tr(battleUi.lang, 'Odds', 'Peluang')} {fleePreview.successPct}%{' '}
+                {tr(battleUi.lang, '(Same floor · 0 loot · 1×/turn)', '(Lantai sama · 0 jarahan · 1×/giliran)')}
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -1651,7 +1678,7 @@ export function BattleHudScreen({
                 onClick={() => setFleeConfirmOpen(false)}
                 className="ns-battle-skew-badge h-7 px-2 text-[9px] font-black text-slate-200"
               >
-                <span>STAY</span>
+                <span>{tr(battleUi.lang, 'STAY', 'BERTAHAN')}</span>
               </button>
               <button
                 type="button"
@@ -1661,7 +1688,7 @@ export function BattleHudScreen({
                 }}
                 className="ns-battle-skew-badge h-7 border-[#ff1e6e] bg-[#ff1e6e] px-2.5 text-[9px] font-black text-white"
               >
-                <span>FLEE</span>
+                <span>{tr(battleUi.lang, 'FLEE', 'KABUR')}</span>
               </button>
             </div>
           </div>
@@ -1726,7 +1753,7 @@ export function BattleHudScreen({
                       : 'border-rose-400/60 bg-[#1a0b14] text-rose-300 hover:border-rose-300 hover:text-white'
                   }`}
                 >
-                  <span className="skew-x-10">FLEE</span>
+                  <span className="skew-x-10">{tr(battleUi.lang, 'FLEE', 'KABUR')}</span>
                 </button>
               )}
               <span className="ctr-font-mono inline-flex h-[18px] -skew-x-10 items-center justify-center border border-white/30 bg-[#101624] px-1.5 text-[7.5px] leading-none font-black text-slate-200 desktop:h-[22px] desktop:text-[8.5px]">
@@ -1763,6 +1790,9 @@ export function BattleHudScreen({
               onTogglePlayerStatuses={() => setPlayerStatusesOpen((cur) => !cur)}
               onSwitchSlot={controller.switchSlot}
               compact
+              lang={battleUi.lang}
+              lastInputDevice={battleUi.lastInputDevice}
+              keyBindings={battleUi.keyBindings}
             />
           </div>
 
@@ -1880,7 +1910,15 @@ export function BattleHudScreen({
                       apTaxed={apTaxed}
                       coachTag={coachTag}
                       coachTone={coachTone}
-                      hotkey={(['Q', 'W', 'A', 'S'] as const)[idx]}
+                      hotkey={
+                        battleUi.lastInputDevice === 'gamepad'
+                          ? isCenter
+                            ? 'A'
+                            : undefined
+                          : formatKeyCodeLabel(
+                              battleUi.keyBindings[(['skill0', 'skill1', 'skill2', 'skill3'] as const)[idx]],
+                            )
+                      }
                       icon={
                         <SkillIcon
                           skillId={slot.skillId}
@@ -1955,12 +1993,14 @@ export function BattleHudScreen({
                     alt=""
                   />
                   <span className="ns-font-comic truncate text-[12px] leading-none tracking-[0.03em] text-[#06070b] uppercase">
-                    STRIKE · {basicPreview.damage} DMG
+                    {tr(battleUi.lang, 'STRIKE', 'SERANG')} · {basicPreview.damage} DMG
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1">
                   <kbd className="ctr-keycap hidden !border-[#06070b] !bg-[#06070b]/90 !px-1 !py-[1.5px] !text-[7px] !text-[#f3e600] desktop:inline-flex">
-                    SPACE
+                    {battleUi.lastInputDevice === 'gamepad'
+                      ? 'X'
+                      : formatKeyCodeLabel(battleUi.keyBindings.basicAttack)}
                   </kbd>
                   <span className="ctr-font-mono inline-flex shrink-0 items-center gap-0.5 bg-[#06070b] px-1.5 py-[3px] text-[8px] leading-none font-black text-[#f3e600]">
                     <ShibuyaBoltIcon className="h-2.5 w-2.5 text-[#f3e600]" />
@@ -1984,11 +2024,13 @@ export function BattleHudScreen({
                     turnSpent ? 'text-white' : 'text-slate-200'
                   }`}
                 >
-                  END TURN
+                  {tr(battleUi.lang, 'END TURN', 'AKHIR GILIR')}
                   <span className={turnSpent ? 'text-[#f3e600]' : 'text-slate-400'}>›</span>
                 </span>
                 <kbd className="ctr-keycap hidden !px-1.5 !py-[1.5px] !text-[7.5px] desktop:inline-flex">
-                  E
+                  {battleUi.lastInputDevice === 'gamepad'
+                    ? 'Y'
+                    : formatKeyCodeLabel(battleUi.keyBindings.endTurn)}
                 </kbd>
               </span>
             </ShibuyaCtaButton>
@@ -2001,7 +2043,12 @@ export function BattleHudScreen({
       <RetreatConfirmModal open={battleUi.retreatConfirmOpen} run={run} controller={controller} />
       {battleUi.guideOpen && (
         <Suspense fallback={null}>
-          <GuideModal open={battleUi.guideOpen} onClose={() => controller.toggleBattleGuide(false)} />
+          <GuideModal
+            open={battleUi.guideOpen}
+            lang={battleUi.lang}
+            onChangeLang={controller.setLanguage}
+            onClose={() => controller.toggleBattleGuide(false)}
+          />
         </Suspense>
       )}
     </>

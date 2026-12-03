@@ -4,6 +4,7 @@ import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
 import { CHIBI_CATALOG, computeChibiStats, computeSquadResonance, getChibiById } from '../../game/ChibiCatalog';
 import { formatPowerNumber } from '../../game/EquipmentCatalog';
 import type { MetaSaveState, RarityTier, StatArchetype } from '../../game/GameTypes';
+import type { AppLang } from '../../game/I18n';
 import { computeMetaCombatPower } from '../../game/MetaEngine';
 import type { GameController, LobbyUiState, RosterStatFilter } from '../GameStore';
 import { BottomNav } from '../components/BottomNav';
@@ -15,6 +16,7 @@ import { UnitDetailModal } from '../components/UnitDetailModal';
 interface UnitsScreenProps {
   save: MetaSaveState;
   lobbyUi: LobbyUiState;
+  lang?: AppLang;
   controller: GameController;
 }
 
@@ -51,7 +53,7 @@ function getStarDisplay(rarity: RarityTier): { src: string; textClass: string; s
   return { src: ART_MANIFEST.uiKit.unitsStarGold, textClass: 'text-[#f3e600]', sizeClass: 'h-2.5 w-2.5' };
 }
 
-export function UnitsScreen({ save, lobbyUi, controller }: UnitsScreenProps) {
+export function UnitsScreen({ save, lobbyUi, lang = 'en', controller }: UnitsScreenProps) {
   const [leadExpanded, setLeadExpanded] = useState(false);
   const leadPopoverRef = useRef<HTMLDivElement | null>(null);
   useModalFocusTrap(leadPopoverRef, leadExpanded, {
@@ -770,7 +772,7 @@ export function UnitsScreen({ save, lobbyUi, controller }: UnitsScreenProps) {
       </div>
       </div>
 
-      <BottomNav activeTab={lobbyUi.tab} save={save} onChangeTab={controller.changeTab} />
+      <BottomNav activeTab={lobbyUi.tab} save={save} lang={lang} onChangeTab={controller.changeTab} />
 
       <UnitDetailModal save={save} lobbyUi={lobbyUi} ownedIds={ownedIds} controller={controller} />
     </div>

@@ -1075,4 +1075,41 @@ describe('TowerRunEngine (Skill Bar + Boons)', () => {
     expect(afterTransmute.equippedSkills[1].mod).toBe('echo');
     expect(afterTransmute.shrineUsedServices).toContain('transmuteSkill');
   });
+
+  it('records defeatCause with floor, enemy info, and damage source on resolveCombatDefeat', () => {
+    const run = startTowerRun(makeSlots(), 500, () => 0.4, undefined, undefined, undefined, 777);
+    const entered = selectFloorChoice(run, 0, () => 0.4);
+    const combat = createCombatState({
+      floor: 1,
+      slots: makeSlots(),
+      skills: run.equippedSkills,
+      runLevel: 1,
+      currentHp: 1,
+      relicIds: [],
+      enemyChibiId: 'bramble-cat',
+      isBoss: false,
+      isElite: false,
+      rng: () => 0.5,
+    });
+    const resolved = endPlayerTurn(
+      {
+        ...combat,
+        enemy: {
+          ...combat.enemy,
+          intent: { kind: 'attack', damage: 250, hits: 1, guard: 0, label: 'Briar Claw' },
+        },
+      },
+      () => 0.5,
+    );
+    expect(resolved.outcome).toBe('defeat');
+    const finalSummary = resolveCombatDefeat(entered, resolved);
+    expect(finalSummary.summary?.defeatCause).toEqual({
+      floor: entered.floor,
+      enemyId: resolved.enemy.chibiId,
+      enemyName: resolved.enemy.name,
+      isBoss: false,
+      isElite: false,
+      sourceLabel: resolved.lastDamageSource,
+    });
+  });
 });

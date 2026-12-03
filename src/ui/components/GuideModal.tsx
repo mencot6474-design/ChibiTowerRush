@@ -221,12 +221,15 @@ const DEMO_SKILLS = ['slash-strike', 'swift-cut', 'arcane-bolt', 'iron-guard'] a
 
 interface GuideModalProps {
   open: boolean;
+  lang?: ComboBookLang;
+  onChangeLang?: (lang: ComboBookLang) => void;
   onClose: () => void;
 }
 
-export function GuideModal({ open, onClose }: GuideModalProps) {
+export function GuideModal({ open, lang: langProp, onChangeLang, onClose }: GuideModalProps) {
   const [slideIdx, setSlideIdx] = useState(0);
-  const [lang, setLang] = useState<ComboBookLang>(readInitialLang);
+  const [localLang, setLocalLang] = useState<ComboBookLang>(readInitialLang);
+  const lang = langProp ?? localLang;
   const [showDetails, setShowDetails] = useState(false);
 
   useEffect(() => {
@@ -252,7 +255,8 @@ export function GuideModal({ open, onClose }: GuideModalProps) {
   const t = (text: BiText) => text[lang];
 
   const handleSetLang = (next: ComboBookLang) => {
-    setLang(next);
+    setLocalLang(next);
+    onChangeLang?.(next);
     try {
       window.localStorage.setItem(LANG_STORAGE_KEY, next);
     } catch {

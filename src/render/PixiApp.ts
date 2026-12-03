@@ -6,6 +6,8 @@ import {
   ColorMatrixFilter,
   Container,
   Graphics,
+  Particle,
+  ParticleContainer,
   Rectangle,
   Sprite,
   Texture,
@@ -180,7 +182,7 @@ interface FloatingBuffBadge {
 }
 
 interface AmbientMote {
-  gfx: Sprite;
+  particle: Particle;
   baseX: number;
   y: number;
   speedY: number;
@@ -189,7 +191,7 @@ interface AmbientMote {
 }
 
 interface SparkParticle {
-  gfx: Sprite;
+  particle: Particle;
   vx: number;
   vy: number;
   life: number;
@@ -236,6 +238,8 @@ export class TowerPixiStage {
   private glowTexture: Texture | null = null;
   private dotTexture: Texture | null = null;
   private ambientMotes: AmbientMote[] = [];
+  private ambientParticleLayer: ParticleContainer<Particle> | null = null;
+  private sparkParticleLayer: ParticleContainer<Particle> | null = null;
   private runPortalColors: number[] = [0x00e5ff, 0x34d399, 0xf3e600];
   private runTrailStones: Array<{ sprite: Sprite; step: number; baseAlpha: number }> = [];
 
@@ -285,6 +289,7 @@ export class TowerPixiStage {
   private scheduledImpacts: Array<{ delay: number; run: () => void }> = [];
   private readonly idlePoseBuf: IdlePose = { scaleX: 1, scaleY: 1, skewX: 0 };
   private readonly attackMotionBuf: AttackMotion = { dx: 0, dy: 0, scaleX: 1, scaleY: 1, skewX: 0, rotation: 0 };
+  private readonly dueImpactsBuf: Array<() => void> = [];
   private mounted = false;
 
   private static popupFontInstalled = false;
@@ -293,9 +298,10 @@ export class TowerPixiStage {
   private sparks: SparkParticle[] = [];
   private spriteVfxs: ActiveSpriteVfx[] = [];
   private afterimages: ActiveAfterimage[] = [];
-  private popupPool: BitmapText[] = [];
+  private popupNumberPool: BitmapText[] = [];
+  private popupBadgePool: BitmapText[] = [];
   private buffBadgePool: FloatingBuffBadge[] = [];
-  private sparkPool: Sprite[] = [];
+  private sparkPool: Particle[] = [];
   private spriteVfxPool: Sprite[] = [];
   private afterimagePool: Sprite[] = [];
   private vfxFrameCache = new Map<VfxSheetId, Texture[]>();
@@ -319,8 +325,10 @@ export class TowerPixiStage {
   private contextRestoredHandler: (() => void) | null = null;
   private pointerMoveHandler: ((e: PointerEvent) => void) | null = null;
   private reducedMotion = false;
+  private shakeStrength = 1;
+  private reduceFlashes = false;
   private lastPlayedEventsRef: readonly CombatVisualEvent[] | null = null;
-  private battleSpeed: 1 | 1.5 | 2 = 1;
+  private battleSpeed: 1 | 1.5 = 1;
 
   private playerShadow: Sprite | null = null;
   private enemyShadow: Sprite | null = null;
@@ -393,8 +401,42 @@ export class TowerPixiStage {
     return this.isDesktopWidescreen() ? 592 : RUN_PLAYER_Y;
   }
 
-  setBattleSpeed(speed: 1 | 1.5 | 2): void {
+  setBattleSpeed(speed: 1 | 1.5): void {
     this.battleSpeed = speed;
+  }
+
+  setShakeStrength(strength01: number): void {
+    this.shakeStrength = Math.max(0, Math.min(1, Number.isFinite(strength01) ? strength01 : 1));
+    if (this.shakeStrength <= 0) {
+      this.trauma = 0;
+      this.zoomPunch = 0;
+      this.cameraFocusX = 0;
+      this.cameraFocusY = 0;
+      this.playerKnockX = 0;
+      this.playerKnockVx = 0;
+      this.playerTilt = 0;
+      this.playerTiltV = 0;
+      this.enemyKnockX = 0;
+      this.enemyKnockVx = 0;
+      this.enemyTilt = 0;
+      this.enemyTiltV = 0;
+      if (this.worldLayer) {
+        this.worldLayer.scale.set(this.baseWorldScale);
+        this.worldLayer.x = this.baseWorldX;
+        this.worldLayer.y = this.baseWorldY;
+        this.worldLayer.rotation = 0;
+      }
+    }
+  }
+
+  setReduceFlashes(enabled: boolean): void {
+    this.reduceFlashes = enabled;
+    if (enabled) {
+      this.playerFlashTimer = 0;
+      this.enemyFlashTimer = 0;
+      if (this.playerSprite) this.playerSprite.filters = null;
+      if (this.enemySprite) this.enemySprite.filters = null;
+    }
   }
 
   setReducedMotion(enabled: boolean): void {
@@ -448,12 +490,12 @@ export class TowerPixiStage {
         this.worldLayer.y = this.baseWorldY;
         this.worldLayer.rotation = 0;
       }
-      for (const m of this.ambientMotes) {
-        m.gfx.visible = false;
+      if (this.ambientParticleLayer) {
+        this.ambientParticleLayer.visible = false;
       }
     } else {
-      for (const m of this.ambientMotes) {
-        m.gfx.visible = true;
+      if (this.ambientParticleLayer) {
+        this.ambientParticleLayer.visible = true;
       }
     }
   }
@@ -461,10 +503,14 @@ export class TowerPixiStage {
   private installPopupBitmapFont(reinstall = false): void {
     if (reinstall && TowerPixiStage.popupFontInstalled) {
       // Flush pooled BitmapText instances before uninstalling so none keep stale font atlas refs
-      for (const pooled of this.popupPool) {
+      for (const pooled of this.popupNumberPool) {
         pooled.destroy();
       }
-      this.popupPool = [];
+      this.popupNumberPool = [];
+      for (const pooled of this.popupBadgePool) {
+        pooled.destroy();
+      }
+      this.popupBadgePool = [];
       for (const badge of this.buffBadgePool) {
         badge.root.destroy({ children: true });
       }
@@ -540,7 +586,7 @@ export class TowerPixiStage {
     const isDesktopViewport = window.innerWidth >= 900 && window.innerWidth > window.innerHeight;
     const resolution = isDesktopViewport
       ? Math.min(Math.max(dpr, 1), 1.25)
-      : Math.min(Math.max(dpr, 1.5), 2);
+      : Math.min(Math.max(dpr, 1), 1.5);
     await app.init({
       preference: 'webgl',
       powerPreference: 'high-performance',
@@ -555,6 +601,14 @@ export class TowerPixiStage {
     host.appendChild(app.canvas);
     this.app = app;
     this.mounted = true;
+    Object.assign(window, {
+      __CTR_PIXI_PROBE__: () => ({
+        backend: app.renderer?.name ?? 'unknown',
+        stageChildren: app.stage?.children?.length ?? 0,
+        tickerRunning: Boolean(app.ticker?.started),
+        canvasSize: [app.canvas?.width ?? 0, app.canvas?.height ?? 0],
+      }),
+    });
     if (import.meta.env.DEV) {
       Object.assign(window, { app });
     }
@@ -582,10 +636,22 @@ export class TowerPixiStage {
 
     const worldLayer = new Container();
     this.worldLayer = worldLayer;
-    this.backdropLayer = new Container();
+    this.backdropLayer = new Container({ isRenderGroup: true });
     this.arenaLayer = new Container();
     this.entityLayer = new Container();
     this.vfxLayer = new Container();
+    this.sparkParticleLayer = new ParticleContainer({
+      texture: this.getDotTexture(),
+      dynamicProperties: {
+        position: true,
+        color: true,
+        vertex: false,
+        rotation: false,
+        uvs: false,
+      },
+      boundsArea: new Rectangle(-400, -100, LOGICAL_WIDTH + 800, LOGICAL_HEIGHT + 200),
+    });
+    this.vfxLayer.addChild(this.sparkParticleLayer);
 
     worldLayer.addChild(this.backdropLayer, this.arenaLayer, this.entityLayer, this.vfxLayer);
     app.stage.addChild(worldLayer);
@@ -711,7 +777,7 @@ export class TowerPixiStage {
   private clearContainer(container: Container): void {
     const removed = container.removeChildren();
     for (const child of removed) {
-      child.destroy();
+      child.destroy({ children: true });
     }
   }
 
@@ -736,10 +802,11 @@ export class TowerPixiStage {
 
   private clearFloatingCombatUi(): void {
     for (const p of this.popups) {
-      if (this.popupPool.length < 18) {
+      const pool = p.text.style.fontFamily === BADGE_FONT_NAME ? this.popupBadgePool : this.popupNumberPool;
+      if (pool.length < 12) {
         p.text.visible = false;
         p.text.rotation = 0;
-        this.popupPool.push(p.text);
+        pool.push(p.text);
       } else {
         p.text.destroy();
       }
@@ -754,6 +821,15 @@ export class TowerPixiStage {
       }
     }
     this.buffBadges = [];
+    if (this.sparks.length > 0 && this.sparkParticleLayer) {
+      for (const sp of this.sparks) {
+        this.sparkParticleLayer.removeParticle(sp.particle);
+        if (this.sparkPool.length < 24) {
+          this.sparkPool.push(sp.particle);
+        }
+      }
+      this.sparks = [];
+    }
   }
 
   private drawArenaPads(mode: 'lobby' | 'sortie' | 'lobbyBg' | 'run' | 'combat'): void {
@@ -957,25 +1033,42 @@ export class TowerPixiStage {
       this.playerShadow = this.addSoftGroundShadow(cpx, cpy + 3, 108, 22, 0.9);
     }
 
-    // Pooled ambient energy motes distributed across widescreen stage for full-bleed depth
+    // Pooled ambient energy motes batched in a single PixiJS v8 ParticleContainer draw call
     this.ambientMotes = [];
     const moteColors = [0x00f0ff, 0xd8ff00, 0xc084fc];
     const dotTex = this.getDotTexture();
+    const ambientLayer = new ParticleContainer<Particle>({
+      texture: dotTex,
+      dynamicProperties: {
+        position: true,
+        color: true,
+        vertex: false,
+        rotation: false,
+        uvs: false,
+      },
+      boundsArea: new Rectangle(-400, -100, LOGICAL_WIDTH + 800, LOGICAL_HEIGHT + 200),
+    });
+    ambientLayer.visible = !this.reducedMotion;
+    const dotBaseSize = Math.max(1, dotTex.width);
     for (let i = 0; i < 14; i++) {
-      const m = new Sprite(dotTex);
-      m.anchor.set(0.5);
       const radius = 1.5 + (i % 3) * 0.65;
-      m.width = radius * 2;
-      m.height = radius * 2;
-      m.tint = moteColors[i % moteColors.length];
+      const moteScale = (radius * 2) / dotBaseSize;
       const baseX = -320 + ((i * 113) % (LOGICAL_WIDTH + 640));
       const y = 70 + ((i * 83) % (LOGICAL_HEIGHT - 160));
-      m.x = baseX;
-      m.y = y;
-      m.visible = !this.reducedMotion;
-      this.arenaLayer.addChild(m);
+      const particle = new Particle({
+        texture: dotTex,
+        x: baseX,
+        y,
+        anchorX: 0.5,
+        anchorY: 0.5,
+        scaleX: moteScale,
+        scaleY: moteScale,
+        tint: moteColors[i % moteColors.length],
+        alpha: 0.4,
+      });
+      ambientLayer.addParticle(particle);
       this.ambientMotes.push({
-        gfx: m,
+        particle,
         baseX,
         y,
         speedY: 9 + (i % 4) * 3.5,
@@ -983,6 +1076,8 @@ export class TowerPixiStage {
         swayAmp: 7 + (i % 3) * 3.5,
       });
     }
+    this.ambientParticleLayer = ambientLayer;
+    this.arenaLayer.addChild(ambientLayer);
   }
 
   private isUsableTexture(tex: Texture | null | undefined): tex is Texture {
@@ -2100,11 +2195,11 @@ export class TowerPixiStage {
   }
 
   private addTrauma(amount: number): void {
-    if (this.reducedMotion) {
+    if (this.reducedMotion || this.shakeStrength <= 0) {
       this.trauma = 0;
       return;
     }
-    this.trauma = Math.min(0.85, this.trauma + amount * 0.68);
+    this.trauma = Math.min(0.85, this.trauma + amount * 0.68 * this.shakeStrength);
   }
 
   private triggerHitStop(duration: number): void {
@@ -2113,12 +2208,13 @@ export class TowerPixiStage {
   }
 
   private triggerZoomPunch(amount: number): void {
-    if (this.reducedMotion) {
+    if (this.reducedMotion || this.shakeStrength <= 0) {
       this.zoomPunch = 0;
       return;
     }
-    this.zoomPunch = Math.min(0.05, Math.max(this.zoomPunch, amount));
-    this.cameraFocusX = Math.max(-14, Math.min(14, this.cameraFocusX - 7));
+    const scaled = amount * this.shakeStrength;
+    this.zoomPunch = Math.min(0.05, Math.max(this.zoomPunch, scaled));
+    this.cameraFocusX = Math.max(-14, Math.min(14, this.cameraFocusX - 7 * this.shakeStrength));
   }
 
   private triggerSquash(target: 'player' | 'enemy', sx: number, sy: number): void {
@@ -2136,15 +2232,16 @@ export class TowerPixiStage {
   }
 
   private triggerKnockback(target: 'player' | 'enemy', dx: number, tilt: number): void {
-    if (this.reducedMotion) return;
+    if (this.reducedMotion || this.shakeStrength <= 0) return;
+    const s = Math.max(0.35, this.shakeStrength);
     if (target === 'player') {
-      this.playerKnockX = Math.max(-28, Math.min(28, this.playerKnockX + dx));
-      this.playerTilt = Math.max(-0.22, Math.min(0.22, tilt));
+      this.playerKnockX = Math.max(-28, Math.min(28, this.playerKnockX + dx * s));
+      this.playerTilt = Math.max(-0.22, Math.min(0.22, tilt * s));
       this.playerKnockVx = 0;
       this.playerTiltV = 0;
     } else {
-      this.enemyKnockX = Math.max(-28, Math.min(28, this.enemyKnockX + dx));
-      this.enemyTilt = Math.max(-0.22, Math.min(0.22, tilt));
+      this.enemyKnockX = Math.max(-28, Math.min(28, this.enemyKnockX + dx * s));
+      this.enemyTilt = Math.max(-0.22, Math.min(0.22, tilt * s));
       this.enemyKnockVx = 0;
       this.enemyTiltV = 0;
     }
@@ -2198,7 +2295,7 @@ export class TowerPixiStage {
     const { minX, maxX } = this.getVisibleWorldBounds();
     const clampedX = Math.max(minX + 60, Math.min(maxX - 60, opts.x));
     const clampedY = Math.max(150, Math.min(390, opts.y));
-    const speedDiv = this.battleSpeed >= 2 ? 1.32 : this.battleSpeed >= 1.5 ? 1.16 : 1;
+    const speedDiv = this.battleSpeed >= 1.5 ? 1.16 : 1;
 
     if (opts.kicker) {
       this.spawnRawPopup({
@@ -2257,15 +2354,16 @@ export class TowerPixiStage {
     const baseRef = opts.useBadgeFont ? BADGE_FONT_BASE_SIZE : POPUP_FONT_BASE_SIZE;
     const baseScale = opts.fontSize / baseRef;
     const fontFamily = opts.useBadgeFont ? BADGE_FONT_NAME : POPUP_FONT_NAME;
+    const pool = opts.useBadgeFont ? this.popupBadgePool : this.popupNumberPool;
     const text =
-      this.popupPool.pop() ??
+      pool.pop() ??
       new BitmapText({
         text: opts.label,
         style: { fontFamily, fontSize: baseRef },
       });
-    text.style = { fontFamily, fontSize: baseRef };
     text.text = opts.label;
-    text.tint = !this.reducedMotion && opts.flashWhiteUntil > 0 ? 0xffffff : opts.color;
+    const flashDisabled = this.reducedMotion || this.reduceFlashes;
+    text.tint = !flashDisabled && opts.flashWhiteUntil > 0 ? 0xffffff : opts.color;
     text.scale.set(this.reducedMotion ? baseScale : baseScale * opts.startScale);
     text.rotation = opts.rotation;
     text.anchor.set(0.5);
@@ -2283,7 +2381,7 @@ export class TowerPixiStage {
       baseScale,
       startScale: opts.startScale,
       finalTint: opts.color,
-      flashWhiteUntil: opts.flashWhiteUntil,
+      flashWhiteUntil: flashDisabled ? 0 : opts.flashWhiteUntil,
       baseRotation: opts.rotation,
       isBig: opts.isBig,
       age: 0,
@@ -2344,7 +2442,6 @@ export class TowerPixiStage {
       };
     }
 
-    badge.labelText.style = { fontFamily: BADGE_FONT_NAME, fontSize: BADGE_FONT_BASE_SIZE };
     badge.labelText.text = opts.label;
     const textScale = 9.5 / BADGE_FONT_BASE_SIZE;
     badge.labelText.scale.set(textScale);
@@ -2419,7 +2516,7 @@ export class TowerPixiStage {
 
     const anchorX = 10 + halfW;
     const baseY = 182;
-    const speedDiv = this.battleSpeed >= 2 ? 1.35 : this.battleSpeed >= 1.5 ? 1.18 : 1;
+    const speedDiv = this.battleSpeed >= 1.5 ? 1.18 : 1;
     const life = (opts.lane === 'center' ? 1.15 : 0.95) / speedDiv;
 
     badge.lane = opts.lane;
@@ -2444,27 +2541,30 @@ export class TowerPixiStage {
   }
 
   private spawnSparks(x: number, y: number, color: number, count: number): void {
-    if (!this.vfxLayer) return;
+    if (!this.sparkParticleLayer) return;
     const actualCount = this.reducedMotion ? Math.min(3, count) : count;
     const dotTex = this.getDotTexture();
+    const sparkScale = 6.4 / Math.max(1, dotTex.width);
     for (let i = 0; i < actualCount; i++) {
       const angle = (Math.PI * 2 * i) / actualCount + (Math.random() - 0.5) * 0.4;
       const speed = 75 + Math.random() * 110;
-      let gfx = this.sparkPool.pop();
-      if (!gfx) {
-        gfx = new Sprite(dotTex);
-        gfx.anchor.set(0.5);
-        gfx.width = 6.4;
-        gfx.height = 6.4;
+      let particle = this.sparkPool.pop();
+      if (!particle) {
+        particle = new Particle({
+          texture: dotTex,
+          anchorX: 0.5,
+          anchorY: 0.5,
+          scaleX: sparkScale,
+          scaleY: sparkScale,
+        });
       }
-      gfx.tint = color;
-      gfx.visible = true;
-      gfx.alpha = 1;
-      gfx.x = x;
-      gfx.y = y;
-      if (gfx.parent !== this.vfxLayer) this.vfxLayer.addChild(gfx);
+      particle.tint = color;
+      particle.alpha = 1;
+      particle.x = x;
+      particle.y = y;
+      this.sparkParticleLayer.addParticle(particle);
       this.sparks.push({
-        gfx,
+        particle,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed - 20,
         life: 0.34,
@@ -2475,21 +2575,22 @@ export class TowerPixiStage {
 
   private update(realDt: number): void {
     if (this.scheduledImpacts.length > 0) {
-      const due: Array<() => void> = [];
+      this.dueImpactsBuf.length = 0;
       let writeIdx = 0;
       for (let i = 0; i < this.scheduledImpacts.length; i++) {
         const item = this.scheduledImpacts[i];
         item.delay -= realDt;
         if (item.delay <= 0) {
-          due.push(item.run);
+          this.dueImpactsBuf.push(item.run);
         } else {
           this.scheduledImpacts[writeIdx++] = item;
         }
       }
       this.scheduledImpacts.length = writeIdx;
-      for (let i = 0; i < due.length; i++) {
-        due[i]();
+      for (let i = 0; i < this.dueImpactsBuf.length; i++) {
+        this.dueImpactsBuf[i]();
       }
+      this.dueImpactsBuf.length = 0;
     }
 
     // Hit-stop slows simulation animations while trauma shake still decays in real time
@@ -2656,9 +2757,9 @@ export class TowerPixiStage {
       for (const m of this.ambientMotes) {
         m.y -= m.speedY * dt;
         if (m.y < -40) m.y = LOGICAL_HEIGHT + 40;
-        m.gfx.y = m.y;
-        m.gfx.x = m.baseX + Math.sin(this.elapsed * 1.1 + m.phase) * m.swayAmp;
-        m.gfx.alpha = 0.28 + 0.3 * (0.5 + 0.5 * Math.sin(this.elapsed * 2.1 + m.phase));
+        m.particle.y = m.y;
+        m.particle.x = m.baseX + Math.sin(this.elapsed * 1.1 + m.phase) * m.swayAmp;
+        m.particle.alpha = 0.28 + 0.3 * (0.5 + 0.5 * Math.sin(this.elapsed * 2.1 + m.phase));
       }
       for (const st of this.runTrailStones) {
         const wave = 0.5 + 0.5 * Math.sin(this.elapsed * 3.0 - st.step * 0.85);
@@ -2755,18 +2856,20 @@ export class TowerPixiStage {
       }
       if (this.playerFlashTimer > 0) {
         this.playerFlashTimer = Math.max(0, this.playerFlashTimer - dt);
-        const flashing = !this.reducedMotion && this.playerFlashTimer > 0;
-        this.playerSprite.tint = 0xffffff;
-        if (flashing) {
+        const canFlash = !this.reducedMotion && !this.reduceFlashes;
+        if (canFlash && this.playerFlashTimer > 0) {
+          this.playerSprite.tint = 0xffffff;
           if (!this.playerFlashFilter) this.playerFlashFilter = this.createWhiteFlashFilter();
           if (!this.playerSprite.filters || this.playerSprite.filters.length === 0) {
             this.playerSprite.filters = [this.playerFlashFilter];
           }
-        } else if (this.playerSprite.filters) {
-          this.playerSprite.filters = null;
+        } else {
+          this.playerSprite.tint = this.reduceFlashes && !this.reducedMotion && this.playerFlashTimer > 0 ? 0xfca5a5 : 0xffffff;
+          if (this.playerSprite.filters) this.playerSprite.filters = null;
         }
-      } else if (this.playerSprite.filters) {
-        this.playerSprite.filters = null;
+      } else {
+        this.playerSprite.tint = 0xffffff;
+        if (this.playerSprite.filters) this.playerSprite.filters = null;
       }
       if (this.playerDead) {
         if (this.playerDeathTimer > 0) {
@@ -2871,18 +2974,20 @@ export class TowerPixiStage {
       }
       if (this.enemyFlashTimer > 0) {
         this.enemyFlashTimer = Math.max(0, this.enemyFlashTimer - dt);
-        const flashing = !this.reducedMotion && this.enemyFlashTimer > 0;
-        this.enemySprite.tint = 0xffffff;
-        if (flashing) {
+        const canFlash = !this.reducedMotion && !this.reduceFlashes;
+        if (canFlash && this.enemyFlashTimer > 0) {
+          this.enemySprite.tint = 0xffffff;
           if (!this.enemyFlashFilter) this.enemyFlashFilter = this.createWhiteFlashFilter();
           if (!this.enemySprite.filters || this.enemySprite.filters.length === 0) {
             this.enemySprite.filters = [this.enemyFlashFilter];
           }
-        } else if (this.enemySprite.filters) {
-          this.enemySprite.filters = null;
+        } else {
+          this.enemySprite.tint = this.reduceFlashes && !this.reducedMotion && this.enemyFlashTimer > 0 ? 0x93c5fd : 0xffffff;
+          if (this.enemySprite.filters) this.enemySprite.filters = null;
         }
-      } else if (this.enemySprite.filters) {
-        this.enemySprite.filters = null;
+      } else {
+        this.enemySprite.tint = 0xffffff;
+        if (this.enemySprite.filters) this.enemySprite.filters = null;
       }
       if (this.enemyDead) {
         if (this.enemyDeathTimer > 0) {
@@ -2972,7 +3077,7 @@ export class TowerPixiStage {
         p.vx *= Math.pow(0.25, dt);
       }
       // Flash pure white briefly on spawn for arcade crit/impact punch, then settle into tier hue
-      p.text.tint = !this.reducedMotion && p.age < p.flashWhiteUntil ? 0xffffff : p.finalTint;
+      p.text.tint = !this.reducedMotion && !this.reduceFlashes && p.age < p.flashWhiteUntil ? 0xffffff : p.finalTint;
       // Heavy slam-in overshoot scale (starts oversized -> slams to 0.94 -> settles at 1.0)
       if (!this.reducedMotion) {
         if (p.age < 0.068) {
@@ -2989,10 +3094,11 @@ export class TowerPixiStage {
       const fadeWindow = p.maxLife * 0.34;
       p.text.alpha = p.life < fadeWindow ? Math.max(0, p.life / fadeWindow) : 1;
       if (p.life <= 0) {
-        if (this.popupPool.length < 18) {
+        const pool = p.text.style.fontFamily === BADGE_FONT_NAME ? this.popupBadgePool : this.popupNumberPool;
+        if (pool.length < 12) {
           p.text.visible = false;
           p.text.rotation = 0;
-          this.popupPool.push(p.text);
+          pool.push(p.text);
         } else {
           p.text.destroy();
         }
@@ -3039,16 +3145,14 @@ export class TowerPixiStage {
     for (let i = this.sparks.length - 1; i >= 0; i--) {
       const sp = this.sparks[i];
       sp.life -= dt;
-      sp.gfx.x += sp.vx * dt;
-      sp.gfx.y += sp.vy * dt;
+      sp.particle.x += sp.vx * dt;
+      sp.particle.y += sp.vy * dt;
       sp.vy += 180 * dt;
-      sp.gfx.alpha = Math.max(0, sp.life / sp.maxLife);
+      sp.particle.alpha = Math.max(0, sp.life / sp.maxLife);
       if (sp.life <= 0) {
+        this.sparkParticleLayer?.removeParticle(sp.particle);
         if (this.sparkPool.length < 24) {
-          sp.gfx.visible = false;
-          this.sparkPool.push(sp.gfx);
-        } else {
-          sp.gfx.destroy();
+          this.sparkPool.push(sp.particle);
         }
         this.sparks.splice(i, 1);
       }
@@ -3200,13 +3304,16 @@ export class TowerPixiStage {
     this.enemyDeathTimer = 0;
     this.playerDeathTimer = 0;
     this.ambientMotes = [];
+    this.ambientParticleLayer = null;
+    this.sparkParticleLayer = null;
     this.popups = [];
     this.buffBadges = [];
     this.sparks = [];
     this.spriteVfxs = [];
     this.afterimages = [];
     this.scheduledImpacts = [];
-    this.popupPool = [];
+    this.popupNumberPool = [];
+    this.popupBadgePool = [];
     this.buffBadgePool = [];
     this.sparkPool = [];
     this.spriteVfxPool = [];

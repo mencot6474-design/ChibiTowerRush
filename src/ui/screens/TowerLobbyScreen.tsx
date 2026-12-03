@@ -4,6 +4,7 @@ import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
 import { computeSquadResonance, getChibiById } from '../../game/ChibiCatalog';
 import { formatPowerNumber } from '../../game/EquipmentCatalog';
 import type { MetaSaveState, TowerDifficulty, TowerRunState } from '../../game/GameTypes';
+import { type AppLang, tr } from '../../game/I18n';
 import {
   computeMetaCombatPower,
   getArtifactForgeCost,
@@ -57,18 +58,21 @@ interface TowerLobbyScreenProps {
   save: MetaSaveState;
   savedRun: TowerRunState | null;
   lobbyUi: LobbyUiState;
+  lang?: AppLang;
   controller: GameController;
 }
 
-export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerLobbyScreenProps) {
+export function TowerLobbyScreen({
+  save,
+  savedRun,
+  lobbyUi,
+  lang = 'en',
+  controller,
+}: TowerLobbyScreenProps) {
   const [statFilter, setStatFilter] = useState<RosterStatFilter>('ALL');
   const [stageMenuSlot, setStageMenuSlot] = useState<0 | 1 | 2 | null>(null);
   const [showPactDetails, setShowPactDetails] = useState(false);
   const [leadPassiveExpanded, setLeadPassiveExpanded] = useState(false);
-  const [comboBookOpen, setComboBookOpen] = useState(false);
-  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
-  const [codexOpen, setCodexOpen] = useState(false);
-  const [missionsOpen, setMissionsOpen] = useState(false);
   const [presetCodeOpen, setPresetCodeOpen] = useState(false);
   const [presetCodeInput, setPresetCodeInput] = useState('');
   const [presetCodeNotice, setPresetCodeNotice] = useState<string | null>(null);
@@ -115,7 +119,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
   const deploySubLabel =
     activeDiff === 'nightmare'
       ? `NM B${activeCp > 1 ? activeCp : Math.max(1, save.nightmareBestFloor ?? 0)}F`
-      : `FLOOR B${activeCp > 1 ? activeCp : Math.max(1, save.bestFloor)}F`;
+      : `${tr(lang, 'FLOOR', 'LANTAI')} B${activeCp > 1 ? activeCp : Math.max(1, save.bestFloor)}F`;
 
   return (
     <>
@@ -134,7 +138,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
           >
             <div className="flex flex-col items-start justify-center">
               <span className="ctr-font-mono text-[6.5px] leading-none font-black tracking-[0.14em] text-[#f3e600] uppercase desktop:text-[7.5px]">
-                SQUAD CP
+                {tr(lang, 'SQUAD CP', 'CP TIM')}
               </span>
               <span className="ns-font-comic mt-0.5 text-[12px] leading-none font-black text-white italic desktop:text-[14px]">
                 {formatPowerNumber(combatPower)}
@@ -218,7 +222,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
             <button
               type="button"
               aria-label="Open Global Tower Leaderboard"
-              onClick={() => setLeaderboardOpen(true)}
+              onClick={() => controller.toggleLeaderboard(true)}
               className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center hover:opacity-90 desktop:h-[66px] desktop:w-[66px]"
             >
               <img
@@ -228,14 +232,14 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                 className="h-full w-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.92)]"
               />
               <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#f3e600] italic uppercase desktop:text-[10.5px]">
-                RANK
+                {tr(lang, 'RANK', 'PERINGKAT')}
               </span>
             </button>
 
             <button
               type="button"
               aria-label="Open Shibuya Codex Archive"
-              onClick={() => setCodexOpen(true)}
+              onClick={() => controller.toggleCodex(true)}
               className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 hover:brightness-110 active:scale-92 desktop:h-[66px] desktop:w-[66px]"
             >
               <img
@@ -253,14 +257,14 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                 </span>
               )}
               <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#00e5ff] italic uppercase desktop:text-[10.5px]">
-                CODEX
+                {tr(lang, 'CODEX', 'KODEKS')}
               </span>
             </button>
 
             <button
               type="button"
               aria-label="Open Daily Missions"
-              onClick={() => setMissionsOpen(true)}
+              onClick={() => controller.toggleMissions(true)}
               className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 hover:brightness-110 active:scale-92 desktop:h-[66px] desktop:w-[66px]"
             >
               <img
@@ -278,7 +282,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                 </span>
               )}
               <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#f3e600] italic uppercase desktop:text-[10.5px]">
-                DAILY
+                {tr(lang, 'DAILY', 'HARIAN')}
               </span>
             </button>
           </div>
@@ -289,7 +293,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                 type="button"
                 onClick={() => {
                   if (loginStatus.canClaimToday) controller.toggleLoginModal(true);
-                  else if (missionsHasClaimable) setMissionsOpen(true);
+                  else if (missionsHasClaimable) controller.toggleMissions(true);
                   else {
                     controller.changeTab('gacha');
                     controller.selectGachaCategory('unit');
@@ -311,10 +315,10 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                 />
                 <span className="ns-font-comic skew-x-8 text-[11px] leading-none font-black tracking-wide uppercase">
                   {loginStatus.canClaimToday
-                    ? 'GIFT READY!'
+                    ? tr(lang, 'GIFT READY!', 'HADIAH SIAP!')
                     : missionsHasClaimable
-                      ? 'QUEST DONE!'
-                      : '10-PULL READY!'}
+                      ? tr(lang, 'QUEST DONE!', 'MISI SELESAI!')
+                      : tr(lang, '10-PULL READY!', '10-PULL SIAP!')}
                 </span>
               </button>
             </div>
@@ -324,7 +328,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
           <button
             type="button"
             aria-label="Open Combo Book Guide"
-            onClick={() => setComboBookOpen(true)}
+            onClick={() => controller.toggleComboBook(true)}
             className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 hover:brightness-110 active:scale-92 desktop:h-[66px] desktop:w-[66px]"
           >
             <img
@@ -334,7 +338,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
               className="h-full w-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.92)]"
             />
             <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#f3e600] italic uppercase desktop:text-[10.5px]">
-              COMBO
+              {tr(lang, 'COMBO', 'KOMBO')}
             </span>
           </button>
 
@@ -363,7 +367,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
               </span>
             )}
             <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#00e5ff] italic uppercase desktop:text-[10.5px]">
-              7-DAY
+              {tr(lang, '7-DAY', '7-HARI')}
             </span>
           </button>
           </div>
@@ -379,7 +383,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
               type="button"
               onClick={() => {
                 if (loginStatus.canClaimToday) controller.toggleLoginModal(true);
-                else if (missionsHasClaimable) setMissionsOpen(true);
+                else if (missionsHasClaimable) controller.toggleMissions(true);
                 else {
                   controller.changeTab('gacha');
                   controller.selectGachaCategory('unit');
@@ -401,10 +405,10 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
               />
               <span className="ns-font-comic skew-x-8 text-[9px] leading-none font-black tracking-wide uppercase">
                 {loginStatus.canClaimToday
-                  ? 'GIFT READY!'
+                  ? tr(lang, 'GIFT READY!', 'HADIAH SIAP!')
                   : missionsHasClaimable
-                    ? 'QUEST DONE!'
-                    : '10-PULL READY!'}
+                    ? tr(lang, 'QUEST DONE!', 'MISI SELESAI!')
+                    : tr(lang, '10-PULL READY!', '10-PULL SIAP!')}
               </span>
             </button>
           </div>
@@ -583,7 +587,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
               <span className="flex items-center gap-1.5">
                 <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#070709]" />
                 <span className="ns-font-comic whitespace-nowrap text-[10px] leading-none font-black tracking-wider text-[#070709] italic uppercase">
-                  RESUME RUN
+                  {tr(lang, 'RESUME RUN', 'LANJUT RUN')}
                 </span>
                 <span className="ctr-font-mono inline-flex h-[15px] items-center justify-center bg-[#070709] px-1.5 text-[7.5px] leading-none font-black text-[#f3e600]">
                   <span className="leading-none">B{savedRun.floor}F</span>
@@ -696,7 +700,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                   transform: 'translate(-50%, -50%) rotate(-8.36deg)',
                 }}
               >
-                DEPLOY
+                {tr(lang, 'DEPLOY', 'TERJUN')}
               </span>
 
               {/* Floor Sub-label locked dead-center on measured black bar axis */}
@@ -716,7 +720,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
         </div>
       </div>
 
-      <BottomNav activeTab={lobbyUi.tab} save={save} onChangeTab={controller.changeTab} />
+      <BottomNav activeTab={lobbyUi.tab} save={save} lang={lang} onChangeTab={controller.changeTab} />
         </>
       )}
 
@@ -1738,11 +1742,11 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                   <span className="ns-font-comic ns-text-stroke relative z-10 truncate whitespace-nowrap px-3 text-[16px] leading-none tracking-[0.04em] text-white uppercase min-[390px]:text-[18px]">
                     {activeDiff === 'nightmare'
                       ? activeCp > 1
-                        ? `DEPLOY NM B${activeCp}F`
-                        : 'DEPLOY NIGHTMARE'
+                        ? `${tr(lang, 'DEPLOY', 'TERJUN')} NM B${activeCp}F`
+                        : tr(lang, 'DEPLOY NIGHTMARE', 'TERJUN NIGHTMARE')
                       : activeCp > 1
-                        ? `DEPLOY B${activeCp}F`
-                        : 'DEPLOY TOWER'}
+                        ? `${tr(lang, 'DEPLOY', 'TERJUN')} B${activeCp}F`
+                        : tr(lang, 'DEPLOY TOWER', 'TERJUN MENARA')}
                     {pactLootBonus > 0 ? ` · +${pactLootBonus}%` : ''}
                   </span>
                 </button>
@@ -1754,42 +1758,56 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
 
       {lobbyUi.guideOpen && (
         <Suspense fallback={null}>
-          <GuideModal open={lobbyUi.guideOpen} onClose={() => controller.toggleLobbyGuide(false)} />
+          <GuideModal
+            open={lobbyUi.guideOpen}
+            lang={lang}
+            onChangeLang={controller.setLanguage}
+            onClose={() => controller.toggleLobbyGuide(false)}
+          />
         </Suspense>
       )}
-      {comboBookOpen && (
+      {lobbyUi.comboBookOpen && (
         <Suspense fallback={null}>
-          <ComboBookModal open={comboBookOpen} onClose={() => setComboBookOpen(false)} />
+          <ComboBookModal
+            open={lobbyUi.comboBookOpen}
+            lang={lang}
+            onChangeLang={controller.setLanguage}
+            onClose={() => controller.toggleComboBook(false)}
+          />
         </Suspense>
       )}
-      {codexOpen && (
+      {lobbyUi.codexOpen && (
         <Suspense fallback={null}>
           <CodexModal
-            open={codexOpen}
+            open={lobbyUi.codexOpen}
             save={save}
+            lang={lang}
+            onChangeLang={controller.setLanguage}
             onClaimMilestone={controller.claimCodexMilestone}
-            onClose={() => setCodexOpen(false)}
+            onClose={() => controller.toggleCodex(false)}
           />
         </Suspense>
       )}
-      {missionsOpen && (
+      {lobbyUi.missionsOpen && (
         <Suspense fallback={null}>
           <MissionsModal
-            open={missionsOpen}
+            open={lobbyUi.missionsOpen}
             save={save}
+            lang={lang}
+            onChangeLang={controller.setLanguage}
             onClaimMission={controller.claimDailyMission}
             onClaimAll={controller.claimAllDailyMissions}
-            onClose={() => setMissionsOpen(false)}
+            onClose={() => controller.toggleMissions(false)}
           />
         </Suspense>
       )}
-      {leaderboardOpen && (
+      {lobbyUi.leaderboardOpen && (
         <Suspense fallback={null}>
           <LeaderboardModal
-            open={leaderboardOpen}
+            open={lobbyUi.leaderboardOpen}
             save={save}
             defaultDifficulty={activeDiff}
-            onClose={() => setLeaderboardOpen(false)}
+            onClose={() => controller.toggleLeaderboard(false)}
           />
         </Suspense>
       )}
@@ -1797,6 +1815,8 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
         open={lobbyUi.loginModalOpen}
         save={save}
         lastClaim={lobbyUi.lastLoginClaim}
+        lang={lang}
+        onChangeLang={controller.setLanguage}
         onClaim={controller.claimDailyLogin}
         onDismissClaim={controller.dismissLoginClaimPopup}
         onClose={() => controller.toggleLoginModal(false)}

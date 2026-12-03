@@ -27,6 +27,7 @@ import { SummonCanvasVfx } from '../components/SummonCanvasVfx';
 interface GachaScreenProps {
   save: MetaSaveState;
   lobbyUi: LobbyUiState;
+  lang?: 'en' | 'id';
   controller: GameController;
 }
 
@@ -94,7 +95,7 @@ function renderPityTrack(label: string, current: number, threshold: number) {
   );
 }
 
-export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
+export function GachaScreen({ save, lobbyUi, lang = 'en', controller }: GachaScreenProps) {
   const category = lobbyUi.gachaCategory;
   const currency = lobbyUi.gachaCurrency;
   const specialReady = save.specialGachaPullsLeft > 0 && save.specialGachaPool.length > 0;
@@ -573,7 +574,7 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
       </div>
 
       {/* SECTION 5: BOTTOM NAVIGATION BAR */}
-      <BottomNav activeTab={lobbyUi.tab} save={save} onChangeTab={controller.changeTab} />
+      <BottomNav activeTab={lobbyUi.tab} save={save} lang={lang} onChangeTab={controller.changeTab} />
 
       {/* DROP RATES MODAL (Sharp Vector Neo-Shibuya Shell) */}
       {lobbyUi.gachaRatesOpen && (() => {

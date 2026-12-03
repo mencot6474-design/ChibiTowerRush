@@ -9,6 +9,7 @@ import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
 import { getChibiById } from '../../game/ChibiCatalog';
 import { formatPowerNumber } from '../../game/EquipmentCatalog';
 import type { MetaSaveState, RarityTier, SkillDef } from '../../game/GameTypes';
+import type { AppLang } from '../../game/I18n';
 import { computeMetaCombatPower, getActivePreset } from '../../game/MetaEngine';
 import type { GameController, LobbyUiState } from '../GameStore';
 import { BottomNav } from '../components/BottomNav';
@@ -19,6 +20,7 @@ import { SlantedPlate } from '../components/SlantedPlate';
 interface SkillsScreenProps {
   save: MetaSaveState;
   lobbyUi: LobbyUiState;
+  lang?: AppLang;
   controller: GameController;
 }
 
@@ -46,7 +48,7 @@ function getStarDisplay(rarity: RarityTier): { textClass: string; hex: string } 
   return { textClass: 'text-[#34D399]', hex: '#34D399' };
 }
 
-export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
+export function SkillsScreen({ save, lobbyUi, lang = 'en', controller }: SkillsScreenProps) {
   const [statFilter, setStatFilter] = useState<SkillStatFilter>('ALL');
   const [showDesc, setShowDesc] = useState(false);
   const [previewLockedId, setPreviewLockedId] = useState<string | null>(null);
@@ -765,7 +767,7 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
       </div>
       </div>
 
-      <BottomNav activeTab={lobbyUi.tab} save={save} onChangeTab={controller.changeTab} />
+      <BottomNav activeTab={lobbyUi.tab} save={save} lang={lang} onChangeTab={controller.changeTab} />
     </div>
   );
 }

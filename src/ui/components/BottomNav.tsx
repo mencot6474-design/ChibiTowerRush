@@ -1,27 +1,30 @@
 import { ART_MANIFEST, artUrl } from '../../game/ArtManifest';
 import type { MetaSaveState } from '../../game/GameTypes';
+import { tr, type AppLang } from '../../game/I18n';
 import type { LobbyTab } from '../GameStore';
 
 interface BottomNavProps {
   activeTab: LobbyTab;
   save: MetaSaveState;
+  lang?: AppLang;
   onChangeTab: (tab: LobbyTab) => void;
 }
 
 const NAV_ITEMS: ReadonlyArray<{
   id: LobbyTab;
-  label: string;
+  labelEn: string;
+  labelId: string;
   icon: string;
 }> = [
-  { id: 'tower', label: 'TOWER', icon: ART_MANIFEST.uiKit.iconTower },
-  { id: 'units', label: 'UNITS', icon: ART_MANIFEST.uiKit.iconUnits },
-  { id: 'skills', label: 'SKILLS', icon: ART_MANIFEST.uiKit.iconSkills },
-  { id: 'parts', label: 'PARTS', icon: ART_MANIFEST.uiKit.iconParts },
-  { id: 'gacha', label: 'GACHA', icon: ART_MANIFEST.uiKit.iconGacha },
-  { id: 'forge', label: 'FORGE', icon: ART_MANIFEST.uiKit.iconForge },
+  { id: 'tower', labelEn: 'TOWER', labelId: 'MENARA', icon: ART_MANIFEST.uiKit.iconTower },
+  { id: 'units', labelEn: 'UNITS', labelId: 'UNIT', icon: ART_MANIFEST.uiKit.iconUnits },
+  { id: 'skills', labelEn: 'SKILLS', labelId: 'SKILL', icon: ART_MANIFEST.uiKit.iconSkills },
+  { id: 'parts', labelEn: 'PARTS', labelId: 'GEAR', icon: ART_MANIFEST.uiKit.iconParts },
+  { id: 'gacha', labelEn: 'GACHA', labelId: 'GACHA', icon: ART_MANIFEST.uiKit.iconGacha },
+  { id: 'forge', labelEn: 'FORGE', labelId: 'FORGE', icon: ART_MANIFEST.uiKit.iconForge },
 ];
 
-export function BottomNav({ activeTab, save, onChangeTab }: BottomNavProps) {
+export function BottomNav({ activeTab, save, lang = 'en', onChangeTab }: BottomNavProps) {
   return (
     <nav
       aria-label="Main Navigation"
@@ -130,7 +133,7 @@ export function BottomNav({ activeTab, save, onChangeTab }: BottomNavProps) {
                     : 'text-slate-200/90 group-hover:text-white'
                 }`}
               >
-                {item.label}
+                {tr(lang, item.labelEn, item.labelId)}
               </span>
             </button>
           );

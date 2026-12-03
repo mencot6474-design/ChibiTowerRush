@@ -22,6 +22,8 @@ interface LoginRewardModalProps {
   open: boolean;
   save: MetaSaveState;
   lastClaim: LoginClaimResult | null;
+  lang?: ComboBookLang;
+  onChangeLang?: (lang: ComboBookLang) => void;
   onClaim: () => void;
   onDismissClaim: () => void;
   onClose: () => void;
@@ -56,11 +58,14 @@ export function LoginRewardModal({
   open,
   save,
   lastClaim,
+  lang: langProp,
+  onChangeLang,
   onClaim,
   onDismissClaim,
   onClose,
 }: LoginRewardModalProps) {
-  const [lang, setLang] = useState<ComboBookLang>(readInitialLang);
+  const [localLang, setLocalLang] = useState<ComboBookLang>(readInitialLang);
+  const lang = langProp ?? localLang;
 
   if (!open) return null;
 
@@ -72,7 +77,8 @@ export function LoginRewardModal({
   const day7Lines = formatCompactLines(daySeven, lang);
 
   const handleSetLang = (next: ComboBookLang) => {
-    setLang(next);
+    setLocalLang(next);
+    onChangeLang?.(next);
     try {
       window.localStorage.setItem(LANG_STORAGE_KEY, next);
     } catch {

@@ -147,13 +147,16 @@ function stripModifierKey(iconPath: string): string {
 interface CodexModalProps {
   open: boolean;
   save: MetaSaveState;
+  lang?: ComboBookLang;
+  onChangeLang?: (lang: ComboBookLang) => void;
   onClaimMilestone?: (milestoneId: string) => void;
   onClose: () => void;
 }
 
-export function CodexModal({ open, save, onClaimMilestone, onClose }: CodexModalProps) {
+export function CodexModal({ open, save, lang: langProp, onChangeLang, onClaimMilestone, onClose }: CodexModalProps) {
   const [tab, setTab] = useState<CodexTab>('chibis');
-  const [lang, setLang] = useState<ComboBookLang>(readInitialLang);
+  const [localLang, setLocalLang] = useState<ComboBookLang>(readInitialLang);
+  const lang = langProp ?? localLang;
   const [filter, setFilter] = useState<string>('ALL');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [chibiStageMode, setChibiStageMode] = useState<'stats' | 'kit'>('stats');
@@ -302,7 +305,8 @@ export function CodexModal({ open, save, onClaimMilestone, onClose }: CodexModal
   };
 
   const handleSetLang = (next: ComboBookLang) => {
-    setLang(next);
+    setLocalLang(next);
+    onChangeLang?.(next);
     try {
       window.localStorage.setItem(LANG_STORAGE_KEY, next);
     } catch {
