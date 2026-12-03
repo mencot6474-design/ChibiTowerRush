@@ -88,7 +88,7 @@ export function LoginRewardModal({
       paddingClass="p-2"
       ariaLabelledBy="login-event-title"
       dialogId="login-event"
-      dialogClassName="p5-zine-shell nt-modal-in flex h-[min(92%,640px)] max-h-[94%] w-full max-w-[396px] flex-col overflow-hidden text-white"
+      dialogClassName="p5-zine-shell nt-modal-in flex h-[min(92%,640px)] max-h-[94%] w-full max-w-[396px] desktop:max-w-[740px] desktop:h-[min(88%,540px)] flex-col overflow-hidden text-white"
     >
       {/* PERSONA 5 ROYAL RANSOM-NOTE HEADER */}
       <div className="p5-zine-header flex shrink-0 items-center justify-between gap-2 px-2.5 py-2">
@@ -375,7 +375,7 @@ export function LoginRewardModal({
           paddingClass="p-4"
           ariaLabel="Reward Acquired"
           dialogId="login-claim-popup"
-          dialogClassName="p5-zine-shell nt-modal-in flex w-full max-w-[300px] flex-col overflow-hidden text-center text-white"
+          dialogClassName="p5-zine-shell nt-modal-in flex w-full max-w-[300px] desktop:max-w-[460px] flex-col overflow-hidden text-center text-white"
         >
           {/* Compact Crimson Header Ribbon */}
           <div className="p5-zine-header flex items-center justify-center px-3 py-2">

@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react';
 import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
-import { assetUrl } from '../../game/AssetUrl';
 import { getChibiById } from '../../game/ChibiCatalog';
 import type { StatArchetype } from '../../game/GameTypes';
 import { getChapterModifier } from '../../game/TowerRunEngine';
@@ -25,7 +24,6 @@ export function DesktopSidePanels({ controller }: { controller: GameController }
   const { save, run, lobbyUi } = snap;
   const inCombat = Boolean(run && run.phase === 'combat' && run.combat);
   const inPicker = Boolean(run && run.phase === 'picker');
-  const backdropFile = run ? `worlds/${run.backdropId}.webp` : 'worlds/lobby-sanctum.webp';
   const chapterMod = run ? getChapterModifier(run.backdropId) : null;
 
   const squadIds = run ? run.slots.map((s) => s.chibiId) : save.teamIds;
@@ -43,13 +41,7 @@ export function DesktopSidePanels({ controller }: { controller: GameController }
 
   return (
     <div aria-label="Desktop command frame" className="ctr-desktop-frame">
-      {/* Full-bleed blurred world ambience behind #stageShell (zero dead black void!) */}
-      <img
-        src={assetUrl(backdropFile)}
-        alt=""
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-[20px] saturate-130 transition-opacity duration-500"
-      />
+      {/* Soft edge vignette over the live full-bleed PixiJS WebGL world (zero static CSS blur box!) */}
       <div aria-hidden="true" className="ctr-desktop-scrim pointer-events-none absolute inset-0" />
 
       {/* Subtle Arcade Bezel Corner Brackets */}

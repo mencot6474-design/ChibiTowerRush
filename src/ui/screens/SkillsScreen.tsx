@@ -49,6 +49,7 @@ function getStarDisplay(rarity: RarityTier): { textClass: string; hex: string } 
 export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
   const [statFilter, setStatFilter] = useState<SkillStatFilter>('ALL');
   const [showDesc, setShowDesc] = useState(false);
+  const [previewLockedId, setPreviewLockedId] = useState<string | null>(null);
 
   const preset = getActivePreset(save);
   const combatPower = computeMetaCombatPower(save);
@@ -72,7 +73,13 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
     return getSkillById(own.skillId).archetype === statFilter;
   });
 
-  // Always keep the Calling-Card Inspector alive: selected skill -> active slot skill -> first owned skill
+  const lockedSkillList = SKILL_CATALOG.filter(
+    (def) => !save.ownedSkills[def.id] && (statFilter === 'ALL' || def.archetype === statFilter),
+  ).sort((a, b) => b.rarity - a.rarity || a.name.localeCompare(b.name));
+
+  // Always keep the Calling-Card Inspector alive: previewed locked skill -> selected owned skill -> active slot skill -> first owned skill
+  const activePreviewLockedDef =
+    previewLockedId && !save.ownedSkills[previewLockedId] ? getSkillById(previewLockedId) : null;
   const targetSlotSkillId = preset.skills[lobbyUi.selectedSkillSlot] ?? null;
   const focusedSkillId =
     (lobbyUi.selectedSkillId && save.ownedSkills[lobbyUi.selectedSkillId] ? lobbyUi.selectedSkillId : null) ??
@@ -80,15 +87,15 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
     ownedSkillList[0]?.skillId ??
     null;
 
-  const focusedOwn = focusedSkillId ? save.ownedSkills[focusedSkillId] ?? null : null;
-  const focusedDef = focusedOwn ? getSkillById(focusedOwn.skillId) : null;
+  const focusedOwn = activePreviewLockedDef ? null : focusedSkillId ? save.ownedSkills[focusedSkillId] ?? null : null;
+  const focusedDef = activePreviewLockedDef ?? (focusedOwn ? getSkillById(focusedOwn.skillId) : null);
   const focusedEqIdx = focusedOwn ? preset.skills.indexOf(focusedOwn.skillId) : -1;
   const focusedUpCost = focusedOwn ? getSkillLevelUpCost(focusedOwn.level) : null;
 
   return (
     <div className="p5-skills-backdrop pointer-events-auto flex h-full w-full flex-col overflow-hidden text-white select-none">
       {/* TOP BAR: Crimson-Cut SKILLS Header + Collection Counter + CP/Gold */}
-      <header className="relative z-20 flex shrink-0 items-center justify-between gap-2 px-3 pt-2 pb-1.5">
+      <header className="relative z-20 flex shrink-0 items-center justify-between gap-2 px-3 pt-2 pb-1.5 desktop:mx-auto desktop:w-full desktop:max-w-[1240px] desktop:px-6 desktop:pt-3">
         <div className="flex min-w-0 items-center gap-2">
           <SlantedPlate variant="pink" className="h-[24px] shrink-0 px-3.5">
             <h1 className="ns-font-comic whitespace-nowrap text-[11px] leading-none font-black tracking-[0.06em] text-white italic uppercase">
@@ -119,10 +126,12 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
         </SlantedPlate>
       </header>
 
+      <div className="flex min-h-0 flex-1 flex-col desktop:mx-auto desktop:grid desktop:w-full desktop:max-w-[1240px] desktop:grid-cols-[410px_1fr] desktop:gap-5 desktop:px-6 desktop:pb-3">
+      <div className="flex shrink-0 flex-col desktop:h-full desktop:min-h-0 desktop:gap-3">
       {/* UPPER STAGE: Persona 5 Diagonal Crimson Split (4 Staircase Slots Left + Break-Out Lead Chibi Right) */}
       <section
         aria-label="Active Skill Deck"
-        className="p5-upper-stage relative z-10 flex shrink-0 items-stretch justify-between gap-2 px-3 py-2.5"
+        className="p5-upper-stage relative z-10 flex shrink-0 items-stretch justify-between gap-2 px-3 py-2.5 desktop:border-2 desktop:border-white/20 desktop:px-4 desktop:py-3.5 desktop:shadow-[4px_4px_0_#000]"
       >
         {/* LEFT: 4 Staggered Diagonal Calling-Card Skill Slots (S1 -> S4) */}
         <div className="relative z-10 flex min-w-0 flex-[1.38] flex-col justify-between gap-[6px]">
@@ -151,10 +160,11 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
                   aria-pressed={isTarget}
                   aria-label={def ? `Active Skill Slot ${sIdx + 1}: ${def.name}` : `Active Skill Slot ${sIdx + 1} (Empty)`}
                   onClick={() => {
+                    setPreviewLockedId(null);
                     controller.selectSkillSlot(sIdx);
                     if (sId) controller.selectSkillItem(sId);
                   }}
-                  className={`p5-slot-strip h-[34px] pl-1.5 pr-2 text-left active:scale-[0.98] ${
+                  className={`p5-slot-strip h-[34px] pl-1.5 pr-2 text-left active:scale-[0.98] desktop:h-[40px] ${
                     SLOT_STAIRCASE_OFFSET[sIdx]
                   } ${isTarget ? 'p5-slot-strip-active translate-x-[3px]' : 'hover:brightness-115'}`}
                   style={
@@ -236,9 +246,9 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
         </div>
 
         {/* RIGHT: Break-Out Lead Chibi Showcase + Preset 1-2-3 & AUTO Controls */}
-        <div className="relative z-10 flex w-[132px] shrink-0 flex-col items-center justify-between">
+        <div className="relative z-10 flex w-[132px] shrink-0 flex-col items-center justify-between desktop:w-[152px]">
           {/* Lead Chibi bursting over Crimson Halftone Slash */}
-          <div className="relative flex h-[126px] w-full items-center justify-center">
+          <div className="relative flex h-[126px] w-full items-center justify-center desktop:h-[138px]">
             <div aria-hidden="true" className="p5-chibi-burst" />
             <span
               aria-hidden="true"
@@ -249,7 +259,7 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
             <img
               src={chibiIdleUrl(leadChibiId)}
               alt={leadDef.name}
-              className="relative z-10 h-[118px] w-[118px] object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.92)]"
+              className="relative z-10 h-[118px] w-[118px] object-contain drop-shadow-[0_6px_10px_rgba(0,0,0,0.92)] desktop:h-[130px] desktop:w-[130px]"
             />
           </div>
 
@@ -295,29 +305,35 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
       </section>
 
       {/* MIDDLE: LIVE CALLING-CARD INSPECTOR (Zero Modal Needed — Instant Read, Equip & Level Up!) */}
-      {focusedOwn && focusedDef && focusedUpCost && (() => {
+      {focusedDef && (() => {
         const arch = ARCHETYPE_THEME[focusedDef.archetype];
         const star = getStarDisplay(focusedDef.rarity);
-        const multPct = Math.round(getSkillPowerMultiplier(focusedOwn.level) * 100);
+        const isLockedPreview = !focusedOwn || !focusedUpCost;
+        const multPct = focusedOwn ? Math.round(getSkillPowerMultiplier(focusedOwn.level) * 100) : 100;
+        const nextMultPct =
+          focusedOwn && focusedOwn.level < 20
+            ? Math.round(getSkillPowerMultiplier(focusedOwn.level + 1) * 100)
+            : null;
         const canLvUp =
-          focusedOwn.copies >= focusedUpCost.copies &&
-          save.gold >= focusedUpCost.gold &&
-          focusedOwn.level < 20;
-        const isInTargetSlot = focusedEqIdx === lobbyUi.selectedSkillSlot;
+          Boolean(focusedOwn && focusedUpCost) &&
+          focusedOwn!.copies >= focusedUpCost!.copies &&
+          save.gold >= focusedUpCost!.gold &&
+          focusedOwn!.level < 20;
+        const isInTargetSlot = !isLockedPreview && focusedEqIdx === lobbyUi.selectedSkillSlot;
 
         return (
           <section
             aria-label="Focused Skill Calling Card"
-            className="relative z-10 mx-2.5 mt-2 shrink-0"
+            className="relative z-10 mx-2.5 mt-2 shrink-0 desktop:mx-0 desktop:mt-0 desktop:flex desktop:min-h-0 desktop:flex-1 desktop:flex-col"
           >
             <div
-              className="p5-calling-card px-2.5 py-2"
+              className="p5-calling-card px-2.5 py-2 desktop:flex desktop:flex-1 desktop:flex-col desktop:justify-between desktop:p-4"
               style={{ borderLeftColor: arch.color }}
             >
               {/* Top Row: Icon + Name + Meta Stamps */}
               <div className="relative z-10 flex items-center gap-2 pr-4">
                 <div
-                  className="flex h-10 w-10 shrink-0 -rotate-3 items-center justify-center border-2 bg-[#070709] p-1 shadow-[2px_2px_0_#000]"
+                  className="flex h-10 w-10 shrink-0 -rotate-3 items-center justify-center border-2 bg-[#070709] p-1 shadow-[2px_2px_0_#000] desktop:h-12 desktop:w-12"
                   style={{ borderColor: arch.color }}
                 >
                   <SkillIcon skillId={focusedDef.id} className="h-full w-full object-contain" />
@@ -325,7 +341,7 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
 
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <h2 className="ns-font-comic text-[13px] leading-none font-black tracking-wide text-white italic uppercase">
+                    <h2 className="ns-font-comic text-[13px] leading-none font-black tracking-wide text-white italic uppercase desktop:text-[14.5px]">
                       {focusedDef.name}
                     </h2>
                     <span
@@ -337,6 +353,11 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
                     <span className={`ctr-font-mono text-[8.5px] leading-none font-black ${star.textClass}`}>
                       ★{focusedDef.rarity}
                     </span>
+                    {isLockedPreview && (
+                      <span className="ctr-font-mono inline-flex h-[15px] items-center border border-white/60 bg-[#070709] px-1.5 text-[7px] leading-none font-black text-slate-200 uppercase">
+                        LOCKED PREVIEW
+                      </span>
+                    )}
                   </div>
 
                   {/* Ransom-Note Stat Cutouts */}
@@ -347,24 +368,35 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
                     <span className="ns-stat-chip border-[#f3e600]/75 text-[7.5px] text-[#f3e600]">
                       {focusedDef.cooldown > 0 ? `CD ${focusedDef.cooldown} TURN` : 'NO COOLDOWN'}
                     </span>
-                    <span className="ns-stat-chip border-white/30 text-[7.5px] text-white">
-                      LV.{focusedOwn.level}/20 · ×{multPct}%
-                    </span>
-                    <span
-                      className={`ns-stat-chip text-[7.5px] ${
-                        focusedOwn.copies >= focusedUpCost.copies
-                          ? 'border-emerald-400/80 text-emerald-300'
-                          : 'border-white/25 text-slate-300'
-                      }`}
-                    >
-                      {focusedOwn.level >= 20 ? 'MAX' : `${focusedOwn.copies}/${focusedUpCost.copies} COPY`}
-                    </span>
+                    {!isLockedPreview && focusedOwn && focusedUpCost ? (
+                      <>
+                        <span className="ns-stat-chip border-white/30 text-[7.5px] text-white">
+                          LV.{focusedOwn.level}/20 · ×{multPct}%
+                          {nextMultPct !== null && (
+                            <span className="hidden text-emerald-300 desktop:inline"> → ×{nextMultPct}%</span>
+                          )}
+                        </span>
+                        <span
+                          className={`ns-stat-chip text-[7.5px] ${
+                            focusedOwn.copies >= focusedUpCost.copies
+                              ? 'border-emerald-400/80 text-emerald-300'
+                              : 'border-white/25 text-slate-300'
+                          }`}
+                        >
+                          {focusedOwn.level >= 20 ? 'MAX' : `${focusedOwn.copies}/${focusedUpCost.copies} COPY`}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="ns-stat-chip border-white/25 text-[7.5px] text-slate-300">
+                        BASE ×100% POWER
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
 
-              {/* Structured Effect Pills + Collapsible (i) Text Toggle */}
-              <div className="relative z-10 mt-1.5 border-t border-white/12 pt-1.5">
+              {/* Structured Effect Pills + Collapsible (i) Text Toggle on mobile / Always visible on Desktop */}
+              <div className="relative z-10 mt-1.5 border-t border-white/12 pt-1.5 desktop:mt-2.5 desktop:pt-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <AbilityEffectPills effects={focusedDef.effects} />
@@ -374,7 +406,7 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
                     aria-expanded={showDesc}
                     aria-label="Toggle Skill Description"
                     onClick={() => setShowDesc((v) => !v)}
-                    className={`ctr-font-mono inline-flex h-[18px] w-[20px] shrink-0 items-center justify-center border text-[8.5px] leading-none font-black transition active:scale-95 ${
+                    className={`ctr-font-mono inline-flex h-[18px] w-[20px] shrink-0 items-center justify-center border text-[8.5px] leading-none font-black transition active:scale-95 desktop:hidden ${
                       showDesc
                         ? 'border-[#070709] bg-[#f3e600] text-[#070709]'
                         : 'border-white/35 bg-[#090c14] text-[#00e5ff] hover:border-[#00e5ff]'
@@ -383,68 +415,87 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
                     i
                   </button>
                 </div>
-                {showDesc && (
-                  <p className="mt-1.5 border-l-2 border-[#00e5ff] bg-black/55 px-2 py-1 text-[9px] leading-snug font-semibold text-slate-200">
-                    {focusedDef.description}
-                  </p>
-                )}
-              </div>
-
-              {/* Inline Action Buttons: Instant EQUIP / REMOVE + LV UP */}
-              <div className="relative z-10 mt-2 grid grid-cols-[1.15fr_1fr] gap-2">
-                {isInTargetSlot ? (
-                  <button
-                    type="button"
-                    onClick={() => controller.unequipSkill(focusedEqIdx as 0 | 1 | 2 | 3)}
-                    className="ctr-touch-expand flex h-[30px] -skew-x-7 items-center justify-center border-2 border-[#ff1e5a] bg-[#2a0d17] px-2 shadow-[2px_2px_0_#000] transition hover:bg-[#3d1221] active:scale-95"
-                  >
-                    <span className="ns-font-comic skew-x-7 whitespace-nowrap text-[9.5px] leading-none font-black tracking-wide text-rose-200 uppercase">
-                      UNEQUIP S{focusedEqIdx + 1}
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => controller.equipSkill(lobbyUi.selectedSkillSlot, focusedOwn.skillId)}
-                    className="ctr-touch-expand flex h-[30px] -skew-x-7 items-center justify-center border-2 border-[#070709] bg-[#f3e600] px-2 shadow-[2.5px_2.5px_0_#e60039] transition hover:brightness-105 active:scale-95"
-                  >
-                    <span className="ns-font-comic skew-x-7 whitespace-nowrap text-[10px] leading-none font-black tracking-wide text-[#070709] uppercase">
-                      {focusedEqIdx !== -1
-                        ? `MOVE S${focusedEqIdx + 1} → S${lobbyUi.selectedSkillSlot + 1}`
-                        : `EQUIP → S${lobbyUi.selectedSkillSlot + 1}`}
-                    </span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  disabled={!canLvUp}
-                  onClick={() => controller.levelUpSkill(focusedOwn.skillId)}
-                  className={`ctr-touch-expand flex h-[30px] -skew-x-7 items-center justify-center border-2 px-2 shadow-[2px_2px_0_#000] transition ${
-                    canLvUp
-                      ? 'cursor-pointer border-white bg-[#e60039] text-white hover:brightness-115 active:scale-95'
-                      : 'cursor-not-allowed border-white/25 bg-[#161b26] text-slate-400'
+                <p
+                  className={`mt-1.5 border-l-2 border-[#00e5ff] bg-black/55 px-2.5 py-1.5 text-[9px] leading-snug font-semibold text-slate-200 desktop:block desktop:text-[10px] ${
+                    showDesc ? 'block' : 'hidden'
                   }`}
                 >
-                  <span className="ctr-font-mono skew-x-7 inline-flex items-center gap-1 whitespace-nowrap text-[8.5px] leading-none font-black uppercase">
-                    {focusedOwn.level >= 20 ? (
-                      <span>MAX LV</span>
-                    ) : (
-                      <>
-                        <span>LV UP</span>
-                        <span className={canLvUp ? 'text-[#f3e600]' : 'text-slate-400'}>
-                          · {focusedUpCost.gold.toLocaleString('en-US')}G
-                        </span>
-                      </>
-                    )}
-                  </span>
-                </button>
+                  {focusedDef.description}
+                </p>
               </div>
+
+              {/* Inline Action Buttons: Instant EQUIP / REMOVE + LV UP (or Unlock CTA if Locked Preview) */}
+              {isLockedPreview ? (
+                <div className="relative z-10 mt-2">
+                  <button
+                    type="button"
+                    onClick={() => controller.changeTab('gacha')}
+                    className="ctr-touch-expand flex h-[32px] w-full -skew-x-7 items-center justify-center border-2 border-[#070709] bg-[#00e5ff] px-3 shadow-[2.5px_2.5px_0_#e60039] transition hover:brightness-110 active:scale-95"
+                  >
+                    <span className="ns-font-comic skew-x-7 whitespace-nowrap text-[10px] leading-none font-black tracking-wide text-[#070709] uppercase">
+                      UNLOCK VIA GACHA SUMMONS ›
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <div className="relative z-10 mt-2 grid grid-cols-[1.15fr_1fr] gap-2">
+                  {isInTargetSlot ? (
+                    <button
+                      type="button"
+                      onClick={() => controller.unequipSkill(focusedEqIdx as 0 | 1 | 2 | 3)}
+                      className="ctr-touch-expand flex h-[30px] -skew-x-7 items-center justify-center border-2 border-[#ff1e5a] bg-[#2a0d17] px-2 shadow-[2px_2px_0_#000] transition hover:bg-[#3d1221] active:scale-95"
+                    >
+                      <span className="ns-font-comic skew-x-7 whitespace-nowrap text-[9.5px] leading-none font-black tracking-wide text-rose-200 uppercase">
+                        UNEQUIP S{focusedEqIdx + 1}
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => controller.equipSkill(lobbyUi.selectedSkillSlot, focusedOwn!.skillId)}
+                      className="ctr-touch-expand flex h-[30px] -skew-x-7 items-center justify-center border-2 border-[#070709] bg-[#f3e600] px-2 shadow-[2.5px_2.5px_0_#e60039] transition hover:brightness-105 active:scale-95"
+                    >
+                      <span className="ns-font-comic skew-x-7 whitespace-nowrap text-[10px] leading-none font-black tracking-wide text-[#070709] uppercase">
+                        {focusedEqIdx !== -1
+                          ? `MOVE S${focusedEqIdx + 1} → S${lobbyUi.selectedSkillSlot + 1}`
+                          : `EQUIP → S${lobbyUi.selectedSkillSlot + 1}`}
+                      </span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={!canLvUp}
+                    onClick={() => controller.levelUpSkill(focusedOwn!.skillId)}
+                    className={`ctr-touch-expand flex h-[30px] -skew-x-7 items-center justify-center border-2 px-2 shadow-[2px_2px_0_#000] transition ${
+                      canLvUp
+                        ? 'cursor-pointer border-white bg-[#e60039] text-white hover:brightness-115 active:scale-95'
+                        : 'cursor-not-allowed border-white/25 bg-[#161b26] text-slate-400'
+                    }`}
+                  >
+                    <span className="ctr-font-mono skew-x-7 inline-flex items-center gap-1 whitespace-nowrap text-[8.5px] leading-none font-black uppercase">
+                      {focusedOwn!.level >= 20 ? (
+                        <span>MAX LV</span>
+                      ) : (
+                        <>
+                          <span>LV UP</span>
+                          <span className={canLvUp ? 'text-[#f3e600]' : 'text-slate-400'}>
+                            · {focusedUpCost!.gold.toLocaleString('en-US')}G
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
           </section>
         );
       })()}
 
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col desktop:border-2 desktop:border-white/15 desktop:bg-[#07090f]/75 desktop:shadow-[4px_4px_0_#000]">
       {/* STAT ARCHETYPE FILTER BAR (Ransom-Note Slanted Tabs) */}
       <div className="relative z-10 flex shrink-0 items-center justify-between gap-1.5 px-3 pt-2 pb-1">
         <div className="flex items-center gap-1.5">
@@ -473,10 +524,10 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
         </span>
       </div>
 
-      {/* LOWER COLLECTION: Persona 5 Staggered Cut-Paper Skill Strips (NO 3-Column Grid!) */}
-      <div className="ctr-scroll-region relative z-10 flex min-h-0 flex-1 flex-col gap-[7px] overflow-y-auto px-3 pt-1 pb-3">
+      {/* LOWER COLLECTION: Persona 5 Staggered Cut-Paper Skill Strips (Grid on Desktop) */}
+      <div className="ctr-scroll-region relative z-10 flex min-h-0 flex-1 flex-col gap-[7px] overflow-y-auto px-3 pt-1 pb-3 desktop:grid desktop:auto-rows-max desktop:grid-cols-2 desktop:gap-2.5">
         {filteredSkills.length === 0 ? (
-          <div className="ctr-font-mono flex flex-col items-center justify-center gap-2 py-10 text-center text-[10px] font-bold text-slate-300">
+          <div className="ctr-font-mono flex flex-col items-center justify-center gap-2 py-10 text-center text-[10px] font-bold text-slate-300 desktop:col-span-full desktop:py-6">
             <img
               src={artUrl(ART_MANIFEST.uiKit.iconSkills)}
               alt=""
@@ -489,7 +540,7 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
             const def = getSkillById(own.skillId);
             const eqIdx = preset.skills.indexOf(own.skillId);
             const isEq = eqIdx !== -1;
-            const isSel = focusedSkillId === own.skillId;
+            const isSel = !activePreviewLockedDef && focusedSkillId === own.skillId;
             const upCost = getSkillLevelUpCost(own.level);
             const canLvUp = own.copies >= upCost.copies && save.gold >= upCost.gold && own.level < 20;
             const arch = ARCHETYPE_THEME[def.archetype];
@@ -503,8 +554,11 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
                 key={own.skillId}
                 type="button"
                 aria-pressed={isSel}
-                onClick={() => controller.selectSkillItem(own.skillId)}
-                className={`p5-skill-strip min-h-[54px] shrink-0 py-1.5 pl-2 pr-2 text-left active:scale-[0.985] ${staggerClass} ${
+                onClick={() => {
+                  setPreviewLockedId(null);
+                  controller.selectSkillItem(own.skillId);
+                }}
+                className={`p5-skill-strip min-h-[54px] shrink-0 py-1.5 pl-2 pr-2 text-left active:scale-[0.985] ${staggerClass} desktop:mx-0 ${
                   isSel ? 'p5-skill-strip-selected translate-x-[2px]' : 'hover:border-white/60'
                 }`}
                 style={{
@@ -541,21 +595,28 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
                           {def.name}
                         </span>
                         <span
-                          className={`ctr-font-mono inline-flex shrink-0 items-center justify-center px-1 py-[2.5px] text-[6.5px] leading-none font-black uppercase ${
+                          className={`ctr-font-mono inline-flex shrink-0 items-center justify-center px-1 py-[2.5px] text-[6.5px] leading-none font-black uppercase desktop:hidden ${
                             isSel ? 'bg-[#070709] text-[#f3e600]' : 'bg-white/10 text-slate-200'
                           }`}
                         >
                           Lv.{own.level}
                         </span>
                         <span
-                          className="ctr-font-mono shrink-0 text-[7.5px] leading-none font-black"
+                          className="ctr-font-mono shrink-0 text-[7.5px] leading-none font-black desktop:hidden"
                           style={{ color: isSel ? '#b8002e' : star.hex }}
                         >
                           ★{def.rarity}
                         </span>
                       </div>
 
-                      <div className="mt-1">
+                      <div className="mt-1 flex flex-wrap items-center gap-1">
+                        <span
+                          className={`ctr-font-mono hidden shrink-0 items-center justify-center px-1.5 py-[2.5px] text-[7.5px] leading-none font-black uppercase desktop:inline-flex ${
+                            isSel ? 'bg-[#070709] text-[#f3e600]' : 'bg-white/12 text-slate-200'
+                          }`}
+                        >
+                          Lv.{own.level} · ★{def.rarity}
+                        </span>
                         <AbilityEffectPills
                           effects={def.effects}
                           compact
@@ -605,6 +666,103 @@ export function SkillsScreen({ save, lobbyUi, controller }: SkillsScreenProps) {
             );
           })
         )}
+
+        {/* DESKTOP LOCKED SKILL GRIMOIRE: Fill right column cleanly with inspectable unlockable skills */}
+        {lockedSkillList.length > 0 && (
+          <div className="hidden col-span-full mt-1 border-t border-white/15 pt-2.5 desktop:block">
+            <div className="mb-2 flex items-center justify-between px-0.5">
+              <span className="ctr-font-mono text-[8.5px] font-black tracking-wider text-slate-300 uppercase">
+                SKILL GRIMOIRE · TAP TO PREVIEW ({lockedSkillList.length} UNLOCKABLE)
+              </span>
+              <span className="ctr-font-mono text-[8px] font-bold text-[#00e5ff] uppercase">
+                GACHA SUMMONS
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {lockedSkillList.map((def) => {
+                const isSel = activePreviewLockedDef?.id === def.id;
+                const arch = ARCHETYPE_THEME[def.archetype];
+                const star = getStarDisplay(def.rarity);
+                const apLabel = def.consumeAllAp ? 'ALL' : `${def.apCost}AP`;
+
+                return (
+                  <button
+                    key={def.id}
+                    type="button"
+                    aria-pressed={isSel}
+                    onClick={() => setPreviewLockedId(def.id)}
+                    className={`p5-skill-strip min-h-[52px] py-1.5 pr-2 pl-2 text-left transition active:scale-[0.985] ${
+                      isSel
+                        ? 'p5-skill-strip-selected translate-x-[2px] opacity-100'
+                        : 'opacity-75 hover:border-white/60 hover:opacity-100'
+                    }`}
+                    style={{
+                      borderLeft: `6px solid ${isSel ? '#00e5ff' : arch.color}`,
+                    }}
+                  >
+                    <div className="flex w-full min-w-0 items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center border-2 border-white/20 bg-[#070709] p-1">
+                          <SkillIcon
+                            skillId={def.id}
+                            className={`h-full w-full object-contain ${isSel ? '' : 'grayscale-[50%]'}`}
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`ns-font-comic truncate text-[11px] leading-none font-black uppercase ${
+                                isSel ? 'text-[#070709]' : 'text-white'
+                              }`}
+                            >
+                              {def.name}
+                            </span>
+                            <span
+                              className="ctr-font-mono shrink-0 text-[7.5px] leading-none font-black desktop:hidden"
+                              style={{ color: isSel ? '#b8002e' : star.hex }}
+                            >
+                              ★{def.rarity}
+                            </span>
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1">
+                            <span
+                              className="ctr-font-mono hidden shrink-0 text-[8px] leading-none font-black desktop:inline"
+                              style={{ color: isSel ? '#b8002e' : star.hex }}
+                            >
+                              ★{def.rarity}
+                            </span>
+                            <AbilityEffectPills
+                              effects={def.effects}
+                              compact
+                              tone={isSel ? 'light' : 'dark'}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1">
+                        <span className="ctr-font-mono inline-flex h-[17px] items-center border border-white/30 bg-[#070709]/90 px-1.5 text-[7px] leading-none font-black text-slate-300 uppercase desktop:hidden">
+                          LOCKED
+                        </span>
+                        <div
+                          className={`p5-ap-stamp min-w-[36px] px-1.5 py-[3px] ${
+                            isSel ? 'bg-[#070709] text-[#f3e600]' : 'bg-[#e2e8f0] text-[#070709]'
+                          }`}
+                        >
+                          <span className="ctr-font-mono text-[8px] leading-none font-black uppercase">
+                            {apLabel}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+      </div>
       </div>
 
       <BottomNav activeTab={lobbyUi.tab} save={save} onChangeTab={controller.changeTab} />

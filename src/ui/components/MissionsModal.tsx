@@ -71,7 +71,7 @@ export function MissionsModal({
       paddingClass="p-2.5"
       ariaLabelledBy="missions-modal-title"
       dialogId="missions-modal"
-      dialogClassName="p5-zine-shell nt-modal-in ctr-loadout-dialog flex w-full max-w-[420px] flex-col overflow-hidden text-white"
+      dialogClassName="p5-zine-shell nt-modal-in flex h-auto max-h-[92%] w-full max-w-[420px] desktop:max-w-[780px] flex-col overflow-hidden text-white"
     >
       {/* PERSONA 5 ZINE HEADER */}
       <div className="p5-zine-header flex shrink-0 items-center justify-between gap-2 px-2.5 py-2">
@@ -138,7 +138,7 @@ export function MissionsModal({
       </div>
 
       {/* MISSION LIST */}
-      <div className="ctr-scroll-region min-h-0 flex-1 space-y-2 overflow-y-auto px-2.5 py-2.5">
+      <div className="ctr-scroll-region min-h-0 flex-1 space-y-2 overflow-y-auto px-2.5 py-2.5 desktop:grid desktop:grid-cols-2 desktop:gap-2.5 desktop:space-y-0 desktop:px-3.5 desktop:py-3">
         {missions.map((m) => {
           const pct = Math.min(100, Math.round((m.progress / m.target) * 100));
           return (

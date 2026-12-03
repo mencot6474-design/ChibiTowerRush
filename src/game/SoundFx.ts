@@ -562,6 +562,18 @@ class SoundFxEngine {
     this.tone(direction > 0 ? 640 : 760, direction > 0 ? 860 : 620, 0.06, 'sine', 0.035, 0, 'ui');
   }
 
+  playUiTap(): void {
+    if (this.playSample('card-cycle', { bus: 'ui', volume: 0.2, rate: 1.18, pitchVar: 0.04 })) return;
+    const v = this.varyPitch(0.04);
+    this.tone(740 * v, 980 * v, 0.035, 'sine', 0.025, 0, 'ui');
+  }
+
+  playUiBack(): void {
+    if (this.playSample('card-cycle', { bus: 'ui', volume: 0.2, rate: 0.84, pitchVar: 0.03 })) return;
+    const v = this.varyPitch(0.03);
+    this.tone(540 * v, 360 * v, 0.045, 'sine', 0.025, 0, 'ui');
+  }
+
   playPortalEnter(): void {
     const playedSelect = this.playSample('card-cycle', { bus: 'ui', volume: 0.48, rate: 1.08, pitchVar: 0.02 });
     const playedWhoosh = this.playSample('switch-tag', { bus: 'ui', volume: 0.32, rate: 1.18, pitchVar: 0.03, delay: 0.02 });

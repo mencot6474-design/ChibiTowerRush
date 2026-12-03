@@ -4,13 +4,12 @@ import { createRoot } from 'react-dom/client';
 import { TowerPixiStage } from './render/PixiApp';
 import { cgGameplayStart, cgInit, cgLoadingStart, cgLoadingStop } from './sdk/crazygames';
 import { App } from './ui/App';
-import { DesktopSidePanels } from './ui/components/DesktopSidePanels';
 import { ErrorBoundary } from './ui/components/ErrorBoundary';
 import { GameController } from './ui/GameStore';
 
 const COMPACT_DESIGN_W = 390;
-const DESKTOP_DESIGN_W = 500;
 const COMPACT_DESIGN_H = 694;
+const DESKTOP_DESIGN_H = 693;
 const PORTRAIT_MAX_W = 450;
 const PORTRAIT_MAX_H = 936;
 
@@ -38,10 +37,9 @@ function installGameInputGuard(): void {
 }
 
 /**
- * Keeps the 9:16 stage shell crisp and uncrushed on short desktop iframes
- * (e.g. CrazyGames 821x462, 907x510, 1077x606, 1216x684) and compact phones (360x640)
- * by holding a canonical 390x694 internal layout and scaling proportionally on the GPU.
- * Mobile portrait (>= 694px tall) and tall desktop viewports remain 100% native CSS.
+ * Desktop landscape (`vw >= 900 && vw > vh`) runs native full-screen 100vw x 100dvh
+ * (or proportional widescreen scaling only on ultra-short <600px portal iframes).
+ * Mobile portrait holds canonical 390x694 / <=450x936 scaling.
  */
 function installStageViewportScaler(): void {
   const appEl = document.getElementById('app');
@@ -52,16 +50,26 @@ function installStageViewportScaler(): void {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const isDesktopLandscape = vw >= 900 && vw > vh;
-    const designW = isDesktopLandscape ? DESKTOP_DESIGN_W : COMPACT_DESIGN_W;
 
-    if (vh > 0 && vh < COMPACT_DESIGN_H) {
-      const scale = Math.min(1, vw / designW, vh / COMPACT_DESIGN_H);
+    if (isDesktopLandscape) {
+      const scale = vh / DESKTOP_DESIGN_H;
+      const designW = Math.round(vw / Math.max(0.01, scale));
       shell.classList.add('ctr-stage-shell-scaled');
       shell.style.width = `${designW}px`;
+      shell.style.height = `${DESKTOP_DESIGN_H}px`;
+      shell.style.transform = `scale(${scale.toFixed(5)})`;
+      appEl?.style.removeProperty('--ctr-shell-w');
+      return;
+    }
+
+    if (vh > 0 && vh < COMPACT_DESIGN_H) {
+      const scale = Math.min(1, vw / COMPACT_DESIGN_W, vh / COMPACT_DESIGN_H);
+      shell.classList.add('ctr-stage-shell-scaled');
+      shell.style.width = `${COMPACT_DESIGN_W}px`;
       shell.style.height = `${COMPACT_DESIGN_H}px`;
       shell.style.transform = `scale(${scale.toFixed(5)})`;
-      appEl?.style.setProperty('--ctr-shell-w', `${Math.round(designW * scale)}px`);
-    } else if (!isDesktopLandscape && vh >= vw && vh > PORTRAIT_MAX_H) {
+      appEl?.style.removeProperty('--ctr-shell-w');
+    } else if (vh >= vw && vh > PORTRAIT_MAX_H) {
       // Tall portrait displays (e.g. 1080x2340, portrait tablets): keep canonical <=450x936 layout and scale up cleanly
       const tallDesignW = Math.min(PORTRAIT_MAX_W, Math.max(COMPACT_DESIGN_W, Math.round(PORTRAIT_MAX_H * (vw / vh))));
       const scale = Math.min(vw / tallDesignW, vh / PORTRAIT_MAX_H);
@@ -75,12 +83,7 @@ function installStageViewportScaler(): void {
       shell.style.width = '';
       shell.style.height = '';
       shell.style.transform = '';
-      if (isDesktopLandscape) {
-        const visualW = Math.min(vw, 560, Math.round((vh * 11.6) / 16));
-        appEl?.style.setProperty('--ctr-shell-w', `${visualW}px`);
-      } else {
-        appEl?.style.removeProperty('--ctr-shell-w');
-      }
+      appEl?.style.removeProperty('--ctr-shell-w');
     }
   };
 
@@ -121,19 +124,6 @@ async function bootstrap(): Promise<void> {
       ),
     );
 
-    const desktopChrome = document.getElementById('desktopChrome');
-    let desktopReactRoot: ReturnType<typeof createRoot> | null = null;
-    if (desktopChrome) {
-      desktopReactRoot = createRoot(desktopChrome);
-      desktopReactRoot.render(
-        createElement(
-          StrictMode,
-          null,
-          createElement(ErrorBoundary, null, createElement(DesktopSidePanels, { controller })),
-        ),
-      );
-    }
-
     const onPageHide = (e: PageTransitionEvent) => {
       if (!e.persisted) {
         stage.destroy();
@@ -143,7 +133,6 @@ async function bootstrap(): Promise<void> {
     import.meta.hot?.dispose(() => {
       window.removeEventListener('pagehide', onPageHide);
       hudReactRoot.unmount();
-      desktopReactRoot?.unmount();
       stage.destroy();
     });
 

@@ -434,7 +434,7 @@ export function LeaderboardModal({
       zClass="z-50"
       ariaLabel="Global Tower Leaderboard"
       dialogId="leaderboard-modal"
-      dialogClassName="p5-zine-shell lb-modal-crisp flex h-[min(92%,650px)] max-h-[94%] w-full max-w-[424px] flex-col overflow-hidden text-white"
+      dialogClassName="p5-zine-shell lb-modal-crisp flex h-[min(92%,650px)] max-h-[94%] w-full max-w-[424px] desktop:max-w-[820px] desktop:h-[min(88%,560px)] flex-col overflow-hidden text-white"
     >
       <img
         src={artUrl(ART_MANIFEST.uiKit.gachaBgCosmic)}
@@ -535,8 +535,8 @@ export function LeaderboardModal({
         })}
       </div>
 
-      {/* Main Arena Content: Top-3 Stepped Hall of Fame Stage + Ranks #4+ */}
-      <div className="ctr-scroll-region relative z-10 min-h-0 flex-1 overflow-y-auto px-3 pt-2.5 pb-2.5">
+      {/* Main Arena Content: Mobile = Single Scroll | Desktop = 2-Col Hall of Fame (Left Podium #1-#3 | Right #4+ Feed) */}
+      <div className="ctr-scroll-region relative z-10 min-h-0 flex-1 overflow-y-auto px-3 pt-2.5 pb-2.5 desktop:flex desktop:flex-col desktop:overflow-hidden desktop:p-3.5">
         {loading ? (
           <div className="ctr-font-mono py-16 text-center text-[10px] font-black tracking-widest text-[#00e5ff] uppercase">
             LOADING {tab.toUpperCase()} ARENA DATA...
@@ -551,106 +551,122 @@ export function LeaderboardModal({
             </p>
           </div>
         ) : (
-          <>
-            {/* Upper Hero Zone: Full-Width #1 Champion Cut-In Poster */}
-            <ChampionPosterBanner
-              entry={podiumTop[0]}
-              myPlayerId={myPlayerId}
-              difficulty={tab}
-            />
+          <div className="desktop:grid desktop:min-h-0 desktop:flex-1 desktop:grid-cols-[376px_1fr] desktop:gap-4">
+            {/* Left Podium Column (#1 Champion + #2/#3 Duel Row) */}
+            <div className="desktop:flex desktop:flex-col desktop:justify-center">
+              {/* Upper Hero Zone: #1 Champion Cut-In Poster */}
+              <ChampionPosterBanner
+                entry={podiumTop[0]}
+                myPlayerId={myPlayerId}
+                difficulty={tab}
+              />
 
-            {/* Middle Zone: #2 VANGUARD vs #3 CHALLENGER Duel Row */}
-            <div className="mb-3 grid grid-cols-2 gap-1.5">
-              <RunnerUpDuelCard rank={2} entry={podiumTop[1]} myPlayerId={myPlayerId} />
-              <RunnerUpDuelCard rank={3} entry={podiumTop[2]} myPlayerId={myPlayerId} />
+              {/* Middle Zone: #2 VANGUARD vs #3 CHALLENGER Duel Row */}
+              <div className="mb-3 grid grid-cols-2 gap-1.5 desktop:mb-0 desktop:gap-2">
+                <RunnerUpDuelCard rank={2} entry={podiumTop[1]} myPlayerId={myPlayerId} />
+                <RunnerUpDuelCard rank={3} entry={podiumTop[2]} myPlayerId={myPlayerId} />
+              </div>
             </div>
 
-            {/* Ranks #4+ Bounty Ticket Feed */}
-            {entries.length === 0 ? (
-              <div className="p5-memo-strip px-3 py-2.5 text-center">
-                <span className="ctr-font-mono text-[8.5px] font-black tracking-wide text-[#f3e600] uppercase">
-                  Arena season open — clear B1F+ &amp; tap SYNC!
-                </span>
-              </div>
-            ) : lowerRows.length > 0 ? (
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between px-0.5">
-                  <span className="ctr-font-mono text-[7px] font-black tracking-[0.16em] text-white/60 uppercase">
-                    CHALLENGER FEED // #04+
-                  </span>
-                  <span className="ctr-font-mono text-[7px] font-bold text-slate-400">
-                    {entries.length} RAIDERS
+            {/* Right Column: Ranks #4+ Bounty Ticket Feed */}
+            <div className="desktop:flex desktop:min-h-0 desktop:flex-col desktop:border-l desktop:border-white/15 desktop:pl-4">
+              {entries.length === 0 ? (
+                <div className="p5-memo-strip px-3 py-2.5 text-center desktop:my-auto desktop:py-4">
+                  <span className="ctr-font-mono text-[8.5px] font-black tracking-wide text-[#f3e600] uppercase">
+                    Arena season open — clear B1F+ &amp; tap SYNC!
                   </span>
                 </div>
-                {lowerRows.map((row, idx) => {
-                  const rank = idx + 4;
-                  const isMe = row.playerId === myPlayerId;
-                  const rankStr = rank < 10 ? `0${rank}` : String(rank);
-                  return (
-                    <div
-                      key={`${row.playerId}-${row.difficulty}`}
-                      className="relative flex h-[52px] w-full items-center gap-2 pr-9 pl-12"
-                    >
-                      <img
-                        src={artUrl(ART_MANIFEST.uiKit.lbRowTicket)}
-                        alt=""
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 z-0 h-full w-full object-fill"
-                        style={{
-                          filter: isMe
-                            ? 'drop-shadow(0 0 8px rgba(243, 230, 0, 0.45)) drop-shadow(2px 2.5px 0 #050508)'
-                            : 'drop-shadow(2px 2.5px 0 #050508)',
-                        }}
-                      />
-
-                      <span
-                        className={`ns-font-comic relative z-10 w-6 shrink-0 text-center text-[13px] leading-none font-black italic ${
-                          isMe ? 'text-[#f3e600]' : 'text-slate-200'
-                        }`}
+              ) : lowerRows.length > 0 ? (
+                <div className="flex flex-col gap-1.5 desktop:min-h-0 desktop:flex-1">
+                  <div className="flex shrink-0 items-center justify-between px-0.5">
+                    <span className="ctr-font-mono text-[7px] font-black tracking-[0.16em] text-white/60 uppercase desktop:text-[8px]">
+                      CHALLENGER FEED // #04+
+                    </span>
+                    <span className="ctr-font-mono text-[7px] font-bold text-slate-400 desktop:text-[8px]">
+                      {entries.length} RAIDERS
+                    </span>
+                  </div>
+                  <div className="ctr-scroll-region flex flex-col gap-1.5 desktop:min-h-0 desktop:flex-1 desktop:overflow-y-auto desktop:pr-1">
+                  {lowerRows.map((row, idx) => {
+                    const rank = idx + 4;
+                    const isMe = row.playerId === myPlayerId;
+                    const rankStr = rank < 10 ? `0${rank}` : String(rank);
+                    return (
+                      <div
+                        key={`${row.playerId}-${row.difficulty}`}
+                        className="relative flex h-[52px] shrink-0 w-full items-center gap-2 pr-9 pl-12"
                       >
-                        {rankStr}
-                      </span>
+                        <img
+                          src={artUrl(ART_MANIFEST.uiKit.lbRowTicket)}
+                          alt=""
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 z-0 h-full w-full object-fill"
+                          style={{
+                            filter: isMe
+                              ? 'drop-shadow(0 0 8px rgba(243, 230, 0, 0.45)) drop-shadow(2px 2.5px 0 #050508)'
+                              : 'drop-shadow(2px 2.5px 0 #050508)',
+                          }}
+                        />
 
-                      <div className="relative z-10 flex shrink-0 -space-x-1">
-                        {row.squadChibiIds.slice(0, 3).map((cid, i) => {
-                          const src = safeChibiUrl(cid);
-                          if (!src) return null;
-                          return (
-                            <img
-                              key={`${cid}-${i}`}
-                              src={src}
-                              alt=""
-                              className="h-6 w-6 rounded-[3px] border border-white/45 bg-[#06070b] object-contain shadow-[1px_1px_0_#000]"
-                            />
-                          );
-                        })}
-                      </div>
+                        <span
+                          className={`ns-font-comic relative z-10 w-6 shrink-0 text-center text-[13px] leading-none font-black italic ${
+                            isMe ? 'text-[#f3e600]' : 'text-slate-200'
+                          }`}
+                        >
+                          {rankStr}
+                        </span>
 
-                      <div className="relative z-10 min-w-0 flex-1">
-                        <div className="flex items-center gap-1">
-                          <span className="truncate text-[10.5px] font-extrabold text-white uppercase">
-                            {row.nickname}
-                          </span>
-                          {isMe && (
-                            <span className="ctr-font-mono shrink-0 bg-[#f3e600] px-1 py-[1px] text-[6.5px] font-black text-[#06070b]">
-                              YOU
+                        <div className="relative z-10 flex shrink-0 -space-x-1">
+                          {row.squadChibiIds.slice(0, 3).map((cid, i) => {
+                            const src = safeChibiUrl(cid);
+                            if (!src) return null;
+                            return (
+                              <img
+                                key={`${cid}-${i}`}
+                                src={src}
+                                alt=""
+                                className="h-6 w-6 rounded-[3px] border border-white/45 bg-[#06070b] object-contain shadow-[1px_1px_0_#000]"
+                              />
+                            );
+                          })}
+                        </div>
+
+                        <div className="relative z-10 min-w-0 flex-1">
+                          <div className="flex items-center gap-1">
+                            <span className="truncate text-[10.5px] font-extrabold text-white uppercase">
+                              {row.nickname}
                             </span>
-                          )}
+                            {isMe && (
+                              <span className="ctr-font-mono shrink-0 bg-[#f3e600] px-1 py-[1px] text-[6.5px] font-black text-[#06070b]">
+                                YOU
+                              </span>
+                            )}
+                          </div>
+                          <div className="ctr-font-mono text-[7px] font-bold text-slate-300">
+                            CP {row.combatPower.toLocaleString('en-US')}
+                          </div>
                         </div>
-                        <div className="ctr-font-mono text-[7px] font-bold text-slate-300">
-                          CP {row.combatPower.toLocaleString('en-US')}
-                        </div>
-                      </div>
 
-                      <span className="ctr-font-mono relative z-10 shrink-0 border border-[#00e5ff]/60 bg-[#06080f] px-2 py-0.5 text-[10px] leading-none font-black text-[#f3e600]">
-                        B{row.bestFloor}F
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : null}
-          </>
+                        <span className="ctr-font-mono relative z-10 shrink-0 border border-[#00e5ff]/60 bg-[#06080f] px-2 py-0.5 text-[10px] leading-none font-black text-[#f3e600]">
+                          B{row.bestFloor}F
+                        </span>
+                      </div>
+                    );
+                  })}
+                  </div>
+                </div>
+              ) : (
+                <div className="hidden flex-1 flex-col items-center justify-center gap-2 border border-dashed border-white/15 bg-[#070a12]/70 p-4 text-center desktop:flex">
+                  <span className="ctr-font-mono text-[8.5px] font-black tracking-widest text-[#00e5ff] uppercase">
+                    CHALLENGER FEED // #04+
+                  </span>
+                  <span className="text-[10.5px] font-semibold text-slate-300">
+                    {entries.length} / 3 Podium Slots Claimed — Climb higher &amp; hit SYNC to challenge!
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
         )}
       </div>
 

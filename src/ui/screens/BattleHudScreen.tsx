@@ -330,6 +330,241 @@ function ComboCoachStrip({
   );
 }
 
+function BenchSwapCards({
+  combat,
+  benchSlotIndices,
+  canSwitchAny,
+  actionLocked,
+  crossSwapReady,
+  chibiSwipeTargetIdx,
+  isSlotCrossReady,
+  hasPlayerStatuses,
+  playerStatusesOpen,
+  onTogglePlayerStatuses,
+  onSwitchSlot,
+  compact = false,
+}: {
+  combat: CombatState;
+  benchSlotIndices: readonly (0 | 1 | 2)[];
+  canSwitchAny: boolean;
+  actionLocked: boolean;
+  crossSwapReady: boolean;
+  chibiSwipeTargetIdx: (0 | 1 | 2) | null;
+  isSlotCrossReady: (idx: 0 | 1 | 2) => boolean;
+  hasPlayerStatuses: boolean;
+  playerStatusesOpen: boolean;
+  onTogglePlayerStatuses: () => void;
+  onSwitchSlot: (idx: 0 | 1 | 2) => void;
+  compact?: boolean;
+}) {
+  return (
+    <div className="relative flex flex-col gap-1">
+      {playerStatusesOpen && hasPlayerStatuses && (
+        <div
+          className={`jm-pop-in absolute bottom-full z-30 mb-1.5 w-[210px] border-2 border-white bg-[#090b10]/96 px-2.5 py-2 shadow-[3px_3px_0_#070709] ${
+            compact ? 'left-0' : 'right-0'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="ns-font-comic text-[10px] tracking-wider text-[#00e5ff] uppercase">ACTIVE BUFFS</span>
+            <button
+              type="button"
+              aria-label="Close Active Buffs"
+              onClick={onTogglePlayerStatuses}
+              className="ns-battle-skew-badge h-4 w-4 shrink-0 text-[9px] font-black text-white hover:text-[#f3e600]"
+            >
+              <span>✕</span>
+            </button>
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1">
+            <StatusRow statuses={combat.playerStatuses} compact maxItems={24} />
+          </div>
+        </div>
+      )}
+
+      {/* Slim top cue row: Left = Squad Dots + Swipe Cue | Right = Active Player Buffs */}
+      <div className="flex items-center justify-between gap-1.5 px-0.5">
+        <div className="inline-flex items-center gap-1.5 border border-white/25 bg-[#090c14]/85 px-2 py-0.5 shadow-[2px_2px_0_#06070b]">
+          <div className="flex items-center gap-1" aria-hidden="true">
+            {combat.slots.map((_, sIdx) => (
+              <span
+                key={sIdx}
+                className={`h-[4px] -skew-x-12 transition-all ${
+                  sIdx === combat.activeSlotIndex ? 'w-3.5 bg-[#f3e600]' : 'w-1.5 bg-white/30'
+                }`}
+              />
+            ))}
+          </div>
+          <span
+            className={`ctr-font-mono inline-flex items-center gap-1 text-[7.5px] leading-none font-black uppercase ${
+              crossSwapReady ? 'text-[#00e5ff]' : combat.switchCost === 0 ? 'text-[#f3e600]' : 'text-slate-300'
+            }`}
+          >
+            <ShibuyaSwapIcon className="h-2.5 w-2.5" />
+            <span>
+              {crossSwapReady
+                ? 'CROSS READY!'
+                : combat.switchCost === 0
+                  ? 'FREE SWAP'
+                  : `SWAP · ${combat.switchCost} AP`}
+            </span>
+          </span>
+        </div>
+
+        {hasPlayerStatuses && (
+          <div className="flex flex-nowrap items-center justify-end gap-1">
+            <StatusRow
+              statuses={combat.playerStatuses}
+              compact
+              maxItems={compact ? 1 : 2}
+              maxWidthPx={compact ? 96 : 156}
+              overflowOpen={playerStatusesOpen}
+              onToggleOverflow={onTogglePlayerStatuses}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* 2 Horizontal Pop-Out Chibi Tag-In Cards */}
+      <div className={`grid grid-cols-2 ${compact ? 'gap-1.5' : 'gap-2'}`}>
+        {benchSlotIndices.map((slotIdx, bIdx) => {
+          const slot = combat.slots[slotIdx];
+          const def = getChibiById(slot.chibiId);
+          const shatter = getSwitchShatterPreview(combat, slotIdx);
+          const isCross = isSlotCrossReady(slotIdx);
+          const isSwipeTarget = chibiSwipeTargetIdx === slotIdx;
+          const disabled = !canSwitchAny || actionLocked;
+          const dirArrow = bIdx === 0 ? '‹' : '›';
+
+          return (
+            <button
+              key={`${slotIdx}-${slot.chibiId}`}
+              type="button"
+              data-tutorial-target={slotIdx === 1 ? 'squad-1' : undefined}
+              disabled={disabled}
+              aria-label={`Swap to ${def.name} (${def.archetype}) · ${
+                combat.switchCost === 0 ? 'Free' : `${combat.switchCost} AP`
+              }${shatter.stacks > 0 ? ` · Shatter ×${shatter.stacks}` : ''}`}
+              onClick={() => onSwitchSlot(slotIdx)}
+              className={`group relative flex w-full items-center gap-1 overflow-visible border-2 pr-1.5 pl-1 text-left shadow-[3px_3px_0_#06070b] transition ${
+                compact ? 'h-[48px]' : 'h-[56px]'
+              } ${disabled ? 'cursor-not-allowed' : 'active:scale-96'} ${
+                isSwipeTarget
+                  ? 'border-[#f3e600] brightness-110'
+                  : isCross && !disabled
+                    ? 'shb-cross-pulse border-[#00e5ff]'
+                    : canSwitchAny
+                      ? 'border-white/85 hover:border-[#f3e600]'
+                      : 'border-slate-600/85'
+              }`}
+              style={{
+                borderLeftWidth: '4px',
+                borderLeftColor: disabled ? '#475569' : isCross ? '#00e5ff' : STAT_HEX[def.archetype],
+                background: disabled
+                  ? 'repeating-linear-gradient(-45deg, #101420 0px, #101420 6px, #0b0e17 6px, #0b0e17 12px)'
+                  : 'linear-gradient(90deg, #13192b 0%, #0d1220 55%, #090c16 100%)',
+              }}
+            >
+              <span
+                className={`relative flex shrink-0 items-end justify-center overflow-visible ${
+                  compact ? '-mt-1 h-[44px] w-[34px]' : '-mt-2 h-[58px] w-[54px]'
+                }`}
+              >
+                <img
+                  src={chibiIdleUrl(slot.chibiId)}
+                  alt=""
+                  className={`object-contain object-bottom drop-shadow-[0_3px_6px_rgba(0,0,0,0.9)] transition-[transform,filter] duration-150 ${
+                    compact ? 'h-[44px] w-[34px]' : 'h-[60px] w-[56px]'
+                  } ${disabled ? 'brightness-[0.55] grayscale-[70%]' : 'group-hover:-translate-y-0.5'}`}
+                />
+                {shatter.stacks > 0 && (
+                  <span
+                    className={`ctr-font-mono absolute top-1 left-0 inline-flex items-center border border-[#06070b] px-1.5 py-[3px] text-[7px] leading-none font-black shadow-[1px_1px_0_#06070b] ${
+                      disabled ? 'bg-slate-700 text-slate-300' : 'bg-[#ff1e5a] text-white'
+                    }`}
+                  >
+                    ×{shatter.stacks}
+                  </span>
+                )}
+              </span>
+
+              <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className={`ns-font-comic truncate leading-none tracking-normal uppercase ${
+                      compact ? 'text-[8.5px]' : 'text-[9.5px]'
+                    } ${disabled ? 'text-slate-400' : 'text-white'}`}
+                  >
+                    {def.name}
+                  </span>
+                  {!compact && (
+                    <span
+                      className={`ctr-font-mono shrink-0 text-[10px] leading-none font-black ${
+                        disabled ? 'text-slate-600' : 'text-white/55'
+                      }`}
+                    >
+                      {dirArrow}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-1">
+                  <div className="flex min-w-0 items-center gap-1">
+                  <span
+                    className={`ctr-font-mono inline-flex shrink-0 items-center px-1 py-[2.5px] text-[6.5px] leading-none font-black uppercase ${
+                      disabled ? 'bg-slate-700 text-slate-300' : 'text-[#06070b]'
+                    }`}
+                    style={disabled ? undefined : { backgroundColor: STAT_HEX[def.archetype] }}
+                  >
+                    {def.archetype}
+                  </span>
+                  <span
+                    className={`ctr-font-mono inline-flex min-w-0 items-center gap-0.5 truncate -skew-x-8 border border-[#06070b] px-1.5 py-[2.5px] text-[7px] leading-none font-black uppercase shadow-[1.5px_1.5px_0_#06070b] ${
+                      disabled
+                        ? 'bg-[#1a2030] text-slate-400'
+                        : isCross
+                          ? 'bg-[#00e5ff] text-[#06070b]'
+                          : combat.switchCost === 0
+                            ? 'bg-[#f3e600] text-[#06070b]'
+                            : 'bg-[#1a2238] text-slate-100'
+                    }`}
+                  >
+                    <span className="inline-flex skew-x-8 items-center gap-0.5 truncate">
+                      {disabled ? (
+                        <>
+                          <ShibuyaBoltIcon className="h-2.5 w-2.5 text-slate-500" />
+                          <span>{combat.switchCost} AP</span>
+                        </>
+                      ) : isCross ? (
+                        <>
+                          <ShibuyaBoltIcon className="h-2.5 w-2.5 text-[#06070b]" />
+                          <span>CROSS!</span>
+                        </>
+                      ) : combat.switchCost === 0 ? (
+                        <>
+                          <ShibuyaSwapIcon className="h-2.5 w-2.5 text-[#06070b]" />
+                          <span>FREE</span>
+                        </>
+                      ) : (
+                        <>
+                          <ShibuyaBoltIcon className="h-2.5 w-2.5 text-[#f3e600]" />
+                          <span>{combat.switchCost} AP</span>
+                        </>
+                      )}
+                    </span>
+                  </span>
+                  </div>
+                  {compact && <kbd className="ctr-keycap !h-[15px] !min-w-[15px] !px-1 !text-[7px]">{slotIdx + 1}</kbd>}
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function BattleHudScreen({
   run,
   combat,
@@ -916,21 +1151,24 @@ export function BattleHudScreen({
       return;
     }
 
-    // Tap (no drag): inspect if inspect mode open; focus flank card; or 1-tap cast center card!
+    // Tap (no drag): inspect if inspect mode open; on mobile focus flank card first, on desktop 1-click cast directly
     if (inspectIdx !== null) {
       setInspectIdx(g.cardIdx);
       setFocusedSkillIdx(g.cardIdx);
       return;
     }
-    if (g.cardIdx !== safeFocusedIdx) {
+    const isDesktopLayout =
+      typeof window !== 'undefined' && window.innerWidth >= 900 && window.innerWidth > window.innerHeight;
+    if (!isDesktopLayout && g.cardIdx !== safeFocusedIdx) {
       setFocusedSkillIdx(g.cardIdx);
       return;
     }
+    setFocusedSkillIdx(g.cardIdx);
     const slot = combat.skills[g.cardIdx];
     if (!slot) return;
     const def = getSkillById(slot.skillId);
-    const liveCost = getEffectiveSkillApCost(combat, def.apCost);
-    if (slot.currentCooldown === 0 && combat.ap >= liveCost && !battleUi.actionLocked) {
+    const liveCost = getEffectiveSkillApCost(combat, def.apCost, slot);
+    if (slot.currentCooldown === 0 && (slot.lockedTurns ?? 0) === 0 && combat.ap >= liveCost && !battleUi.actionLocked) {
       controller.castSkill(g.cardIdx);
     }
   };
@@ -948,7 +1186,7 @@ export function BattleHudScreen({
       />
 
       {/* ── Top Enemy Bar + Conditional Status / Boss Passive Row ── */}
-      <div className="pointer-events-auto relative z-20 -mt-0.5 px-2">
+      <div className="pointer-events-auto relative z-20 -mt-0.5 px-2 desktop:mx-auto desktop:w-full desktop:max-w-[540px]">
         <ShibuyaEnemyBar
           name={enemy.name}
           tierBadge={specialTierBadge}
@@ -1177,7 +1415,7 @@ export function BattleHudScreen({
         onPointerMove={handleChibiPointerMove}
         onPointerUp={handleChibiPointerEnd}
         onPointerCancel={handleChibiPointerEnd}
-        className="pointer-events-auto relative flex min-h-0 flex-1 flex-col justify-between px-2 pt-2 pb-1.5"
+        className="pointer-events-auto relative flex min-h-0 flex-1 flex-col justify-between px-2 pt-2 pb-1.5 desktop:mx-auto desktop:w-full desktop:max-w-[1080px] desktop:px-6"
         style={{ touchAction: 'pan-y' }}
       >
         {/* Upper Arena Row: Left = AUTO & 2× Speed Controls | Right = Diegetic Floating Enemy Intent */}
@@ -1287,7 +1525,7 @@ export function BattleHudScreen({
 
         {/* Live Directional Chibi Swipe Preview Ghost Pill (appears while dragging horizontally across arena) */}
         {chibiSwipeTargetDef && chibiSwipeTargetIdx !== null && (
-          <div className="pointer-events-none absolute inset-x-0 top-1/2 z-25 flex -translate-y-1/2 justify-center">
+          <div className="pointer-events-none absolute inset-x-0 top-1/2 z-[25] flex -translate-y-1/2 justify-center">
             <div
               className={`flex items-center gap-2 border-2 px-3 py-1.5 shadow-[4px_4px_0_#06070b] ${
                 !canSwitchAny
@@ -1330,215 +1568,29 @@ export function BattleHudScreen({
           </div>
         )}
 
-        {/* Lower Arena: Active Buffs (above) + 2 BIG Horizontal Pop-Out Chibi Tag-In Cards (full width!) */}
-        <div className="relative flex flex-col gap-1">
-          {playerStatusesOpen && hasPlayerStatuses && (
-            <div className="jm-pop-in absolute right-0 bottom-full z-30 mb-1.5 w-[210px] border-2 border-white bg-[#090b10]/96 px-2.5 py-2 shadow-[3px_3px_0_#070709]">
-              <div className="flex items-center justify-between gap-2">
-                <span className="ns-font-comic text-[10px] tracking-wider text-[#00e5ff] uppercase">
-                  ACTIVE BUFFS
-                </span>
-                <button
-                  type="button"
-                  aria-label="Close Active Buffs"
-                  onClick={() => setPlayerStatusesOpen(false)}
-                  className="ns-battle-skew-badge h-4 w-4 shrink-0 text-[9px] font-black text-white hover:text-[#f3e600]"
-                >
-                  <span>✕</span>
-                </button>
-              </div>
-              <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                <StatusRow statuses={combat.playerStatuses} compact maxItems={24} />
-              </div>
-            </div>
-          )}
-
-          {/* Slim top cue row: Left = Squad Dots + Swipe Cue | Right = Active Player Buffs */}
-          <div className="flex items-center justify-between gap-1.5 px-0.5">
-            <div className="inline-flex items-center gap-1.5 border border-white/25 bg-[#090c14]/85 px-2 py-0.5 shadow-[2px_2px_0_#06070b]">
-              <div className="flex items-center gap-1" aria-hidden="true">
-                {combat.slots.map((_, sIdx) => (
-                  <span
-                    key={sIdx}
-                    className={`h-[4px] -skew-x-12 transition-all ${
-                      sIdx === combat.activeSlotIndex ? 'w-3.5 bg-[#f3e600]' : 'w-1.5 bg-white/30'
-                    }`}
-                  />
-                ))}
-              </div>
-              <span
-                className={`ctr-font-mono inline-flex items-center gap-1 text-[7.5px] leading-none font-black uppercase ${
-                  crossSwapReady ? 'text-[#00e5ff]' : combat.switchCost === 0 ? 'text-[#f3e600]' : 'text-slate-300'
-                }`}
-              >
-                <ShibuyaSwapIcon className="h-2.5 w-2.5" />
-                <span>
-                  {crossSwapReady
-                    ? 'CROSS READY!'
-                    : combat.switchCost === 0
-                      ? 'FREE SWAP'
-                      : `SWAP · ${combat.switchCost} AP`}
-                </span>
-              </span>
-            </div>
-
-            {hasPlayerStatuses && (
-              <div className="flex flex-nowrap items-center justify-end gap-1">
-                <StatusRow
-                  statuses={combat.playerStatuses}
-                  compact
-                  maxItems={2}
-                  maxWidthPx={156}
-                  overflowOpen={playerStatusesOpen}
-                  onToggleOverflow={() => setPlayerStatusesOpen((cur) => !cur)}
-                />
-              </div>
-            )}
-          </div>
-
-          {/* 2 BIG, IMPOSSIBLE-TO-MISS Horizontal Chibi Tag-In Cards (~182×56px each!) */}
-          <div className="grid grid-cols-2 gap-2">
-            {benchSlotIndices.map((slotIdx, bIdx) => {
-              const slot = combat.slots[slotIdx];
-              const def = getChibiById(slot.chibiId);
-              const shatter = getSwitchShatterPreview(combat, slotIdx);
-              const isCross = isSlotCrossReady(slotIdx);
-              const isSwipeTarget = chibiSwipeTargetIdx === slotIdx;
-              const disabled = !canSwitchAny || battleUi.actionLocked;
-              const dirArrow = bIdx === 0 ? '‹' : '›';
-
-              return (
-                <button
-                  key={`${slotIdx}-${slot.chibiId}`}
-                  type="button"
-                  data-tutorial-target={slotIdx === 1 ? 'squad-1' : undefined}
-                  disabled={disabled}
-                  aria-label={`Swap to ${def.name} (${def.archetype}) · ${
-                    combat.switchCost === 0 ? 'Free' : `${combat.switchCost} AP`
-                  }${shatter.stacks > 0 ? ` · Shatter ×${shatter.stacks}` : ''}`}
-                  onClick={() => controller.switchSlot(slotIdx)}
-                  className={`group relative flex h-[56px] w-full items-center gap-1 overflow-visible border-2 pr-1.5 pl-1 text-left shadow-[3px_3px_0_#06070b] transition ${
-                    disabled ? 'cursor-not-allowed' : 'active:scale-96'
-                  } ${
-                    isSwipeTarget
-                      ? 'border-[#f3e600] brightness-110'
-                      : isCross && !disabled
-                        ? 'shb-cross-pulse border-[#00e5ff]'
-                        : canSwitchAny
-                          ? 'border-white/85 hover:border-[#f3e600]'
-                          : 'border-slate-600/85'
-                  }`}
-                  style={{
-                    borderLeftWidth: '4px',
-                    borderLeftColor: disabled
-                      ? '#475569'
-                      : isCross
-                        ? '#00e5ff'
-                        : STAT_HEX[def.archetype],
-                    background: disabled
-                      ? 'repeating-linear-gradient(-45deg, #101420 0px, #101420 6px, #0b0e17 6px, #0b0e17 12px)'
-                      : 'linear-gradient(90deg, #13192b 0%, #0d1220 55%, #090c16 100%)',
-                  }}
-                >
-                  {/* Large Pop-Out Chibi Portrait (56×56px) */}
-                  <span className="relative -mt-2 flex h-[58px] w-[54px] shrink-0 items-end justify-center overflow-visible">
-                    <img
-                      src={chibiIdleUrl(slot.chibiId)}
-                      alt=""
-                      className={`h-[60px] w-[56px] object-contain object-bottom drop-shadow-[0_3px_6px_rgba(0,0,0,0.9)] transition-[transform,filter] duration-150 ${
-                        disabled
-                          ? 'brightness-[0.55] grayscale-[70%]'
-                          : 'group-hover:-translate-y-0.5'
-                      }`}
-                    />
-                    {shatter.stacks > 0 && (
-                      <span
-                        className={`ctr-font-mono absolute top-1 left-0 inline-flex items-center border border-[#06070b] px-1.5 py-[3px] text-[7px] leading-none font-black shadow-[1px_1px_0_#06070b] ${
-                          disabled ? 'bg-slate-700 text-slate-300' : 'bg-[#ff1e5a] text-white'
-                        }`}
-                      >
-                        ×{shatter.stacks}
-                      </span>
-                    )}
-                  </span>
-
-                  {/* Crisp Chibi Name + Stat + Tag-In Pill */}
-                  <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <span
-                        className={`ns-font-comic truncate text-[9.5px] leading-none tracking-normal uppercase ${
-                          disabled ? 'text-slate-400' : 'text-white'
-                        }`}
-                      >
-                        {def.name}
-                      </span>
-                      <span
-                        className={`ctr-font-mono shrink-0 text-[10px] leading-none font-black ${
-                          disabled ? 'text-slate-600' : 'text-white/55'
-                        }`}
-                      >
-                        {dirArrow}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1">
-                      <span
-                        className={`ctr-font-mono inline-flex shrink-0 items-center px-1.5 py-[3px] text-[7px] leading-none font-black uppercase ${
-                          disabled ? 'bg-slate-700 text-slate-300' : 'text-[#06070b]'
-                        }`}
-                        style={disabled ? undefined : { backgroundColor: STAT_HEX[def.archetype] }}
-                      >
-                        {def.archetype}
-                      </span>
-                      <span
-                        className={`ctr-font-mono inline-flex min-w-0 items-center gap-0.5 truncate -skew-x-8 border border-[#06070b] px-1.5 py-[3px] text-[7.5px] leading-none font-black uppercase shadow-[1.5px_1.5px_0_#06070b] ${
-                          disabled
-                            ? 'bg-[#1a2030] text-slate-400'
-                            : isCross
-                              ? 'bg-[#00e5ff] text-[#06070b]'
-                              : combat.switchCost === 0
-                                ? 'bg-[#f3e600] text-[#06070b]'
-                                : 'bg-[#1a2238] text-slate-100'
-                        }`}
-                      >
-                        <span className="inline-flex skew-x-8 items-center gap-0.5 truncate">
-                          {disabled ? (
-                            <>
-                              <ShibuyaBoltIcon className="h-2.5 w-2.5 text-slate-500" />
-                              <span>{combat.switchCost} AP</span>
-                            </>
-                          ) : isCross ? (
-                            <>
-                              <ShibuyaBoltIcon className="h-2.5 w-2.5 text-[#06070b]" />
-                              <span>CROSS!</span>
-                            </>
-                          ) : combat.switchCost === 0 ? (
-                            <>
-                              <ShibuyaSwapIcon className="h-2.5 w-2.5 text-[#06070b]" />
-                              <span>FREE</span>
-                            </>
-                          ) : (
-                            <>
-                              <ShibuyaBoltIcon className="h-2.5 w-2.5 text-[#f3e600]" />
-                              <span>{combat.switchCost} AP</span>
-                            </>
-                          )}
-                        </span>
-                      </span>
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+        {/* Lower Arena (Mobile Only): Active Buffs + 2 Pop-Out Chibi Tag-In Cards; on Desktop this sits inside Left Wing of bottom bar! */}
+        <div className="desktop:hidden">
+          <BenchSwapCards
+            combat={combat}
+            benchSlotIndices={benchSlotIndices}
+            canSwitchAny={canSwitchAny}
+            actionLocked={battleUi.actionLocked}
+            crossSwapReady={crossSwapReady}
+            chibiSwipeTargetIdx={chibiSwipeTargetIdx}
+            isSlotCrossReady={isSlotCrossReady}
+            hasPlayerStatuses={hasPlayerStatuses}
+            playerStatusesOpen={playerStatusesOpen}
+            onTogglePlayerStatuses={() => setPlayerStatusesOpen((cur) => !cur)}
+            onSwitchSlot={controller.switchSlot}
+          />
         </div>
       </div>
 
-      {/* ── Compact 3-Layer Command Dock (AP+Combo Strip -> 1-Row Spotlight Swipe Carousel -> Adaptive Footer) ── */}
-      <section className="pointer-events-auto relative mt-auto flex flex-col">
+      {/* ── Command Dock: Mobile = 3-Layer Stack | Desktop = Sleek Edge-to-Edge 3-Column Bottom Rail ── */}
+      <section className="pointer-events-auto relative mt-auto flex flex-col desktop:w-full desktop:max-w-none">
         {/* Full Skill Detail Drawer (on long-press or `i` button) */}
         {inspectedSlot && inspectedDef && inspectedPreview && (
-          <div className="jm-pop-in absolute inset-x-1 bottom-full z-40 mb-1.5 flex h-[126px] flex-col border-2 border-white bg-[#090b10]/96 px-3 py-2.5 shadow-[4px_4px_0_#f3e600]">
+          <div className="jm-pop-in absolute inset-x-1 bottom-full z-40 mb-1.5 flex h-[126px] flex-col border-2 border-white bg-[#090b10]/96 px-3 py-2.5 shadow-[4px_4px_0_#f3e600] desktop:left-1/2 desktop:right-auto desktop:w-[540px] desktop:-translate-x-1/2">
             <div className="flex shrink-0 items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="ns-font-comic truncate text-[13px] tracking-wide text-white">{inspectedDef.name}</div>
@@ -1584,7 +1636,7 @@ export function BattleHudScreen({
         {fleeConfirmOpen && fleePreview.allowed && (
           <div
             data-combat-hotkey-block="true"
-            className="jm-pop-in absolute inset-x-1 bottom-full z-40 mb-1.5 flex items-center justify-between gap-2 border-2 border-[#ff1e6e] bg-[#160710]/96 px-3 py-2 text-white shadow-[3px_3px_0_#070709]"
+            className="jm-pop-in absolute inset-x-1 bottom-full z-40 mb-1.5 flex items-center justify-between gap-2 border-2 border-[#ff1e6e] bg-[#160710]/96 px-3 py-2 text-white shadow-[3px_3px_0_#070709] desktop:left-1/2 desktop:right-auto desktop:w-[460px] desktop:-translate-x-1/2"
           >
             <div className="min-w-0 text-[9.5px] leading-snug">
               <div className="ns-font-comic text-[11px] text-[#ff1e6e] uppercase">TACTICAL ESCAPE?</div>
@@ -1617,11 +1669,11 @@ export function BattleHudScreen({
 
         <ShibuyaDeck
           accentColor={lowHp ? '#ff1e5a' : turnSpent ? '#ff1e5a' : '#f3e600'}
-          className="!overflow-x-clip !overflow-y-visible"
-          innerClassName="gap-1.5 !pt-1.5 !pb-2"
+          className="!overflow-x-clip !overflow-y-visible desktop:!mx-0 desktop:!mb-0 desktop:!border-x-0 desktop:!border-b-0 desktop:!border-t-2 desktop:!border-t-white/80 desktop:!bg-[#070910]/94 desktop:!shadow-[0_-10px_28px_rgba(0,0,0,0.88)]"
+          innerClassName="gap-1.5 !pt-1.5 !pb-2 desktop:mx-auto desktop:grid desktop:w-full desktop:max-w-[1160px] desktop:grid-cols-[242px_minmax(0,1fr)_212px] desktop:items-stretch desktop:gap-x-3 desktop:gap-y-1.5 desktop:!px-4 desktop:!py-2"
         >
-          {/* Layer 0: Ultra-Slim 1-Line Hero Vitals + Utilities Strip (frees entire arena width for BIG Chibi cards!) */}
-          <div className="shb-hero-vitals-inline flex items-center gap-1.5">
+          {/* Left Wing Row 1 (Desktop) / Layer 0 (Mobile): Hero Vitals + Utilities Strip */}
+          <div className="shb-hero-vitals-inline flex items-center gap-1.5 desktop:col-start-1 desktop:row-start-1">
             <span
               className="ns-font-comic max-w-[116px] shrink-0 truncate text-[10.5px] leading-none tracking-wide text-white uppercase"
               data-active-hero-name="true"
@@ -1668,7 +1720,7 @@ export function BattleHudScreen({
                   type="button"
                   aria-label="Tactical Flee"
                   onClick={() => setFleeConfirmOpen((cur) => !cur)}
-                  className={`ctr-touch-expand ctr-font-mono inline-flex h-[18px] -skew-x-10 items-center justify-center border px-1.5 text-[7px] leading-none font-black uppercase transition ${
+                  className={`ctr-touch-expand ctr-font-mono inline-flex h-[18px] -skew-x-10 items-center justify-center border px-1.5 text-[7px] leading-none font-black uppercase transition desktop:h-[22px] desktop:px-2 desktop:text-[8px] ${
                     fleeConfirmOpen
                       ? 'border-white bg-[#ff1e5a] text-white'
                       : 'border-rose-400/60 bg-[#1a0b14] text-rose-300 hover:border-rose-300 hover:text-white'
@@ -1677,7 +1729,7 @@ export function BattleHudScreen({
                   <span className="skew-x-10">FLEE</span>
                 </button>
               )}
-              <span className="ctr-font-mono inline-flex h-[18px] -skew-x-10 items-center justify-center border border-white/30 bg-[#101624] px-1.5 text-[7.5px] leading-none font-black text-slate-200">
+              <span className="ctr-font-mono inline-flex h-[18px] -skew-x-10 items-center justify-center border border-white/30 bg-[#101624] px-1.5 text-[7.5px] leading-none font-black text-slate-200 desktop:h-[22px] desktop:text-[8.5px]">
                 <span className="skew-x-10">T{combat.turn}</span>
               </span>
               <button
@@ -1685,7 +1737,7 @@ export function BattleHudScreen({
                 aria-label="Skill details"
                 aria-pressed={inspectIdx !== null}
                 onClick={() => setInspectIdx((cur) => (cur !== null ? null : safeFocusedIdx))}
-                className={`ctr-touch-expand ctr-font-mono inline-flex h-[18px] w-[19px] -skew-x-10 items-center justify-center border text-[8.5px] leading-none font-black italic transition ${
+                className={`ctr-touch-expand ctr-font-mono inline-flex h-[18px] w-[19px] -skew-x-10 items-center justify-center border text-[8.5px] leading-none font-black italic transition desktop:h-[22px] desktop:w-[22px] desktop:text-[9.5px] ${
                   inspectIdx !== null
                     ? 'border-black bg-[#f3e600] text-[#06070b]'
                     : 'border-[#00e5ff]/60 bg-[#091826] text-[#00e5ff] hover:border-[#f3e600] hover:text-[#f3e600]'
@@ -1696,8 +1748,26 @@ export function BattleHudScreen({
             </div>
           </div>
 
-          {/* Layer 1: Slim Resource & Coaching Strip (AP Orb + Pips | Plain Combo Coach) */}
-          <div className="flex items-center gap-1.5">
+          {/* Left Wing Row 2 (Desktop Only): Squad Bench Tag-In + Active Player Buffs */}
+          <div className="hidden desktop:col-start-1 desktop:row-start-2 desktop:flex desktop:flex-col desktop:justify-end">
+            <BenchSwapCards
+              combat={combat}
+              benchSlotIndices={benchSlotIndices}
+              canSwitchAny={canSwitchAny}
+              actionLocked={battleUi.actionLocked}
+              crossSwapReady={crossSwapReady}
+              chibiSwipeTargetIdx={chibiSwipeTargetIdx}
+              isSlotCrossReady={isSlotCrossReady}
+              hasPlayerStatuses={hasPlayerStatuses}
+              playerStatusesOpen={playerStatusesOpen}
+              onTogglePlayerStatuses={() => setPlayerStatusesOpen((cur) => !cur)}
+              onSwitchSlot={controller.switchSlot}
+              compact
+            />
+          </div>
+
+          {/* Center Wing Row 1 (Desktop) / Layer 1 (Mobile): AP Pips + Combo Coach Strip */}
+          <div className="flex items-center gap-1.5 desktop:col-start-2 desktop:row-start-1">
             <ShibuyaApPips ap={combat.ap} />
 
             <div data-tutorial-target="combo-plate" className="min-w-0 flex-1">
@@ -1709,11 +1779,15 @@ export function BattleHudScreen({
             </div>
           </div>
 
-          {/* Layer 2: 1-Row Center-Spotlight Skill Carousel (Swipe ←/→ Browse · Swipe ↑ or Tap Center Cast) */}
-          <div className={`flex flex-col items-center ${cardDragAxis === 'vertical' ? 'relative z-30' : ''}`}>
+          {/* Center Wing Row 2 (Desktop) / Layer 2 (Mobile): 4-Card Row on Desktop | Spotlight Carousel on Mobile */}
+          <div
+            className={`flex flex-col items-center desktop:col-start-2 desktop:row-start-2 desktop:items-stretch desktop:justify-end ${
+              cardDragAxis === 'vertical' ? 'relative z-30' : ''
+            }`}
+          >
             <div
               data-skill-carousel="true"
-              className="relative h-[98px] w-full overflow-visible"
+              className="relative h-[98px] w-full overflow-visible desktop:grid desktop:h-auto desktop:grid-cols-4 desktop:gap-2"
               style={{ touchAction: 'none' }}
             >
               {combat.skills.map((slot, idx) => {
@@ -1787,7 +1861,7 @@ export function BattleHudScreen({
                     onPointerMove={handleCarouselPointerMove}
                     onPointerUp={handleCarouselPointerEnd}
                     onPointerCancel={handleCarouselPointerEnd}
-                    className="absolute top-0 left-1/2 w-[196px]"
+                    className="desktop:!static desktop:!w-full desktop:!transform-none desktop:!opacity-100 desktop:!filter-none desktop:!pointer-events-auto absolute top-0 left-1/2 w-[196px]"
                     style={{
                       transform: `translate3d(calc(-50% + ${Math.round(translateX)}px), ${Math.round(translateY)}px, 0) scale(${scale})`,
                       zIndex: isCenter ? 20 : isBack ? 1 : 10,
@@ -1806,6 +1880,7 @@ export function BattleHudScreen({
                       apTaxed={apTaxed}
                       coachTag={coachTag}
                       coachTone={coachTone}
+                      hotkey={(['Q', 'W', 'A', 'S'] as const)[idx]}
                       icon={
                         <SkillIcon
                           skillId={slot.skillId}
@@ -1830,8 +1905,8 @@ export function BattleHudScreen({
               })}
             </div>
 
-            {/* 4 Quick-Tap Dot Indicators under Carousel */}
-            <div className="mt-1 flex items-center justify-center gap-2" role="tablist" aria-label="Skill cards">
+            {/* 4 Quick-Tap Dot Indicators under Carousel (Mobile Only) */}
+            <div className="mt-1 flex items-center justify-center gap-2 desktop:hidden" role="tablist" aria-label="Skill cards">
               {combat.skills.map((slot, idx) => {
                 const def = getSkillById(slot.skillId);
                 const active = idx === safeFocusedIdx;
@@ -1864,13 +1939,13 @@ export function BattleHudScreen({
             </div>
           </div>
 
-          {/* Layer 3: Adaptive Footer Bar — Live-Damage STRIKE + Smart-Pulse END TURN */}
-          <div className="grid grid-cols-[1.35fr_1fr] gap-2 px-0.5 pt-0.5">
+          {/* Right Wing (Desktop) / Layer 3 (Mobile): Live-Damage STRIKE + Smart-Pulse END TURN */}
+          <div className="grid grid-cols-[1.35fr_1fr] gap-2 px-0.5 pt-0.5 desktop:col-start-3 desktop:row-start-1 desktop:row-span-2 desktop:flex desktop:flex-col desktop:justify-end desktop:gap-2 desktop:px-0 desktop:pt-0">
             <ShibuyaCtaButton
               variant="yellow"
               disabled={!canBasic || battleUi.actionLocked}
               onClick={controller.basicAttack}
-              className="h-[36px] px-2.5"
+              className="h-[36px] px-2.5 desktop:h-[56px]"
             >
               <span className="flex w-full items-center justify-between gap-1.5">
                 <span className="flex min-w-0 items-center gap-1.5">
@@ -1883,9 +1958,14 @@ export function BattleHudScreen({
                     STRIKE · {basicPreview.damage} DMG
                   </span>
                 </span>
-                <span className="ctr-font-mono inline-flex shrink-0 items-center gap-0.5 bg-[#06070b] px-1.5 py-[3px] text-[8px] leading-none font-black text-[#f3e600]">
-                  <ShibuyaBoltIcon className="h-2.5 w-2.5 text-[#f3e600]" />
-                  <span>1</span>
+                <span className="flex shrink-0 items-center gap-1">
+                  <kbd className="ctr-keycap hidden !border-[#06070b] !bg-[#06070b]/90 !px-1 !py-[1.5px] !text-[7px] !text-[#f3e600] desktop:inline-flex">
+                    SPACE
+                  </kbd>
+                  <span className="ctr-font-mono inline-flex shrink-0 items-center gap-0.5 bg-[#06070b] px-1.5 py-[3px] text-[8px] leading-none font-black text-[#f3e600]">
+                    <ShibuyaBoltIcon className="h-2.5 w-2.5 text-[#f3e600]" />
+                    <span>1</span>
+                  </span>
                 </span>
               </span>
             </ShibuyaCtaButton>
@@ -1896,15 +1976,20 @@ export function BattleHudScreen({
               data-tutorial-target="end-turn"
               disabled={battleUi.actionLocked}
               onClick={controller.endTurn}
-              className={`h-[36px] px-3 ${turnSpent && !battleUi.actionLocked ? 'shb-endturn-pulse' : ''}`}
+              className={`h-[36px] px-3 desktop:h-[44px] ${turnSpent && !battleUi.actionLocked ? 'shb-endturn-pulse' : ''}`}
             >
-              <span
-                className={`ns-font-comic flex items-center gap-1 whitespace-nowrap text-[11.5px] leading-none tracking-[0.06em] uppercase ${
-                  turnSpent ? 'text-white' : 'text-slate-200'
-                }`}
-              >
-                END TURN
-                <span className={turnSpent ? 'text-[#f3e600]' : 'text-slate-400'}>›</span>
+              <span className="flex w-full items-center justify-between gap-1.5 desktop:justify-center">
+                <span
+                  className={`ns-font-comic flex items-center gap-1 whitespace-nowrap text-[11.5px] leading-none tracking-[0.06em] uppercase ${
+                    turnSpent ? 'text-white' : 'text-slate-200'
+                  }`}
+                >
+                  END TURN
+                  <span className={turnSpent ? 'text-[#f3e600]' : 'text-slate-400'}>›</span>
+                </span>
+                <kbd className="ctr-keycap hidden !px-1.5 !py-[1.5px] !text-[7.5px] desktop:inline-flex">
+                  E
+                </kbd>
               </span>
             </ShibuyaCtaButton>
           </div>

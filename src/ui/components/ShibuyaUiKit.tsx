@@ -1130,6 +1130,7 @@ export function ShibuyaSpotlightSkillCard({
   canCast,
   dimmed,
   actionLocked,
+  hotkey,
   ariaLabel,
   onClick,
 }: {
@@ -1150,6 +1151,7 @@ export function ShibuyaSpotlightSkillCard({
   canCast: boolean;
   dimmed: boolean;
   actionLocked: boolean;
+  hotkey?: string;
   ariaLabel: string;
   onClick?: () => void;
 }) {
@@ -1192,42 +1194,44 @@ export function ShibuyaSpotlightSkillCard({
       type="button"
       aria-label={ariaLabel}
       onClick={onClick}
-      className={`shb-spotlight-card relative flex h-[96px] w-full flex-col justify-between overflow-hidden text-left select-none ${
+      className={`shb-spotlight-card relative flex h-[96px] w-full flex-col justify-between overflow-hidden text-left select-none desktop:h-[94px] ${
         actionLocked ? 'cursor-wait brightness-90' : ''
       } ${swipeCastReady ? 'shb-swipe-cast-ready' : ''}`}
       style={glowStyle}
     >
-      {/* Top Row: Skill Name + Crisp AP Cost Pill */}
-      <div className="relative z-10 flex w-full items-center justify-between gap-1.5 border-b border-white/12 bg-[#0a0d17] px-2 py-1">
+      {/* Top Row: Skill Name + Crisp AP Cost Pill (hotkey moves to bottom-right on desktop so title never clips!) */}
+      <div className="relative z-10 flex w-full items-center justify-between gap-1 border-b border-white/12 bg-[#0a0d17] px-2 py-1 desktop:px-2">
         <span
-          className={`ns-font-comic min-w-0 truncate text-[10.5px] leading-none tracking-wide uppercase ${
+          className={`ns-font-comic min-w-0 truncate text-[10.5px] leading-none tracking-wide uppercase desktop:text-[10px] ${
             dimmed ? 'text-slate-400' : 'text-white'
           }`}
         >
           {name}
         </span>
-        <span
-          className={`ctr-font-mono inline-flex shrink-0 items-center gap-0.5 -skew-x-10 border border-[#06070b] px-1.5 py-[3px] text-[8.5px] leading-none font-black shadow-[1.5px_1.5px_0_#06070b] ${
-            apTaxed
-              ? 'bg-[#ff1e5a] text-white'
-              : canCast
-                ? 'bg-[#f3e600] text-[#06070b]'
-                : 'bg-[#1c2233] text-slate-400'
-          }`}
-        >
-          <span className="inline-flex skew-x-10 items-center gap-0.5">
-            <ShibuyaBoltIcon
-              className={`h-2.5 w-2.5 ${apTaxed ? 'text-[#f3e600]' : canCast ? 'text-[#06070b]' : 'text-slate-400'}`}
-            />
-            <span>{apLabel}</span>
+        <span className="flex shrink-0 items-center gap-1">
+          <span
+            className={`ctr-font-mono inline-flex shrink-0 items-center gap-0.5 -skew-x-10 border border-[#06070b] px-1.5 py-[3px] text-[8.5px] leading-none font-black shadow-[1.5px_1.5px_0_#06070b] ${
+              apTaxed
+                ? 'bg-[#ff1e5a] text-white'
+                : canCast
+                  ? 'bg-[#f3e600] text-[#06070b]'
+                  : 'bg-[#1c2233] text-slate-400'
+            }`}
+          >
+            <span className="inline-flex skew-x-10 items-center gap-0.5">
+              <ShibuyaBoltIcon
+                className={`h-2.5 w-2.5 ${apTaxed ? 'text-[#f3e600]' : canCast ? 'text-[#06070b]' : 'text-slate-400'}`}
+              />
+              <span>{apLabel}</span>
+            </span>
           </span>
         </span>
       </div>
 
       {/* Middle Row: Skill Icon + Clear Metric & Effect Line */}
-      <div className="relative z-10 flex min-h-0 flex-1 items-center gap-2 px-2 py-1">
+      <div className="relative z-10 flex min-h-0 flex-1 items-center gap-2 px-2 py-1 desktop:gap-1.5 desktop:px-2">
         <span
-          className="relative flex h-[40px] w-[40px] shrink-0 items-center justify-center border-2 bg-[#070910] shadow-[2px_2px_0_#06070b]"
+          className="relative flex h-[40px] w-[40px] shrink-0 items-center justify-center border-2 bg-[#070910] shadow-[2px_2px_0_#06070b] desktop:h-[36px] desktop:w-[36px]"
           style={{ borderColor: isJammed ? '#e879f9' : onCd || dimmed ? 'rgba(148,163,184,0.38)' : `${accentHex}cc` }}
         >
           <span className={isJammed || onCd || dimmed ? 'opacity-28 grayscale' : ''}>{icon}</span>
@@ -1240,7 +1244,7 @@ export function ShibuyaSpotlightSkillCard({
 
         <div className="flex min-w-0 flex-1 flex-col justify-center">
           <div
-            className={`ctr-font-mono truncate text-[12.5px] leading-tight font-black ${
+            className={`ctr-font-mono truncate text-[12.5px] leading-tight font-black desktop:text-[11.5px] ${
               isJammed ? 'text-[#f0abfc]' : dimmed ? 'text-slate-300' : 'text-white'
             }`}
           >
@@ -1248,7 +1252,7 @@ export function ShibuyaSpotlightSkillCard({
           </div>
           {(isJammed || onCd || effectLine) && (
             <div
-              className={`mt-0.5 line-clamp-1 text-[8.5px] leading-tight font-semibold ${
+              className={`mt-0.5 line-clamp-1 text-[8.5px] leading-tight font-semibold desktop:text-[8.5px] ${
                 dimmed ? 'text-slate-400' : 'text-slate-200'
               }`}
             >
@@ -1258,7 +1262,7 @@ export function ShibuyaSpotlightSkillCard({
         </div>
       </div>
 
-      {/* Bottom Row: Plain Coaching Badge + Minimal Release/Swipe Cue */}
+      {/* Bottom Row: Plain Coaching Badge + Desktop Hotkey / Mobile Swipe Cue */}
       <div className="relative z-10 flex w-full items-center justify-between gap-1 px-2 pb-1.5">
         {coachTag ? (
           <span
@@ -1275,9 +1279,15 @@ export function ShibuyaSpotlightSkillCard({
           </span>
         )}
 
+        {hotkey && (
+          <kbd className="ctr-keycap hidden !h-[15px] !min-w-[15px] !px-1 !text-[7.5px] desktop:inline-flex">
+            {hotkey}
+          </kbd>
+        )}
+
         {isCenter && canCast && !actionLocked && (
           <span
-            className={`ctr-font-mono shrink-0 text-[8px] leading-none font-black uppercase ${
+            className={`ctr-font-mono shrink-0 text-[8px] leading-none font-black uppercase desktop:hidden ${
               swipeCastReady ? 'text-[#f3e600]' : 'text-slate-400'
             }`}
           >

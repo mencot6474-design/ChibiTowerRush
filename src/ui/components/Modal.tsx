@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { soundFx } from '../../game/SoundFx';
 
 const FOCUSABLE_SELECTOR = [
   'button:not([disabled])',
@@ -52,6 +53,7 @@ export function useModalFocusTrap(
         if (!closeOnEscapeRef.current || !onCloseRef.current) return;
         e.preventDefault();
         e.stopImmediatePropagation();
+        soundFx.playUiBack();
         onCloseRef.current();
         return;
       }

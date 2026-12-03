@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { soundFx } from '../game/SoundFx';
 import type { GameController, LobbyTab } from './GameStore';
 import { LOBBY_TAB_ORDER, LobbyTabTransition } from './components/LobbyTabTransition';
 import { RelicOfferModal } from './components/RelicOfferModal';
@@ -16,6 +17,15 @@ import { SoulPartsScreen } from './screens/SoulPartsScreen';
 import { TowerLobbyScreen } from './screens/TowerLobbyScreen';
 import { UnitsScreen } from './screens/UnitsScreen';
 
+const PHASE_WIPE_THEME: Record<string, { label: string; primary: string; secondary: string; text: string }> = {
+  combat: { label: 'ENGAGE', primary: '#ff1e5a', secondary: '#f3e600', text: '#ffffff' },
+  picker: { label: 'ADVANCE', primary: '#00e5ff', secondary: '#f3e600', text: '#070709' },
+  shop: { label: 'BLACK MARKET', primary: '#f3e600', secondary: '#ff1e5a', text: '#070709' },
+  rest: { label: 'SANCTUARY', primary: '#34d399', secondary: '#00e5ff', text: '#070709' },
+  reward: { label: 'LOOT', primary: '#f3e600', secondary: '#00e5ff', text: '#070709' },
+  lobby: { label: 'BASE', primary: '#00e5ff', secondary: '#ff1e5a', text: '#070709' },
+};
+
 export function App({ controller }: { controller: GameController }) {
   const snap = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const currentTab = snap.lobbyUi.tab;
@@ -25,6 +35,41 @@ export function App({ controller }: { controller: GameController }) {
     dir: 1 | -1;
     tab: LobbyTab;
   }>({ key: 0, dir: 1, tab: currentTab });
+
+  const stagePhaseKey = snap.run ? snap.run.phase : 'lobby';
+  const prevStagePhaseRef = useRef<string>(stagePhaseKey);
+  const [phaseWipe, setPhaseWipe] = useState<{ key: number; phase: string }>({ key: 0, phase: stagePhaseKey });
+
+  useEffect(() => {
+    if (prevStagePhaseRef.current === stagePhaseKey) return;
+    const prev = prevStagePhaseRef.current;
+    prevStagePhaseRef.current = stagePhaseKey;
+    if (snap.settings.reducedMotion) return;
+    // Play slash transition on major mode shifts (lobby <-> run phases, picker <-> combat/shop/reward)
+    if (prev === 'lobby' || stagePhaseKey === 'lobby' || stagePhaseKey === 'combat' || prev === 'combat') {
+      setPhaseWipe((cur) => ({ key: cur.key + 1, phase: stagePhaseKey }));
+      const timer = window.setTimeout(() => {
+        setPhaseWipe((cur) => (cur.phase === stagePhaseKey ? { ...cur, key: 0 } : cur));
+      }, 300);
+      return () => window.clearTimeout(timer);
+    }
+  }, [stagePhaseKey, snap.settings.reducedMotion]);
+
+  useEffect(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      const btn = target?.closest('button');
+      if (!btn || (btn as HTMLButtonElement).disabled) return;
+      if (btn.closest('nav') || btn.closest('[data-skill-carousel]') || btn.closest('.shb-deck')) return;
+      if (btn.getAttribute('aria-label')?.startsWith('Close')) {
+        soundFx.playUiBack();
+      } else {
+        soundFx.playUiTap();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, { passive: true });
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, []);
 
   useEffect(() => {
     if (snap.run) {
@@ -127,9 +172,45 @@ export function App({ controller }: { controller: GameController }) {
     );
   }
 
+  const wipeTheme = PHASE_WIPE_THEME[phaseWipe.phase] ?? {
+    label: phaseWipe.phase.toUpperCase(),
+    primary: '#00e5ff',
+    secondary: '#f3e600',
+    text: '#070709',
+  };
+
   return (
     <>
       {content}
+      {phaseWipe.key > 0 && !snap.settings.reducedMotion && (
+        <div
+          key={`phase-wipe-${phaseWipe.key}`}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-[45] overflow-hidden"
+        >
+          <div className="ns-slash-blade ns-slash-blade-next" style={{ background: wipeTheme.secondary }} />
+          <div className="ns-slash-ribbon ns-slash-ribbon-next" style={{ backgroundColor: wipeTheme.primary }}>
+            <div className="ns-slash-hazard-edge" />
+          </div>
+          <div className="absolute inset-0 flex items-center justify-center">
+            <div
+              className="ns-slash-wordmark ns-slash-word-next"
+              style={{
+                backgroundColor: wipeTheme.primary,
+                borderColor: '#070709',
+                boxShadow: `5px 5px 0 ${wipeTheme.secondary}`,
+              }}
+            >
+              <span
+                className="ns-font-comic block px-5 py-1 text-[24px] leading-none font-black tracking-[0.12em] italic uppercase"
+                style={{ color: wipeTheme.text }}
+              >
+                {wipeTheme.label}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
       <RelicOfferModal run={snap.run} controller={controller} />
       {snap.settings.open && (
         <Suspense fallback={null}>

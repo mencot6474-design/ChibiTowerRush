@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant desktop (@media (min-width: 900px) and (orientation: landscape));
 
 :root {
   --ctr-font-ui: 'Exo 2', system-ui, -apple-system, sans-serif;
@@ -67,11 +68,11 @@ canvas {
     linear-gradient(180deg, #0b0f17 0%, #06080c 100%);
 }
 
-/* Neo-Tactical 9:16 Carbon Industrial Outer Shell */
+/* Full-bleed Native Widescreen Viewport Shell */
 .ctr-desktop-chrome {
   position: fixed;
   inset: 0;
-  z-index: 1;
+  z-index: 2;
   pointer-events: none;
   overflow: hidden;
 }
@@ -88,21 +89,36 @@ canvas {
 }
 
 @media (min-width: 900px) and (orientation: landscape) {
-  .ctr-desktop-frame {
-    display: flex;
+  .ctr-desktop-chrome {
+    display: none;
   }
 
   .ctr-stage-shell:not(.ctr-stage-shell-scaled) {
-    max-width: min(100vw, 560px, calc(100dvh * 11.6 / 16));
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+  }
+
+  .ns-label-tag,
+  .ns-stage-caption,
+  .ns-stat-chip {
+    font-size: 9.5px;
   }
 }
 
 .ctr-desktop-scrim {
   background:
-    radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px) 0 0 / 8px 8px,
-    radial-gradient(circle at 15% 22%, rgba(0, 229, 255, 0.14) 0%, transparent 42%),
-    radial-gradient(circle at 86% 78%, rgba(255, 30, 90, 0.14) 0%, transparent 44%),
-    linear-gradient(180deg, rgba(6, 8, 14, 0.72) 0%, rgba(5, 7, 12, 0.86) 100%);
+    radial-gradient(circle at 50% 50%, transparent 32%, rgba(5, 7, 12, 0.56) 100%),
+    linear-gradient(
+      90deg,
+      rgba(5, 7, 12, 0.68) 0%,
+      rgba(5, 7, 12, 0.24) 24%,
+      transparent 36%,
+      transparent 64%,
+      rgba(5, 7, 12, 0.24) 76%,
+      rgba(5, 7, 12, 0.68) 100%
+    );
 }
 
 .ctr-desktop-center-gap {
@@ -140,21 +156,23 @@ canvas {
     0 0 18px rgba(243, 230, 0, 0.22);
 }
 
-.ctr-keycap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 19px;
-  height: 19px;
-  padding: 0 4px;
-  border: 1.5px solid rgba(255, 255, 255, 0.72);
-  background: #141929;
-  color: #f3e600;
-  font-family: var(--ctr-font-mono);
-  font-size: 8.5px;
-  font-weight: 900;
-  line-height: 1;
-  box-shadow: 1.5px 1.5px 0 #050608;
+@layer components {
+  .ctr-keycap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 4px;
+    border: 1.5px solid rgba(255, 255, 255, 0.72);
+    background: #141929;
+    color: #f3e600;
+    font-family: var(--ctr-font-mono);
+    font-size: 8.5px;
+    font-weight: 900;
+    line-height: 1;
+    box-shadow: 1.5px 1.5px 0 #050608;
+  }
 }
 
 @media (max-height: 580px) {
@@ -173,12 +191,8 @@ canvas {
   height: 100%;
   max-width: min(100vw, 450px, calc(100dvh * 9 / 16));
   max-height: min(100dvh, 936px);
-  overflow: clip;
-  background: var(--nt-bg);
-  border: 2px solid rgba(255, 255, 255, 0.16);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 24px 72px rgba(0, 0, 0, 0.94);
+  overflow: visible;
+  background: transparent;
 }
 
 .ctr-stage-shell.ctr-stage-shell-scaled {
@@ -189,8 +203,9 @@ canvas {
 }
 
 .ctr-pixi-root {
-  position: absolute;
+  position: fixed;
   inset: 0;
+  z-index: 0;
   width: 100%;
   height: 100%;
 }
@@ -269,6 +284,11 @@ canvas {
 .ctr-hud-root button,
 .ctr-hud-root .pointer-events-auto {
   pointer-events: auto;
+}
+
+.ctr-hud-root :is(button, [href], input, select, [tabindex]):focus-visible {
+  outline: 2px solid #00e5ff;
+  outline-offset: 2px;
 }
 
 .ctr-font-display {
@@ -2614,10 +2634,9 @@ canvas {
 }
 
 .ns-stage-bottom-deck {
-  background: linear-gradient(180deg, rgba(10, 12, 20, 0.9) 0%, rgba(7, 8, 13, 0.97) 100%);
+  background: linear-gradient(180deg, rgba(10, 12, 20, 0.94) 0%, rgba(7, 8, 13, 0.98) 100%);
   border-top: 2.5px solid #ffffff;
   box-shadow: 0 -8px 26px rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(5px);
 }
 
 /* Signature GPU-only Foil Sweeps for ★6 OVERLORD & ★7 APEX cards */

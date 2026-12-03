@@ -67,9 +67,9 @@ export function RunTopBar({
   );
 
   return (
-    <div className="shb-top-scrim pointer-events-none relative z-20 flex shrink-0 flex-col gap-1.5 px-2 pt-1.5 pb-2">
+    <div className="shb-top-scrim pointer-events-none relative z-20 flex shrink-0 flex-col gap-1.5 px-2 pt-1.5 pb-2 desktop:px-6 desktop:pt-2.5">
       {/* Row 1: Uniform 30px Top Telemetry Bar */}
-      <header className="pointer-events-auto flex items-center justify-between gap-1.5">
+      <header className="pointer-events-auto flex items-center justify-between gap-1.5 desktop:mx-auto desktop:w-full desktop:max-w-[1080px]">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           {/* Neo-Shibuya Armored Floor Emblem */}
           <div
@@ -93,7 +93,7 @@ export function RunTopBar({
           </div>
 
           {/* Unified Neo-Shibuya Slanted Currency Deck */}
-          <div className="tower-hud-currency h-[30px] min-w-0 flex-1 justify-around px-2.5">
+          <div className="tower-hud-currency h-[30px] min-w-0 flex-1 justify-around px-2.5 desktop:max-w-[360px]">
             <div className="ctr-font-mono flex w-full items-center justify-around gap-1.5 text-[9.5px] font-black leading-none">
               <span className="flex min-w-0 items-center gap-1 text-[#f3e600]">
                 <img
@@ -154,7 +154,7 @@ export function RunTopBar({
       {showVitals && (
         <section
           aria-label="Squad Status and Sector Progress"
-          className="shb-vitals-bar pointer-events-auto flex flex-col gap-1.5 px-2 py-1.5"
+          className="shb-vitals-bar pointer-events-auto flex flex-col gap-1.5 px-2 py-1.5 desktop:mx-auto desktop:w-full desktop:max-w-[780px]"
         >
           <div className="flex items-center gap-2">
             {/* Compact Squad Portraits — tap to inspect full loadout */}
@@ -271,7 +271,7 @@ export function RunTopBar({
           return null;
         }
         return (
-          <div className="pointer-events-auto flex w-full flex-wrap items-center gap-1 px-0.5">
+          <div className="pointer-events-auto flex w-full flex-wrap items-center gap-1 px-0.5 desktop:mx-auto desktop:max-w-[780px] desktop:justify-center">
             {pacts.length > 0 && (
               <SlantedButton
                 variant="crimson"
@@ -388,13 +388,13 @@ export function RunTopBar({
 
       {/* Row 4: Slim Docked Event Toast & Save Notice Alert */}
       {eventNotice && (
-        <div className="shb-toast pointer-events-none flex items-center gap-1.5 px-2.5 py-1">
+        <div className="shb-toast pointer-events-none flex items-center gap-1.5 px-2.5 py-1 desktop:mx-auto desktop:w-fit desktop:max-w-[620px] desktop:px-3.5 desktop:py-1.5">
           <img
             src={artUrl(ART_MANIFEST.uiKit.accentLightningYellow)}
-            className="h-3 w-3 shrink-0 object-contain"
+            className="h-3 w-3 shrink-0 object-contain desktop:h-3.5 desktop:w-3.5"
             alt=""
           />
-          <span className="ctr-font-mono min-w-0 truncate text-[9px] leading-none font-bold tracking-wide text-white">
+          <span className="ctr-font-mono min-w-0 truncate text-[9px] leading-none font-bold tracking-wide text-white desktop:text-[10.5px]">
             {eventNotice}
           </span>
         </div>
@@ -403,7 +403,7 @@ export function RunTopBar({
       {saveNotice && (
         <div
           role="alert"
-          className="pointer-events-auto flex items-center justify-between gap-2 border border-amber-400/70 bg-[#1a1208]/95 px-2.5 py-1 text-[9.5px] font-bold text-amber-200 shadow-[2px_2px_0_#070709]"
+          className="pointer-events-auto flex items-center justify-between gap-2 border border-amber-400/70 bg-[#1a1208]/95 px-2.5 py-1 text-[9.5px] font-bold text-amber-200 shadow-[2px_2px_0_#070709] desktop:mx-auto desktop:w-fit desktop:max-w-[620px]"
         >
           <span className="min-w-0 leading-tight">{saveNotice}</span>
           <button
@@ -543,7 +543,7 @@ export function LoadoutModal({
       zClass="z-30"
       ariaLabel="Loadout Inspector"
       dialogId="backpack"
-      dialogClassName="pop-comic-modal nt-modal-in flex h-[min(84%,560px)] max-h-[88%] w-full max-w-[366px] flex-col overflow-hidden p-0 pt-[7px] text-white"
+      dialogClassName="pop-comic-modal nt-modal-in flex h-[min(84%,560px)] max-h-[88%] w-full max-w-[366px] desktop:max-w-[780px] desktop:h-[min(88%,540px)] flex-col overflow-hidden p-0 pt-[7px] text-white"
     >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b-2 border-white/85 bg-[#07090f] px-3 py-2">
         <ShibuyaRibbon
@@ -957,11 +957,11 @@ export function RunMenuModal({
   return (
     <ModalBackdrop
       onClose={() => controller.toggleRunMenu(false)}
-      zClass="z-35"
+      zClass="z-40"
       paddingClass="p-3"
       ariaLabel="Mission Menu"
       dialogId="run-menu"
-      dialogClassName="pop-comic-modal nt-modal-in flex w-full max-w-[356px] flex-col overflow-hidden pt-[7px] text-white"
+      dialogClassName="pop-comic-modal nt-modal-in flex w-full max-w-[356px] desktop:max-w-[480px] flex-col overflow-hidden pt-[7px] text-white"
     >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b-2 border-white/85 bg-[#07090f] px-3 py-2">
         <div className="min-w-0">
@@ -1048,7 +1048,7 @@ export function RetreatConfirmModal({
       paddingClass="p-3"
       ariaLabel="Confirm Abort Run"
       dialogId="retreat"
-      dialogClassName="pop-comic-modal nt-modal-in flex w-full max-w-[356px] flex-col overflow-hidden pt-[7px] text-center text-white"
+      dialogClassName="pop-comic-modal nt-modal-in flex w-full max-w-[356px] desktop:max-w-[480px] flex-col overflow-hidden pt-[7px] text-center text-white"
     >
       <div className="flex flex-col items-center gap-0.5 border-b-2 border-white/85 bg-[#1a0710] px-3 py-2.5">
         <div className="ns-font-comic text-[15px] leading-none tracking-wider text-[#ff1e5a] uppercase">
@@ -1129,7 +1129,7 @@ export function SkillPickerModal({
                 : 'Select Skill to Overclock'
       }
       dialogId="skill-picker"
-      dialogClassName="pop-comic-modal nt-modal-in flex h-[min(80%,520px)] max-h-[86%] w-full max-w-[366px] flex-col overflow-hidden p-0 pt-[7px] text-white"
+      dialogClassName="pop-comic-modal nt-modal-in flex h-[min(80%,520px)] max-h-[86%] w-full max-w-[366px] desktop:max-w-[740px] desktop:h-[min(88%,540px)] flex-col overflow-hidden p-0 pt-[7px] text-white"
     >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b-2 border-white/85 bg-[#07090f] px-3 py-2">
         <ShibuyaRibbon

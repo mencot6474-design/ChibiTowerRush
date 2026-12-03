@@ -3,6 +3,7 @@ import {
   Assets,
   BitmapFont,
   BitmapText,
+  ColorMatrixFilter,
   Container,
   Graphics,
   Rectangle,
@@ -219,6 +220,9 @@ export class TowerPixiStage {
   private currentBackdropId = '';
   private currentMode: 'lobby' | 'sortie' | 'lobbyBg' | 'run' | 'combat' = 'lobby';
   private lobbyPreviewKey = '';
+  private lastLobbyTeamIds: readonly string[] = [];
+  private lastLobbyBackdropId = 'lobby-sanctum';
+  private wasDesktopWidescreen = false;
 
   private lobbySprites: Array<{ sprite: Sprite; baseScale: number; flipX: boolean }> = [];
   private playerSprite: Sprite | null = null;
@@ -226,6 +230,8 @@ export class TowerPixiStage {
   private playerTargetH = 122;
   private enemyTargetH = 136;
   private enemyMaxWidth = 185;
+  private enemyIsBoss = false;
+  private enemyIsElite = false;
   private shadowTexture: Texture | null = null;
   private glowTexture: Texture | null = null;
   private dotTexture: Texture | null = null;
@@ -311,9 +317,81 @@ export class TowerPixiStage {
   private stageRequestSeq = 0;
   private contextLostHandler: ((e: Event) => void) | null = null;
   private contextRestoredHandler: (() => void) | null = null;
+  private pointerMoveHandler: ((e: PointerEvent) => void) | null = null;
   private reducedMotion = false;
   private lastPlayedEventsRef: readonly CombatVisualEvent[] | null = null;
   private battleSpeed: 1 | 1.5 | 2 = 1;
+
+  private playerShadow: Sprite | null = null;
+  private enemyShadow: Sprite | null = null;
+  private lobbyShadows: Array<{
+    sprite: Sprite;
+    baseX: number;
+    baseY: number;
+    baseW: number;
+    baseH: number;
+    baseAlpha: number;
+  }> = [];
+  private enemyTelegraphSprite: Sprite | null = null;
+  private enemyTelegraphColor = 0xff1e5a;
+  private enemyTelegraphIntensity = 0;
+  private playerFlashFilter: ColorMatrixFilter | null = null;
+  private enemyFlashFilter: ColorMatrixFilter | null = null;
+  private pointerNormX = 0;
+  private pointerNormY = 0;
+  private smoothPointerX = 0;
+  private smoothPointerY = 0;
+  private cameraFocusX = 0;
+  private cameraFocusY = 0;
+
+  private isDesktopWidescreen(): boolean {
+    return Boolean(this.app && this.app.screen.width >= 900 && this.app.screen.width > this.app.screen.height);
+  }
+
+  private getVisibleWorldBounds(): { minX: number; maxX: number; effW: number } {
+    if (!this.app) return { minX: 0, maxX: LOGICAL_WIDTH, effW: LOGICAL_WIDTH };
+    const effW = this.app.screen.width / Math.max(0.01, this.baseWorldScale);
+    const halfExtra = Math.max(0, (effW - LOGICAL_WIDTH) * 0.5);
+    return { minX: -halfExtra, maxX: LOGICAL_WIDTH + halfExtra, effW };
+  }
+
+  private applyCombatSpriteMetrics(): void {
+    const desktop = this.isDesktopWidescreen();
+    this.playerTargetH = desktop ? 248 : 148;
+    const scaleBoost = desktop ? 1.56 : 1;
+    this.enemyTargetH = Math.round((this.enemyIsBoss ? 186 : this.enemyIsElite ? 168 : 154) * scaleBoost);
+    this.enemyMaxWidth = Math.round((this.enemyIsBoss ? 210 : 185) * scaleBoost);
+  }
+
+  private getCombatSpread(): number {
+    if (!this.isDesktopWidescreen()) return 0;
+    const { effW } = this.getVisibleWorldBounds();
+    return Math.min(185, Math.max(105, (effW - LOGICAL_WIDTH) * 0.22));
+  }
+
+  private getCombatPlayerX(): number {
+    return COMBAT_PLAYER_X - this.getCombatSpread();
+  }
+
+  private getCombatPlayerY(): number {
+    return this.isDesktopWidescreen() ? 444 : COMBAT_PLAYER_Y;
+  }
+
+  private getCombatEnemyX(): number {
+    return COMBAT_ENEMY_X + this.getCombatSpread();
+  }
+
+  private getCombatEnemyY(): number {
+    return this.isDesktopWidescreen() ? 420 : COMBAT_ENEMY_Y;
+  }
+
+  private getRunPlayerX(): number {
+    return RUN_PLAYER_X;
+  }
+
+  private getRunPlayerY(): number {
+    return this.isDesktopWidescreen() ? 592 : RUN_PLAYER_Y;
+  }
 
   setBattleSpeed(speed: 1 | 1.5 | 2): void {
     this.battleSpeed = speed;
@@ -325,6 +403,10 @@ export class TowerPixiStage {
       this.trauma = 0;
       this.zoomPunch = 0;
       this.hitStopTimer = 0;
+      this.cameraFocusX = 0;
+      this.cameraFocusY = 0;
+      this.smoothPointerX = 0;
+      this.smoothPointerY = 0;
       this.playerShakeTimer = 0;
       this.enemyShakeTimer = 0;
       this.playerFlashTimer = 0;
@@ -341,10 +423,24 @@ export class TowerPixiStage {
       if (this.playerSprite) {
         this.playerSprite.tint = 0xffffff;
         this.playerSprite.rotation = 0;
+        this.playerSprite.filters = null;
       }
       if (this.enemySprite) {
         this.enemySprite.tint = 0xffffff;
         this.enemySprite.rotation = 0;
+        this.enemySprite.filters = null;
+      }
+      if (this.backdropLayer) {
+        this.backdropLayer.position.set(0, 0);
+      }
+      if (this.arenaLayer) {
+        this.arenaLayer.position.set(0, 0);
+      }
+      if (this.entityLayer) {
+        this.entityLayer.position.set(0, 0);
+      }
+      if (this.vfxLayer) {
+        this.vfxLayer.position.set(0, 0);
       }
       if (this.worldLayer) {
         this.worldLayer.scale.set(this.baseWorldScale);
@@ -440,12 +536,17 @@ export class TowerPixiStage {
 
   async mount(host: HTMLElement): Promise<void> {
     const app = new Application();
+    const dpr = window.devicePixelRatio || 1;
+    const isDesktopViewport = window.innerWidth >= 900 && window.innerWidth > window.innerHeight;
+    const resolution = isDesktopViewport
+      ? Math.min(Math.max(dpr, 1), 1.25)
+      : Math.min(Math.max(dpr, 1.5), 2);
     await app.init({
       preference: 'webgl',
+      powerPreference: 'high-performance',
       antialias: true,
       background: 0x080a0e,
-      // Balance crisp outlines on 1x DPR desktops (1.5x) with mobile fill-rate/thermal safety (cap 2x instead of 3x = 9x pixels)
-      resolution: Math.min(Math.max(window.devicePixelRatio || 1, 1.5), 2),
+      resolution,
       autoDensity: true,
       resizeTo: host,
     });
@@ -467,6 +568,17 @@ export class TowerPixiStage {
     };
     app.canvas.addEventListener('webglcontextlost', this.contextLostHandler, false);
     app.canvas.addEventListener('webglcontextrestored', this.contextRestoredHandler, false);
+
+    if (typeof window !== 'undefined') {
+      this.pointerMoveHandler = (e: PointerEvent) => {
+        if (this.reducedMotion || window.innerWidth <= 0 || window.innerHeight <= 0) return;
+        const nx = (e.clientX / window.innerWidth) * 2 - 1;
+        const ny = (e.clientY / window.innerHeight) * 2 - 1;
+        this.pointerNormX = Math.max(-1, Math.min(1, nx));
+        this.pointerNormY = Math.max(-1, Math.min(1, ny));
+      };
+      window.addEventListener('pointermove', this.pointerMoveHandler, { passive: true });
+    }
 
     const worldLayer = new Container();
     this.worldLayer = worldLayer;
@@ -572,8 +684,19 @@ export class TowerPixiStage {
     return this.dotTexture;
   }
 
-  private addSoftGroundShadow(cx: number, cy: number, width: number, height: number, alpha = 1): void {
-    if (!this.arenaLayer) return;
+  private createWhiteFlashFilter(): ColorMatrixFilter {
+    const f = new ColorMatrixFilter();
+    f.matrix = [
+      1, 0, 0, 0, 0.85,
+      0, 1, 0, 0, 0.85,
+      0, 0, 1, 0, 0.85,
+      0, 0, 0, 1, 0,
+    ];
+    return f;
+  }
+
+  private addSoftGroundShadow(cx: number, cy: number, width: number, height: number, alpha = 1): Sprite | null {
+    if (!this.arenaLayer) return null;
     const spr = new Sprite(this.getShadowTexture());
     spr.anchor.set(0.5);
     spr.x = cx;
@@ -582,6 +705,7 @@ export class TowerPixiStage {
     spr.height = height;
     spr.alpha = alpha;
     this.arenaLayer.addChild(spr);
+    return spr;
   }
 
   private clearContainer(container: Container): void {
@@ -641,13 +765,17 @@ export class TowerPixiStage {
     this.clearContainer(this.arenaLayer);
     this.runTrailStones = [];
     this.runSigilSprite = null;
+    this.playerShadow = null;
+    this.enemyShadow = null;
+    this.lobbyShadows = [];
+    this.enemyTelegraphSprite = null;
 
     const g = new Graphics();
-    // Oversized full-bleed scrim rect so wider desktop stages (e.g. 522x720 / 560x936) never show a 390x693 portrait box seam
-    const scrimX = -400;
-    const scrimY = -300;
-    const scrimW = LOGICAL_WIDTH + 800;
-    const scrimH = LOGICAL_HEIGHT + 600;
+    // Oversized full-bleed scrim rect so ultrawide desktop stages never show a portrait box seam
+    const scrimX = -900;
+    const scrimY = -450;
+    const scrimW = LOGICAL_WIDTH + 1800;
+    const scrimH = LOGICAL_HEIGHT + 900;
     if (mode === 'lobby') {
       // Subtle atmospheric scrim for Lobby showcase (lets warm terrace & castle art shine)
       g.rect(scrimX, scrimY, scrimW, scrimH).fill({ color: 0x0b0e1a, alpha: 0.18 });
@@ -668,9 +796,10 @@ export class TowerPixiStage {
     if (mode === 'lobby' || mode === 'sortie') {
       // Render illustrated Neo-Shibuya 3-Hero Rooftop Launch Stage (tower-squad-stage.webp) under the 3 chibis
       const isSortie = mode === 'sortie';
+      const isDesktopLobby = !isSortie && this.isDesktopWidescreen();
       const stageX = isSortie ? 230 : LOGICAL_WIDTH / 2;
-      const stageY = isSortie ? 280 : 456;
-      const targetW = isSortie ? 280 : 358;
+      const stageY = isSortie ? 280 : isDesktopLobby ? 396 : 456;
+      const targetW = isSortie ? 280 : isDesktopLobby ? 480 : 358;
       const expectedMode = mode;
 
       const stageContainer = new Container();
@@ -701,24 +830,47 @@ export class TowerPixiStage {
       }
 
       // Grounded smooth radial AO contact shadows right on top of the 3 dark stage pads
-      if (isSortie) {
-        this.addSoftGroundShadow(144, 272, 52, 12, 0.88);
-        this.addSoftGroundShadow(316, 272, 52, 12, 0.88);
-        this.addSoftGroundShadow(230, 284, 72, 15, 0.94);
-      } else {
-        this.addSoftGroundShadow(86, 448, 64, 14, 0.88);
-        this.addSoftGroundShadow(304, 448, 64, 14, 0.88);
-        this.addSoftGroundShadow(195, 462, 90, 18, 0.94);
+      const shadowSpecs = isSortie
+        ? [
+            { x: 144, y: 272, w: 52, h: 12, a: 0.88 },
+            { x: 316, y: 272, w: 52, h: 12, a: 0.88 },
+            { x: 230, y: 284, w: 72, h: 15, a: 0.94 },
+          ]
+        : isDesktopLobby
+          ? [
+              { x: 56, y: 385, w: 90, h: 20, a: 0.88 },
+              { x: 334, y: 385, w: 90, h: 20, a: 0.88 },
+              { x: 195, y: 404, w: 124, h: 26, a: 0.94 },
+            ]
+          : [
+              { x: 86, y: 448, w: 64, h: 14, a: 0.88 },
+              { x: 304, y: 448, w: 64, h: 14, a: 0.88 },
+              { x: 195, y: 462, w: 90, h: 18, a: 0.94 },
+            ];
+      for (const spec of shadowSpecs) {
+        const spr = this.addSoftGroundShadow(spec.x, spec.y, spec.w, spec.h, spec.a);
+        if (spr) {
+          this.lobbyShadows.push({
+            sprite: spr,
+            baseX: spec.x,
+            baseY: spec.y,
+            baseW: spec.w,
+            baseH: spec.h,
+            baseAlpha: spec.a,
+          });
+        }
       }
     } else if (mode === 'run') {
       const glowTex = this.getSoftGlowTexture();
       const colors = this.runPortalColors.length > 0 ? this.runPortalColors : [0x00e5ff, 0x34d399, 0xf3e600];
 
       // Soft warm ground halo under the Hero's feet
+      const runPx = this.getRunPlayerX();
+      const runPy = this.getRunPlayerY();
       const heroGlow = new Sprite(glowTex);
       heroGlow.anchor.set(0.5);
-      heroGlow.x = RUN_PLAYER_X;
-      heroGlow.y = RUN_PLAYER_Y - 2;
+      heroGlow.x = runPx;
+      heroGlow.y = runPy - 2;
       heroGlow.width = 166;
       heroGlow.height = 48;
       heroGlow.tint = colors.length === 1 ? 0xff1e5a : 0xffe999;
@@ -738,8 +890,8 @@ export class TowerPixiStage {
           if (sigilContainer.children.length > 0) return;
           const spr = new Sprite(tex);
           spr.anchor.set(0.494, 0.722);
-          spr.x = RUN_PLAYER_X;
-          spr.y = RUN_PLAYER_Y - 8;
+          spr.x = runPx;
+          spr.y = runPy - 8;
           spr.width = 368;
           spr.height = 208;
           spr.alpha = 0.96;
@@ -760,8 +912,8 @@ export class TowerPixiStage {
         }
       } else {
         // Single-gate Boss Chamber: dramatic crimson energy stepping-stones straight to the Boss Gate
-        const startX = RUN_PLAYER_X;
-        const startY = RUN_PLAYER_Y - 58;
+        const startX = runPx;
+        const startY = runPy - 58;
         const tgtY = 382;
         const steps = 6;
         for (let s = 0; s < steps; s++) {
@@ -782,25 +934,42 @@ export class TowerPixiStage {
         }
       }
 
-      this.addSoftGroundShadow(RUN_PLAYER_X, RUN_PLAYER_Y + 2, 92, 20, 0.9);
+      this.playerShadow = this.addSoftGroundShadow(runPx, runPy + 2, 92, 20, 0.9);
     } else if (mode === 'combat') {
-      this.addSoftGroundShadow(COMBAT_ENEMY_X, COMBAT_ENEMY_Y + 3, 130, 26, 0.92);
-      this.addSoftGroundShadow(COMBAT_PLAYER_X, COMBAT_PLAYER_Y + 3, 108, 22, 0.9);
+      const cpx = this.getCombatPlayerX();
+      const cpy = this.getCombatPlayerY();
+      const cex = this.getCombatEnemyX();
+      const cey = this.getCombatEnemyY();
+      const glowTex = this.getSoftGlowTexture();
+      const telegraph = new Sprite(glowTex);
+      telegraph.anchor.set(0.5);
+      telegraph.x = cex;
+      telegraph.y = cey + 2;
+      telegraph.width = 180;
+      telegraph.height = 46;
+      telegraph.tint = this.enemyTelegraphColor;
+      telegraph.alpha = 0;
+      telegraph.blendMode = 'add';
+      this.arenaLayer.addChild(telegraph);
+      this.enemyTelegraphSprite = telegraph;
+
+      this.enemyShadow = this.addSoftGroundShadow(cex, cey + 3, 130, 26, 0.92);
+      this.playerShadow = this.addSoftGroundShadow(cpx, cpy + 3, 108, 22, 0.9);
     }
 
-    // Pooled ambient energy motes for subtle stage depth (disabled in reducedMotion)
+    // Pooled ambient energy motes distributed across widescreen stage for full-bleed depth
     this.ambientMotes = [];
     const moteColors = [0x00f0ff, 0xd8ff00, 0xc084fc];
     const dotTex = this.getDotTexture();
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 14; i++) {
       const m = new Sprite(dotTex);
       m.anchor.set(0.5);
-      const radius = 1.5 + (i % 2) * 0.8;
+      const radius = 1.5 + (i % 3) * 0.65;
       m.width = radius * 2;
       m.height = radius * 2;
       m.tint = moteColors[i % moteColors.length];
-      const baseX = 32 + ((i * 57) % (LOGICAL_WIDTH - 64));
-      const y = 80 + ((i * 93) % (LOGICAL_HEIGHT - 180));
+      const baseX = -320 + ((i * 113) % (LOGICAL_WIDTH + 640));
+      const y = 70 + ((i * 83) % (LOGICAL_HEIGHT - 160));
       m.x = baseX;
       m.y = y;
       m.visible = !this.reducedMotion;
@@ -809,9 +978,9 @@ export class TowerPixiStage {
         gfx: m,
         baseX,
         y,
-        speedY: 9 + (i % 3) * 4,
+        speedY: 9 + (i % 4) * 3.5,
         phase: i * 1.15,
-        swayAmp: 6 + (i % 3) * 3,
+        swayAmp: 7 + (i % 3) * 3.5,
       });
     }
   }
@@ -1033,7 +1202,8 @@ export class TowerPixiStage {
       sprite.anchor.set(0.5);
       sprite.x = x;
       sprite.y = y;
-      const drawSize = VFX_BASE_SIZE * scale;
+      const vfxScaleMul = this.currentMode === 'combat' && this.isDesktopWidescreen() ? 1.38 : 1;
+      const drawSize = VFX_BASE_SIZE * scale * vfxScaleMul;
       sprite.width = drawSize;
       sprite.height = drawSize;
       sprite.blendMode = 'add';
@@ -1079,12 +1249,16 @@ export class TowerPixiStage {
     formation: 'lobby' | 'sortie' = 'lobby',
   ): Promise<void> {
     if (!this.entityLayer) return;
-    const previewKey = `${backdropId}|${formation}|${teamIds.join(',')}`;
+    const desktopFlag = this.isDesktopWidescreen();
+    const previewKey = `${backdropId}|${formation}|${desktopFlag ? 'D' : 'M'}|${teamIds.join(',')}`;
     if (this.lobbyPreviewKey === previewKey && (teamIds.length === 0 || this.lobbySprites.length > 0)) {
       return;
     }
     const reqId = ++this.stageRequestSeq;
     this.lobbyPreviewKey = previewKey;
+    this.lastLobbyTeamIds = [...teamIds];
+    this.lastLobbyBackdropId = backdropId;
+    this.wasDesktopWidescreen = desktopFlag;
 
     // Draw back flank Subs first (0, 2), then front-center Lead (1) last for crisp 2.5D depth layering
     const drawOrder = teamIds.length >= 3 ? [0, 2, 1] : teamIds.map((_, idx) => idx);
@@ -1130,6 +1304,7 @@ export class TowerPixiStage {
     this.scheduledImpacts = [];
     this.lastPlayedEventsRef = null;
 
+    const isDesktopLobby = formation !== 'sortie' && this.isDesktopWidescreen();
     const layout =
       formation === 'sortie'
         ? teamIds.length === 1
@@ -1139,13 +1314,21 @@ export class TowerPixiStage {
               { x: 230, y: 284, targetH: 110, flipX: false },
               { x: 316, y: 272, targetH: 86, flipX: true },
             ]
-        : teamIds.length === 1
-          ? [{ x: 195, y: 462, targetH: 144, flipX: false }]
-          : [
-              { x: 86, y: 448, targetH: 110, flipX: false },
-              { x: 195, y: 462, targetH: 144, flipX: false },
-              { x: 304, y: 448, targetH: 110, flipX: true },
-            ];
+        : isDesktopLobby
+          ? teamIds.length === 1
+            ? [{ x: 195, y: 404, targetH: 200, flipX: false }]
+            : [
+                { x: 56, y: 385, targetH: 154, flipX: false },
+                { x: 195, y: 404, targetH: 200, flipX: false },
+                { x: 334, y: 385, targetH: 154, flipX: true },
+              ]
+          : teamIds.length === 1
+            ? [{ x: 195, y: 462, targetH: 144, flipX: false }]
+            : [
+                { x: 86, y: 448, targetH: 110, flipX: false },
+                { x: 195, y: 462, targetH: 144, flipX: false },
+                { x: 304, y: 448, targetH: 110, flipX: true },
+              ];
 
     const nextLobbyUrls: string[] = [];
     for (const { i, url, tex } of loadedEntries) {
@@ -1246,8 +1429,8 @@ export class TowerPixiStage {
       this.playerSquashY = 1;
       this.playerSquashVx = 0;
       this.playerSquashVy = 0;
-      spr.x = RUN_PLAYER_X;
-      spr.y = RUN_PLAYER_Y;
+      spr.x = this.getRunPlayerX();
+      spr.y = this.getRunPlayerY();
       this.entityLayer.addChild(spr);
       this.playerSprite = spr;
     }
@@ -1292,6 +1475,25 @@ export class TowerPixiStage {
       this.activeEnemyId = '';
     }
 
+    if (combat.outcome === 'ongoing' && combat.enemy.hp > 0) {
+      const intentKind = combat.enemy.intent?.kind;
+      if (intentKind === 'nuke' || intentKind === 'charge' || intentKind === 'multiAttack' || combat.enemy.isBoss) {
+        this.enemyTelegraphIntensity = intentKind === 'nuke' || intentKind === 'charge' ? 1.45 : 1.1;
+        this.enemyTelegraphColor = 0xff1e5a;
+      } else if (intentKind === 'attack' || intentKind === 'debuff') {
+        this.enemyTelegraphIntensity = 0.85;
+        this.enemyTelegraphColor = 0xf59e0b;
+      } else {
+        this.enemyTelegraphIntensity = 0.5;
+        this.enemyTelegraphColor = 0x38bdf8;
+      }
+    } else {
+      this.enemyTelegraphIntensity = 0;
+    }
+    if (this.enemyTelegraphSprite) {
+      this.enemyTelegraphSprite.tint = this.enemyTelegraphColor;
+    }
+
     if (combat.outcome === 'ongoing') {
       if (this.enemyDead || this.enemyDeathTimer > 0) {
         this.enemyDead = false;
@@ -1316,8 +1518,9 @@ export class TowerPixiStage {
       this.enemyDead = false;
       this.enemyDeathTimer = 0;
       this.activeEnemyId = enemyId;
-      this.enemyTargetH = combat.enemy.isBoss ? 186 : combat.enemy.isElite ? 168 : 154;
-      this.enemyMaxWidth = combat.enemy.isBoss ? 210 : 185;
+      this.enemyIsBoss = Boolean(combat.enemy.isBoss);
+      this.enemyIsElite = Boolean(combat.enemy.isElite);
+      this.applyCombatSpriteMetrics();
       void this.loadTextureSafe(enemyAttackUrl);
       if (this.isUsableTexture(enemyIdleTex)) {
         if (this.enemySprite) {
@@ -1341,8 +1544,8 @@ export class TowerPixiStage {
         this.enemyKnockVx = 0;
         this.enemyTilt = 0;
         this.enemyTiltV = 0;
-        spr.x = COMBAT_ENEMY_X;
-        spr.y = COMBAT_ENEMY_Y;
+        spr.x = this.getCombatEnemyX();
+        spr.y = this.getCombatEnemyY();
         this.entityLayer.addChildAt(spr, 0);
         this.enemySprite = spr;
         this.loadedEnemyUrls = [enemyIdleUrl, enemyAttackUrl];
@@ -1351,7 +1554,7 @@ export class TowerPixiStage {
 
     if (needPlayer) {
       this.activePlayerId = playerId;
-      this.playerTargetH = 148;
+      this.applyCombatSpriteMetrics();
       void this.loadTextureSafe(pAttackUrl);
       this.loadedPlayerUrls.clear();
       this.loadedPlayerUrls.add(pIdleUrl);
@@ -1372,8 +1575,8 @@ export class TowerPixiStage {
         this.playerKnockVx = 0;
         this.playerTilt = 0;
         this.playerTiltV = 0;
-        spr.x = COMBAT_PLAYER_X;
-        spr.y = COMBAT_PLAYER_Y;
+        spr.x = this.getCombatPlayerX();
+        spr.y = this.getCombatPlayerY();
         this.entityLayer.addChild(spr);
         this.playerSprite = spr;
       }
@@ -1446,15 +1649,17 @@ export class TowerPixiStage {
           this.triggerKnockback('enemy', ev.crit || isOverkill ? 22 : 17, ev.crit || isOverkill ? 0.18 : 0.13);
           const fanX = ((spreadIdx % 3) - 1) * 14;
           const fanY = ((spreadIdx % 2) - 0.5) * 14;
+          const cex = this.getCombatEnemyX();
+          const cey = this.getCombatEnemyY();
           this.spawnSpriteVfx(
             ev.vfxId ?? fallbackVfx,
-            COMBAT_ENEMY_X + fanX,
-            COMBAT_ENEMY_Y - 62 + fanY,
+            cex + fanX,
+            cey - 62 + fanY,
             ev.crit ? 1.32 : isOverkill ? 1.22 : hitIdx > 0 ? 1.08 : 1.15,
           );
           this.spawnSparks(
-            COMBAT_ENEMY_X + fanX * 0.5,
-            COMBAT_ENEMY_Y - 58 + fanY * 0.5,
+            cex + fanX * 0.5,
+            cey - 58 + fanY * 0.5,
             vfxColor,
             ev.crit || isOverkill ? 14 : 9,
           );
@@ -1478,8 +1683,8 @@ export class TowerPixiStage {
             valueText: `${ev.damage}`,
             kicker,
             kickerColor,
-            x: COMBAT_ENEMY_X - 10 + dmgDir * (12 + (spreadIdx % 3) * 12),
-            y: COMBAT_ENEMY_Y - 94 - (spreadIdx % 3) * 22,
+            x: cex - 10 + dmgDir * (12 + (spreadIdx % 3) * 12),
+            y: cey - 94 - (spreadIdx % 3) * 22,
             color: ev.crit ? 0xffe600 : isOverkill ? 0xff2e7a : ev.pierced ? 0xffd166 : 0xffffff,
             fontSize: ev.crit ? 25 : isOverkill ? 24 : ev.pierced ? 21 : 19,
             isBig: Boolean(ev.crit || isOverkill),
@@ -1489,8 +1694,10 @@ export class TowerPixiStage {
       } else if (ev.type === 'comboMilestone') {
         scheduleOrRun(delaySec, () => {
           const c = STAT_VFX_COLOR[ev.stat];
-          this.spawnSpriteVfx('buff-surge', COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 54, 1.05);
-          this.spawnSparks(COMBAT_PLAYER_X + 10, COMBAT_PLAYER_Y - 55, c, 8);
+          const cpx = this.getCombatPlayerX();
+          const cpy = this.getCombatPlayerY();
+          this.spawnSpriteVfx('buff-surge', cpx, cpy - 54, 1.05);
+          this.spawnSparks(cpx + 10, cpy - 55, c, 8);
           this.triggerSquash('player', 0.88, 1.14);
           this.addTrauma(0.34);
           this.spawnBuffBadge({
@@ -1508,6 +1715,8 @@ export class TowerPixiStage {
           } else {
             this.triggerSquash('player', 0.94, 1.07);
           }
+          const cex = this.getCombatEnemyX();
+          const cey = this.getCombatEnemyY();
           this.enemyShakeTimer = 0.18;
           this.enemyFlashTimer = 0.12;
           this.triggerSquash('enemy', 1.08, 0.93);
@@ -1515,8 +1724,8 @@ export class TowerPixiStage {
           this.addTrauma(ev.guardBroken ? 0.85 : 0.65);
           this.triggerHitStop(ev.guardBroken ? 0.095 : 0.075);
           this.triggerZoomPunch(ev.guardBroken ? 0.05 : 0.036);
-          this.spawnSpriteVfx('cross-combo', COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 64, 1.48, 17);
-          this.spawnSparks(COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 60, 0x00f0ff, 14);
+          this.spawnSpriteVfx('cross-combo', cex, cey - 64, 1.48, 17);
+          this.spawnSparks(cex, cey - 60, 0x00f0ff, 14);
           this.spawnBuffBadge({
             label: ev.guardBroken ? 'CROSS GUARD BREAK!' : 'CROSS SYNC!',
             lane: 'center',
@@ -1529,8 +1738,8 @@ export class TowerPixiStage {
               valueText: `${ev.damage}`,
               kicker: ev.guardBroken ? 'BREAK!' : 'SYNC',
               kickerColor: 0x00f0ff,
-              x: COMBAT_ENEMY_X,
-              y: COMBAT_ENEMY_Y - 114,
+              x: cex,
+              y: cey - 114,
               color: 0xffe600,
               fontSize: 29,
               isBig: true,
@@ -1541,6 +1750,8 @@ export class TowerPixiStage {
       } else if (ev.type === 'sigilShatter') {
         scheduleOrRun(delaySec, () => {
           const c = STAT_VFX_COLOR[ev.stat];
+          const cex = this.getCombatEnemyX();
+          const cey = this.getCombatEnemyY();
           this.triggerPlayerAttackPose();
           this.enemyShakeTimer = 0.16;
           this.enemyFlashTimer = 0.11;
@@ -1549,8 +1760,8 @@ export class TowerPixiStage {
           this.addTrauma(ev.maxOverbreak ? 0.78 : 0.48);
           this.triggerHitStop(ev.maxOverbreak ? 0.085 : 0.055);
           this.triggerZoomPunch(ev.maxOverbreak ? 0.045 : 0.028);
-          this.spawnSpriteVfx('cross-combo', COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 64, ev.maxOverbreak ? 1.45 : 1.2, 17);
-          this.spawnSparks(COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 60, c, ev.maxOverbreak ? 16 : 10);
+          this.spawnSpriteVfx('cross-combo', cex, cey - 64, ev.maxOverbreak ? 1.45 : 1.2, 17);
+          this.spawnSparks(cex, cey - 60, c, ev.maxOverbreak ? 16 : 10);
           const label = ev.maxOverbreak
             ? `${ev.stat} OVERBREAK ×${ev.stacks}`
             : `${ev.stat} SHATTER ×${ev.stacks}`;
@@ -1567,10 +1778,12 @@ export class TowerPixiStage {
           if (isBuffOnlySwitch) {
             this.playerAttackTimer = 0;
           }
+          const cpx = this.getCombatPlayerX();
+          const cpy = this.getCombatPlayerY();
           this.playerSwitchTimer = SWITCH_DURATION;
           this.triggerSquash('player', 1.08, 0.93);
-          this.spawnSpriteVfx('buff-surge', COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 54, 1.0);
-          this.spawnSparks(COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 52, 0x00f0ff, 8);
+          this.spawnSpriteVfx('buff-surge', cpx, cpy - 54, 1.0);
+          this.spawnSparks(cpx, cpy - 52, 0x00f0ff, 8);
           this.spawnBuffBadge({
             label: 'TAG IN!',
             lane: 'player',
@@ -1581,6 +1794,8 @@ export class TowerPixiStage {
         });
       } else if (ev.type === 'secondChance') {
         scheduleOrRun(delaySec, () => {
+          const cpx = this.getCombatPlayerX();
+          const cpy = this.getCombatPlayerY();
           this.playerDead = false;
           this.playerDeathTimer = 0;
           if (this.playerSprite) {
@@ -1591,8 +1806,8 @@ export class TowerPixiStage {
           this.addTrauma(0.55);
           this.triggerHitStop(0.065);
           this.triggerZoomPunch(0.035);
-          this.spawnSpriteVfx('heal-mend', COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 52, 1.35);
-          this.spawnSparks(COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 54, 0xd8ff00, 14);
+          this.spawnSpriteVfx('heal-mend', cpx, cpy - 52, 1.35);
+          this.spawnSparks(cpx, cpy - 54, 0xd8ff00, 14);
           this.spawnBuffBadge({
             label: `SECOND CHANCE +${ev.restoredHp}`,
             lane: 'center',
@@ -1607,6 +1822,8 @@ export class TowerPixiStage {
         scheduleOrRun(delaySec, () => {
           const fanX = ((hitIdx % 3) - 1) * 16;
           const fanY = (hitIdx % 3) * 14;
+          const cpx = this.getCombatPlayerX();
+          const cpy = this.getCombatPlayerY();
           this.triggerEnemyAttackPose(hitIdx === 0 ? ATTACK_DURATION : 0.26);
           this.playerShakeTimer = 0.15;
           if (ev.missed) {
@@ -1621,7 +1838,7 @@ export class TowerPixiStage {
             this.triggerSquash('player', 1.05, 0.96);
             this.triggerKnockback('player', -8, -0.06);
             this.addTrauma(hitIdx === 0 ? 0.22 : 0.14);
-            this.spawnSpriteVfx('guard-aegis', COMBAT_PLAYER_X + fanX * 0.4, COMBAT_PLAYER_Y - 56 - fanY * 0.3, 1.05);
+            this.spawnSpriteVfx('guard-aegis', cpx + fanX * 0.4, cpy - 56 - fanY * 0.3, 1.05);
             this.spawnBuffBadge({
               label: `BLOCKED · ${ev.blocked}`,
               lane: 'player',
@@ -1637,14 +1854,14 @@ export class TowerPixiStage {
             if (this.hitStopTimer <= 0) {
               this.triggerHitStop(0.045);
             }
-            this.spawnSpriteVfx('str-slash', COMBAT_PLAYER_X + fanX * 0.4, COMBAT_PLAYER_Y - 54 - fanY * 0.3, 1.0);
-            this.spawnSparks(COMBAT_PLAYER_X + fanX * 0.3, COMBAT_PLAYER_Y - 52 - fanY * 0.3, 0xff3358, 7);
+            this.spawnSpriteVfx('str-slash', cpx + fanX * 0.4, cpy - 54 - fanY * 0.3, 1.0);
+            this.spawnSparks(cpx + fanX * 0.3, cpy - 52 - fanY * 0.3, 0xff3358, 7);
             this.spawnDamageNumber({
               valueText: `-${ev.damage}`,
               kicker: ev.blocked > 0 ? `GUARD -${ev.blocked}` : undefined,
               kickerColor: 0x38bdf8,
-              x: COMBAT_PLAYER_X + 18 + fanX,
-              y: COMBAT_PLAYER_Y - 104 - fanY,
+              x: cpx + 18 + fanX,
+              y: cpy - 104 - fanY,
               color: 0xff3b5c,
               fontSize: 23,
               isBig: false,
@@ -1654,8 +1871,10 @@ export class TowerPixiStage {
         });
       } else if (ev.type === 'playerGuard') {
         scheduleOrRun(delaySec, () => {
+          const cpx = this.getCombatPlayerX();
+          const cpy = this.getCombatPlayerY();
           this.triggerSquash('player', 0.9, 1.12);
-          this.spawnSpriteVfx('guard-aegis', COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 56, 1.1);
+          this.spawnSpriteVfx('guard-aegis', cpx, cpy - 56, 1.1);
           this.spawnBuffBadge({
             label: `GUARD +${ev.amount}`,
             lane: 'player',
@@ -1666,8 +1885,10 @@ export class TowerPixiStage {
         });
       } else if (ev.type === 'playerHeal' && ev.amount > 0) {
         scheduleOrRun(delaySec, () => {
+          const cpx = this.getCombatPlayerX();
+          const cpy = this.getCombatPlayerY();
           this.triggerSquash('player', 0.92, 1.1);
-          this.spawnSpriteVfx('heal-mend', COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 50, 1.1);
+          this.spawnSpriteVfx('heal-mend', cpx, cpy - 50, 1.1);
           this.spawnBuffBadge({
             label: `HEAL +${ev.amount}`,
             lane: 'player',
@@ -1678,20 +1899,24 @@ export class TowerPixiStage {
         });
       } else if (ev.type === 'offensiveHeal') {
         scheduleOrRun(delaySec, () => {
+          const cpx = this.getCombatPlayerX();
+          const cpy = this.getCombatPlayerY();
+          const cex = this.getCombatEnemyX();
+          const cey = this.getCombatEnemyY();
           this.enemyShakeTimer = 0.14;
           this.enemyFlashTimer = 0.09;
           this.triggerSquash('enemy', 1.06, 0.95);
           this.triggerKnockback('enemy', 14, 0.11);
           this.addTrauma(0.32);
-          this.spawnSpriteVfx('heal-mend', COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 50, 1.0);
-          this.spawnSpriteVfx('int-plasma', COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 62, 1.2);
-          this.spawnSparks(COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 60, 0x86efac, 10);
+          this.spawnSpriteVfx('heal-mend', cpx, cpy - 50, 1.0);
+          this.spawnSpriteVfx('int-plasma', cex, cey - 62, 1.2);
+          this.spawnSparks(cex, cey - 60, 0x86efac, 10);
           this.spawnDamageNumber({
             valueText: `${ev.damage}`,
             kicker: 'OVERHEAL',
             kickerColor: 0x4ade80,
-            x: COMBAT_ENEMY_X - 8,
-            y: COMBAT_ENEMY_Y - 108,
+            x: cex - 8,
+            y: cey - 108,
             color: 0x86efac,
             fontSize: 23,
             isBig: true,
@@ -1700,12 +1925,14 @@ export class TowerPixiStage {
         });
       } else if (ev.type === 'timeTravel') {
         scheduleOrRun(delaySec, () => {
+          const cpx = this.getCombatPlayerX();
+          const cpy = this.getCombatPlayerY();
           this.triggerSquash('player', 0.88, 1.16);
           this.addTrauma(0.42);
           this.triggerHitStop(0.055);
           this.triggerZoomPunch(0.032);
-          this.spawnSpriteVfx('buff-surge', COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 54, 1.3);
-          this.spawnSparks(COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 52, 0x00f0ff, 12);
+          this.spawnSpriteVfx('buff-surge', cpx, cpy - 54, 1.3);
+          this.spawnSparks(cpx, cpy - 52, 0x00f0ff, 12);
           this.spawnBuffBadge({
             label: `TIME TRAVEL ×${ev.cycles}T`,
             lane: 'center',
@@ -1717,6 +1944,8 @@ export class TowerPixiStage {
       } else if (ev.type === 'buffBarrage') {
         scheduleOrRun(delaySec, () => {
           const c = STAT_VFX_COLOR[ev.stat];
+          const cex = this.getCombatEnemyX();
+          const cey = this.getCombatEnemyY();
           this.enemyShakeTimer = 0.18;
           this.enemyFlashTimer = 0.11;
           this.triggerSquash('enemy', 1.07, 0.94);
@@ -1724,15 +1953,15 @@ export class TowerPixiStage {
           this.addTrauma(0.62);
           this.triggerHitStop(0.06);
           this.triggerZoomPunch(0.042);
-          this.spawnSpriteVfx('cross-combo', COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 62, 1.38, 17);
-          this.spawnSparks(COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 60, c, 14);
+          this.spawnSpriteVfx('cross-combo', cex, cey - 62, 1.38, 17);
+          this.spawnSparks(cex, cey - 60, c, 14);
           if (ev.totalDamage > 0) {
             this.spawnDamageNumber({
               valueText: `${ev.totalDamage}`,
               kicker: 'BARRAGE',
               kickerColor: c,
-              x: COMBAT_ENEMY_X + 6,
-              y: COMBAT_ENEMY_Y - 106,
+              x: cex + 6,
+              y: cey - 106,
               color: 0xffe600,
               fontSize: 25,
               isBig: true,
@@ -1750,14 +1979,14 @@ export class TowerPixiStage {
         });
       } else if (ev.type === 'skillVfx') {
         scheduleOrRun(delaySec, () => {
-          const x = ev.target === 'enemy' ? COMBAT_ENEMY_X : COMBAT_PLAYER_X;
-          const y = ev.target === 'enemy' ? COMBAT_ENEMY_Y - 62 : COMBAT_PLAYER_Y - 52;
+          const x = ev.target === 'enemy' ? this.getCombatEnemyX() : this.getCombatPlayerX();
+          const y = ev.target === 'enemy' ? this.getCombatEnemyY() - 62 : this.getCombatPlayerY() - 52;
           this.spawnSpriteVfx(ev.vfxId, x, y, 1.1);
         });
       } else if (ev.type === 'statusTick') {
         scheduleOrRun(delaySec, () => {
-          const x = ev.target === 'enemy' ? COMBAT_ENEMY_X : COMBAT_PLAYER_X + 16;
-          const y = ev.target === 'enemy' ? COMBAT_ENEMY_Y - 96 : COMBAT_PLAYER_Y - 98;
+          const x = ev.target === 'enemy' ? this.getCombatEnemyX() : this.getCombatPlayerX() + 16;
+          const y = ev.target === 'enemy' ? this.getCombatEnemyY() - 96 : this.getCombatPlayerY() - 98;
           this.spawnDamageNumber({
             valueText: `${ev.amount}`,
             kicker: ev.status.toUpperCase(),
@@ -1772,9 +2001,11 @@ export class TowerPixiStage {
         });
       } else if (ev.type === 'bossPassive') {
         scheduleOrRun(delaySec, () => {
+          const cex = this.getCombatEnemyX();
+          const cey = this.getCombatEnemyY();
           this.triggerSquash('enemy', 1.06, 0.95);
-          this.spawnSpriteVfx('void-curse', COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 66, 1.15);
-          this.spawnSparks(COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 62, 0xff1e6e, 10);
+          this.spawnSpriteVfx('void-curse', cex, cey - 66, 1.15);
+          this.spawnSparks(cex, cey - 62, 0xff1e6e, 10);
           this.spawnBuffBadge({
             label: ev.name.toUpperCase(),
             lane: 'enemy',
@@ -1786,24 +2017,28 @@ export class TowerPixiStage {
         });
       } else if (ev.type === 'victory') {
         scheduleOrRun(delaySec, () => {
+          const cex = this.getCombatEnemyX();
+          const cey = this.getCombatEnemyY();
           this.enemyDead = true;
           this.enemyDeathTimer = 1.05;
           this.enemyFlashTimer = 0.24;
           this.addTrauma(0.88);
           this.triggerHitStop(0.09);
           this.triggerZoomPunch(0.048);
-          this.spawnSparks(COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 58, 0xd8ff00, 14);
-          this.spawnSparks(COMBAT_ENEMY_X, COMBAT_ENEMY_Y - 58, 0x00f0ff, 10);
+          this.spawnSparks(cex, cey - 58, 0xd8ff00, 14);
+          this.spawnSparks(cex, cey - 58, 0x00f0ff, 10);
         });
       } else if (ev.type === 'defeat') {
         scheduleOrRun(delaySec, () => {
+          const cpx = this.getCombatPlayerX();
+          const cpy = this.getCombatPlayerY();
           this.playerDead = true;
           this.playerDeathTimer = 1.05;
           this.playerFlashTimer = 0.24;
           this.addTrauma(0.8);
           this.triggerHitStop(0.08);
           this.triggerZoomPunch(0.035);
-          this.spawnSparks(COMBAT_PLAYER_X, COMBAT_PLAYER_Y - 52, 0xff3358, 12);
+          this.spawnSparks(cpx, cpy - 52, 0xff3358, 12);
         });
       }
       offset += 1;
@@ -1864,9 +2099,12 @@ export class TowerPixiStage {
     });
   }
 
-  private addTrauma(_amount: number): void {
-    // Camera shake disabled globally (matches Calm Mode steady camera for eye comfort).
-    this.trauma = 0;
+  private addTrauma(amount: number): void {
+    if (this.reducedMotion) {
+      this.trauma = 0;
+      return;
+    }
+    this.trauma = Math.min(0.85, this.trauma + amount * 0.68);
   }
 
   private triggerHitStop(duration: number): void {
@@ -1874,9 +2112,13 @@ export class TowerPixiStage {
     this.hitStopTimer = Math.max(this.hitStopTimer, duration);
   }
 
-  private triggerZoomPunch(_amount: number): void {
-    // Camera zoom punch disabled globally to prevent motion sickness during multi-hit barrages.
-    this.zoomPunch = 0;
+  private triggerZoomPunch(amount: number): void {
+    if (this.reducedMotion) {
+      this.zoomPunch = 0;
+      return;
+    }
+    this.zoomPunch = Math.min(0.05, Math.max(this.zoomPunch, amount));
+    this.cameraFocusX = Math.max(-14, Math.min(14, this.cameraFocusX - 7));
   }
 
   private triggerSquash(target: 'player' | 'enemy', sx: number, sy: number): void {
@@ -1953,8 +2195,9 @@ export class TowerPixiStage {
     const arcVy = this.reducedMotion ? -26 : -(145 + (opts.isBig ? 34 : 0) + (opts.spreadIdx % 3) * 12);
     const gravity = this.reducedMotion ? 0 : 440;
     const tilt = this.reducedMotion ? 0 : dir * (opts.isBig ? 0.08 : 0.055);
-    const clampedX = Math.max(60, Math.min(LOGICAL_WIDTH - 60, opts.x));
-    const clampedY = Math.max(150, Math.min(340, opts.y));
+    const { minX, maxX } = this.getVisibleWorldBounds();
+    const clampedX = Math.max(minX + 60, Math.min(maxX - 60, opts.x));
+    const clampedY = Math.max(150, Math.min(390, opts.y));
     const speedDiv = this.battleSpeed >= 2 ? 1.32 : this.battleSpeed >= 1.5 ? 1.16 : 1;
 
     if (opts.kicker) {
@@ -2028,7 +2271,8 @@ export class TowerPixiStage {
     text.anchor.set(0.5);
     text.visible = true;
     text.alpha = 1;
-    text.x = Math.max(58, Math.min(LOGICAL_WIDTH - 58, opts.x));
+    const { minX, maxX } = this.getVisibleWorldBounds();
+    text.x = Math.max(minX + 58, Math.min(maxX - 58, opts.x));
     text.y = Math.max(135, opts.y);
     if (text.parent !== this.vfxLayer) this.vfxLayer.addChild(text);
     this.popups.push({
@@ -2376,15 +2620,45 @@ export class TowerPixiStage {
       const sign = item.flipX ? -1 : 1;
       item.sprite.scale.set(sign * item.baseScale * idle.scaleX, item.baseScale * idle.scaleY);
       item.sprite.skew.set(idle.skewX, 0);
+      const sh = this.lobbyShadows[i];
+      if (sh) {
+        sh.sprite.width = sh.baseW * (1 + (idle.scaleX - 1) * 0.65);
+        sh.sprite.alpha = sh.baseAlpha;
+      }
     }
 
     if (!this.reducedMotion) {
+      const follow = Math.min(1, realDt * 6.5);
+      this.smoothPointerX += (this.pointerNormX - this.smoothPointerX) * follow;
+      this.smoothPointerY += (this.pointerNormY - this.smoothPointerY) * follow;
+      this.cameraFocusX *= Math.pow(0.06, realDt);
+      this.cameraFocusY *= Math.pow(0.06, realDt);
+
+      const breathX = Math.sin(this.elapsed * 0.45) * 2.5;
+      const breathY = Math.cos(this.elapsed * 0.33) * 1.6;
+      if (this.backdropLayer) {
+        this.backdropLayer.x = -this.smoothPointerX * 9 + breathX;
+        this.backdropLayer.y = -this.smoothPointerY * 5 + breathY;
+      }
+      if (this.arenaLayer) {
+        this.arenaLayer.x = this.smoothPointerX * 3;
+        this.arenaLayer.y = this.smoothPointerY * 2;
+      }
+      if (this.entityLayer) {
+        this.entityLayer.x = this.smoothPointerX * 4;
+        this.entityLayer.y = this.smoothPointerY * 2.5;
+      }
+      if (this.vfxLayer) {
+        this.vfxLayer.x = this.smoothPointerX * 6;
+        this.vfxLayer.y = this.smoothPointerY * 3.5;
+      }
+
       for (const m of this.ambientMotes) {
         m.y -= m.speedY * dt;
-        if (m.y < 52) m.y = LOGICAL_HEIGHT - 120;
+        if (m.y < -40) m.y = LOGICAL_HEIGHT + 40;
         m.gfx.y = m.y;
         m.gfx.x = m.baseX + Math.sin(this.elapsed * 1.1 + m.phase) * m.swayAmp;
-        m.gfx.alpha = 0.25 + 0.28 * (0.5 + 0.5 * Math.sin(this.elapsed * 2.1 + m.phase));
+        m.gfx.alpha = 0.28 + 0.3 * (0.5 + 0.5 * Math.sin(this.elapsed * 2.1 + m.phase));
       }
       for (const st of this.runTrailStones) {
         const wave = 0.5 + 0.5 * Math.sin(this.elapsed * 3.0 - st.step * 0.85);
@@ -2394,6 +2668,19 @@ export class TowerPixiStage {
         const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 2.4);
         this.runSigilSprite.alpha = 0.88 + 0.11 * pulse;
       }
+      if (this.enemyTelegraphSprite) {
+        const ringBoost = this.isDesktopWidescreen() ? 1.45 : 1;
+        if (this.enemyTelegraphIntensity > 0 && !this.enemyDead) {
+          const speed = this.enemyTelegraphIntensity > 1.2 ? 5.4 : 3.2;
+          const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * speed);
+          this.enemyTelegraphSprite.alpha = (0.16 + 0.24 * pulse) * Math.min(1.4, this.enemyTelegraphIntensity);
+          const ringScale = (0.92 + 0.14 * pulse) * ringBoost;
+          this.enemyTelegraphSprite.width = 178 * ringScale;
+          this.enemyTelegraphSprite.height = 46 * ringScale;
+        } else {
+          this.enemyTelegraphSprite.alpha = 0;
+        }
+      }
     } else {
       for (const st of this.runTrailStones) {
         st.sprite.alpha = st.baseAlpha * 0.8;
@@ -2401,12 +2688,17 @@ export class TowerPixiStage {
       if (this.runSigilSprite) {
         this.runSigilSprite.alpha = 0.94;
       }
+      if (this.enemyTelegraphSprite) {
+        this.enemyTelegraphSprite.alpha = this.enemyTelegraphIntensity > 0 && !this.enemyDead ? 0.22 : 0;
+      }
     }
 
     if (this.playerSprite) {
       const idle = computeGroundedIdle(this.elapsed, 0, 2.55, 1.0, this.idlePoseBuf);
-      let px = (this.currentMode === 'combat' ? COMBAT_PLAYER_X : RUN_PLAYER_X) + this.playerKnockX;
-      let py = this.currentMode === 'combat' ? COMBAT_PLAYER_Y : RUN_PLAYER_Y;
+      const basePlayerX = this.currentMode === 'combat' ? this.getCombatPlayerX() : this.getRunPlayerX();
+      const basePlayerY = this.currentMode === 'combat' ? this.getCombatPlayerY() : this.getRunPlayerY();
+      let px = basePlayerX + this.playerKnockX;
+      let py = basePlayerY;
       let sx = this.playerSquashX * idle.scaleX;
       let sy = this.playerSquashY * idle.scaleY;
       let skewX = idle.skewX;
@@ -2462,8 +2754,19 @@ export class TowerPixiStage {
         }
       }
       if (this.playerFlashTimer > 0) {
-        this.playerFlashTimer -= dt;
-        this.playerSprite.tint = !this.reducedMotion && this.playerFlashTimer > 0 ? 0xffa8a8 : 0xffffff;
+        this.playerFlashTimer = Math.max(0, this.playerFlashTimer - dt);
+        const flashing = !this.reducedMotion && this.playerFlashTimer > 0;
+        this.playerSprite.tint = 0xffffff;
+        if (flashing) {
+          if (!this.playerFlashFilter) this.playerFlashFilter = this.createWhiteFlashFilter();
+          if (!this.playerSprite.filters || this.playerSprite.filters.length === 0) {
+            this.playerSprite.filters = [this.playerFlashFilter];
+          }
+        } else if (this.playerSprite.filters) {
+          this.playerSprite.filters = null;
+        }
+      } else if (this.playerSprite.filters) {
+        this.playerSprite.filters = null;
       }
       if (this.playerDead) {
         if (this.playerDeathTimer > 0) {
@@ -2486,6 +2789,18 @@ export class TowerPixiStage {
       this.playerSprite.rotation = rot;
       this.playerSprite.x = px;
       this.playerSprite.y = py;
+      if (this.playerShadow) {
+        const combatDesktop = this.currentMode === 'combat' && this.isDesktopWidescreen();
+        const baseW = this.currentMode === 'combat' ? (combatDesktop ? 156 : 108) : 92;
+        const baseH = this.currentMode === 'combat' ? (combatDesktop ? 28 : 22) : 20;
+        const airHeight = Math.max(0, basePlayerY - py);
+        const heightScale = 1 - Math.min(0.36, airHeight * 0.008);
+        this.playerShadow.x = basePlayerX + (px - basePlayerX) * 0.88;
+        this.playerShadow.y = basePlayerY + (this.currentMode === 'combat' ? 4 : 2);
+        this.playerShadow.width = baseW * heightScale;
+        this.playerShadow.height = baseH * heightScale;
+        this.playerShadow.alpha = 0.9 * this.playerSprite.alpha * (1 - Math.min(0.45, airHeight * 0.01));
+      }
       if (spawnGhost) {
         this.spawnAfterimage(this.playerSprite, 0x00f0ff);
       }
@@ -2493,8 +2808,10 @@ export class TowerPixiStage {
 
     if (this.enemySprite) {
       const idle = computeGroundedIdle(this.elapsed, 1.35, 2.15, 1.05, this.idlePoseBuf);
-      let ex = COMBAT_ENEMY_X + this.enemyKnockX;
-      let ey = COMBAT_ENEMY_Y;
+      const baseEnemyX = this.getCombatEnemyX();
+      const baseEnemyY = this.getCombatEnemyY();
+      let ex = baseEnemyX + this.enemyKnockX;
+      let ey = baseEnemyY;
       let sx = this.enemySquashX * idle.scaleX;
       let sy = this.enemySquashY * idle.scaleY;
       let skewX = -idle.skewX;
@@ -2553,8 +2870,19 @@ export class TowerPixiStage {
         }
       }
       if (this.enemyFlashTimer > 0) {
-        this.enemyFlashTimer -= dt;
-        this.enemySprite.tint = !this.reducedMotion && this.enemyFlashTimer > 0 ? 0xffb8c6 : 0xffffff;
+        this.enemyFlashTimer = Math.max(0, this.enemyFlashTimer - dt);
+        const flashing = !this.reducedMotion && this.enemyFlashTimer > 0;
+        this.enemySprite.tint = 0xffffff;
+        if (flashing) {
+          if (!this.enemyFlashFilter) this.enemyFlashFilter = this.createWhiteFlashFilter();
+          if (!this.enemySprite.filters || this.enemySprite.filters.length === 0) {
+            this.enemySprite.filters = [this.enemyFlashFilter];
+          }
+        } else if (this.enemySprite.filters) {
+          this.enemySprite.filters = null;
+        }
+      } else if (this.enemySprite.filters) {
+        this.enemySprite.filters = null;
       }
       if (this.enemyDead) {
         if (this.enemyDeathTimer > 0) {
@@ -2577,6 +2905,22 @@ export class TowerPixiStage {
       this.enemySprite.rotation = rot;
       this.enemySprite.x = ex;
       this.enemySprite.y = ey;
+      if (this.enemyShadow) {
+        const combatDesktop = this.isDesktopWidescreen();
+        const eBaseW = combatDesktop ? 186 : 130;
+        const eBaseH = combatDesktop ? 34 : 26;
+        const airHeight = Math.max(0, baseEnemyY - ey);
+        const heightScale = 1 - Math.min(0.36, airHeight * 0.008);
+        this.enemyShadow.x = baseEnemyX + (ex - baseEnemyX) * 0.88;
+        this.enemyShadow.y = baseEnemyY + 4;
+        this.enemyShadow.width = eBaseW * heightScale;
+        this.enemyShadow.height = eBaseH * heightScale;
+        this.enemyShadow.alpha = 0.92 * this.enemySprite.alpha * (1 - Math.min(0.45, airHeight * 0.01));
+      }
+      if (this.enemyTelegraphSprite) {
+        this.enemyTelegraphSprite.x = baseEnemyX;
+        this.enemyTelegraphSprite.y = baseEnemyY + 2;
+      }
       if (spawnGhost) {
         this.spawnAfterimage(this.enemySprite, 0xff3358);
       }
@@ -2587,8 +2931,8 @@ export class TowerPixiStage {
         this.zoomPunch = Math.max(0, this.zoomPunch - 0.22 * realDt);
       }
       const zoomScale = this.baseWorldScale * (1 + this.zoomPunch);
-      const zoomOffX = -LOGICAL_WIDTH * 0.5 * this.baseWorldScale * this.zoomPunch;
-      const zoomOffY = -LOGICAL_HEIGHT * 0.5 * this.baseWorldScale * this.zoomPunch;
+      const zoomOffX = -LOGICAL_WIDTH * 0.5 * this.baseWorldScale * this.zoomPunch + this.cameraFocusX * this.baseWorldScale;
+      const zoomOffY = -LOGICAL_HEIGHT * 0.5 * this.baseWorldScale * this.zoomPunch + this.cameraFocusY * this.baseWorldScale;
       this.worldLayer.scale.set(zoomScale);
 
       if (this.trauma > 0) {
@@ -2612,11 +2956,12 @@ export class TowerPixiStage {
       }
     }
 
+    const { minX: popMinX, maxX: popMaxX } = this.getVisibleWorldBounds();
     for (let i = this.popups.length - 1; i >= 0; i--) {
       const p = this.popups[i];
       p.age += dt;
       p.life -= dt;
-      p.text.x = Math.max(54, Math.min(LOGICAL_WIDTH - 54, p.text.x + p.vx * dt));
+      p.text.x = Math.max(popMinX + 54, Math.min(popMaxX - 54, p.text.x + p.vx * dt));
       p.text.y += p.vy * dt;
       // Parabolic gravity arc + aerodynamic horizontal damping for crisp physical hits
       if (p.gravity > 0) {
@@ -2733,8 +3078,8 @@ export class TowerPixiStage {
     const tex = spr.texture;
     const effW = this.app.screen.width / Math.max(0.01, this.baseWorldScale);
     const effH = this.app.screen.height / Math.max(0.01, this.baseWorldScale);
-    // Overscan bleed covers max trauma shake translation (+/-12px X, +/-9px Y) + rotation (+/-0.016 rad)
-    const scale = Math.max((effW + 64) / Math.max(1, tex.width), (effH + 48) / Math.max(1, tex.height));
+    // Overscan bleed covers widescreen parallax (+/-9px), trauma shake (+/-12px X, +/-9px Y), and rotation
+    const scale = Math.max((effW + 128) / Math.max(1, tex.width), (effH + 96) / Math.max(1, tex.height));
     spr.scale.set(scale);
     spr.anchor.set(0.5);
     spr.x = LOGICAL_WIDTH / 2;
@@ -2753,6 +3098,29 @@ export class TowerPixiStage {
     this.worldLayer.x = this.baseWorldX;
     this.worldLayer.y = this.baseWorldY;
     this.fitBackdropSprite();
+    const desktopNow = this.isDesktopWidescreen();
+    if (this.currentMode === 'lobby' && this.wasDesktopWidescreen !== desktopNow && this.lastLobbyTeamIds.length > 0) {
+      void this.showLobbyPreview(this.lastLobbyTeamIds, this.lastLobbyBackdropId, 'lobby');
+    } else if (this.currentMode === 'combat') {
+      this.applyCombatSpriteMetrics();
+      if (this.playerSprite && this.isUsableTexture(this.playerSprite.texture)) {
+        this.playerBaseScale = this.applyUniformScale(
+          this.playerSprite,
+          this.playerSprite.texture,
+          this.playerTargetH,
+          false,
+        );
+      }
+      if (this.enemySprite && this.isUsableTexture(this.enemySprite.texture)) {
+        this.enemyBaseScale = this.applyUniformScale(
+          this.enemySprite,
+          this.enemySprite.texture,
+          this.enemyTargetH,
+          true,
+          this.enemyMaxWidth,
+        );
+      }
+    }
   }
 
   destroy(): void {
@@ -2768,6 +3136,18 @@ export class TowerPixiStage {
       this.app.canvas.removeEventListener('webglcontextrestored', this.contextRestoredHandler, false);
       this.contextRestoredHandler = null;
     }
+    if (this.pointerMoveHandler && typeof window !== 'undefined') {
+      window.removeEventListener('pointermove', this.pointerMoveHandler);
+      this.pointerMoveHandler = null;
+    }
+    this.playerFlashFilter?.destroy();
+    this.playerFlashFilter = null;
+    this.enemyFlashFilter?.destroy();
+    this.enemyFlashFilter = null;
+    this.playerShadow = null;
+    this.enemyShadow = null;
+    this.lobbyShadows = [];
+    this.enemyTelegraphSprite = null;
     for (const url of this.cachedTextureLru) {
       void Assets.unload(url).catch(() => {});
     }

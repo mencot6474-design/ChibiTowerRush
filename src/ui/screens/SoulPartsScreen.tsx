@@ -260,7 +260,7 @@ export function SoulPartsScreen({ save, lobbyUi, controller }: SoulPartsScreenPr
   return (
     <div className="armory-root pointer-events-auto flex h-full w-full flex-col overflow-hidden text-white select-none">
       {/* FLOATING TOP GAME HUD (directly over illustrated Gothic Armory Hall!) */}
-      <header className="relative z-20 flex shrink-0 items-center justify-between gap-2 px-3 pt-2 pb-1">
+      <header className="relative z-20 flex shrink-0 items-center justify-between gap-2 px-3 pt-2 pb-1 desktop:mx-auto desktop:w-full desktop:max-w-[1160px] desktop:px-5 desktop:pt-3">
         <div className="flex min-w-0 items-center gap-2">
           <SlantedPlate variant="cyan" className="h-[24px] shrink-0 px-3">
             <div className="flex items-center gap-1.5">
@@ -298,10 +298,11 @@ export function SoulPartsScreen({ save, lobbyUi, controller }: SoulPartsScreenPr
         </SlantedPlate>
       </header>
 
+      <div className="flex min-h-0 flex-1 flex-col desktop:mx-auto desktop:grid desktop:w-full desktop:max-w-[1160px] desktop:grid-cols-[390px_1fr] desktop:gap-4 desktop:px-5 desktop:pb-2.5">
       {/* LIVING OPEN-STAGE CHARACTER ARMORY (Full-bleed roster-hall.webp visible behind Hero!) */}
       <section
         aria-label="Hero Equipment Stage"
-        className={`relative z-10 flex flex-col justify-between px-3 transition-all duration-200 ${
+        className={`relative z-10 flex flex-col justify-between px-3 transition-all duration-200 desktop:min-h-0 desktop:flex-1 desktop:border-2 desktop:border-white/15 desktop:bg-[#07090f]/55 desktop:py-3 desktop:shadow-[4px_4px_0_#000] ${
           bagExpanded ? 'shrink-0 py-1.5' : 'min-h-0 flex-1 pt-1.5 pb-2.5'
         }`}
       >
@@ -499,7 +500,7 @@ export function SoulPartsScreen({ save, lobbyUi, controller }: SoulPartsScreenPr
       {/* DOCKED NEO-SHIBUYA COMIC ARMORY DRAWER (Hazard Tape Edge + Slanted Comic Tabs + Slanted Gear Tiles) */}
       <section
         aria-label="Equipment Bag Drawer"
-        className={`armory-drawer relative z-20 flex flex-col ${
+        className={`armory-drawer relative z-20 flex flex-col desktop:h-auto desktop:min-h-0 desktop:flex-1 desktop:border-2 desktop:border-white/20 desktop:shadow-[4px_4px_0_#000] ${
           bagExpanded ? 'min-h-0 flex-1' : 'h-[214px] shrink-0'
         }`}
       >
@@ -585,8 +586,8 @@ export function SoulPartsScreen({ save, lobbyUi, controller }: SoulPartsScreenPr
           </div>
         </div>
 
-        {/* Slanted Neo-Shibuya Pop-Art Comic Gear Tiles (5-Col) */}
-        <div className="ctr-scroll-region grid min-h-0 flex-1 auto-rows-max content-start grid-cols-5 gap-2 overflow-y-auto px-3 pt-2 pb-5">
+        {/* Slanted Neo-Shibuya Pop-Art Comic Gear Tiles (5-Col Mobile & Desktop) */}
+        <div className="ctr-scroll-region grid min-h-0 flex-1 auto-rows-max content-start grid-cols-5 gap-2 overflow-y-auto px-3 pt-2 pb-5 desktop:grid-cols-5 desktop:gap-3 desktop:px-4 desktop:pt-3">
           {filteredGear.length > 0 ? (
             filteredGear.map((it) => {
               const def = getEquipmentById(it.defId);
@@ -663,7 +664,60 @@ export function SoulPartsScreen({ save, lobbyUi, controller }: SoulPartsScreenPr
             </div>
           )}
         </div>
+
+        {/* DESKTOP ACTIVE SET SYNERGY & EQUIPPED POWER SUMMARY (fills lower drawer cleanly) */}
+        <div className="hidden shrink-0 flex-col gap-2 border-t border-white/15 bg-[#070a12]/92 px-4 py-3 desktop:flex">
+          <div className="flex items-center justify-between gap-2">
+            <span className="ctr-font-mono text-[9px] font-black tracking-wider text-[#00e5ff] uppercase">
+              ACTIVE SET SYNERGIES · {equippedItems.length}/6 SLOTS
+            </span>
+            <button
+              type="button"
+              onClick={() => controller.toggleSynergyModal(true)}
+              className="ctr-font-mono border border-[#f3e600] bg-[#f3e600]/15 px-2.5 py-1 text-[8.5px] font-black text-[#f3e600] uppercase transition hover:bg-[#f3e600] hover:text-[#070709]"
+            >
+              ALL SETS ›
+            </button>
+          </div>
+          {synergies.length > 0 ? (
+            <div className="grid grid-cols-3 gap-2">
+              {synergies.slice(0, 3).map((syn) => {
+                const meta = TRAIT_SYNERGY_META[syn.trait];
+                return (
+                  <button
+                    key={syn.trait}
+                    type="button"
+                    onClick={() => controller.toggleSynergyModal(true)}
+                    className="flex flex-col gap-1 border border-white/15 bg-[#0c101b] px-2.5 py-2 text-left transition hover:border-[#f3e600]"
+                    style={{ borderLeft: `3px solid ${meta.color}` }}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="ns-font-comic truncate text-[10px] font-black uppercase" style={{ color: meta.color }}>
+                        {meta.name}
+                      </span>
+                      <span className="ctr-font-mono text-[8.5px] font-black text-[#f3e600]">{syn.count}/6</span>
+                    </div>
+                    <div className="grid grid-cols-6 gap-0.5">
+                      {Array.from({ length: 6 }).map((_, i) => (
+                        <span
+                          key={i}
+                          className="h-[4px] -skew-x-10"
+                          style={{ backgroundColor: i < syn.count ? meta.color : 'rgba(255,255,255,0.12)' }}
+                        />
+                      ))}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="ctr-font-mono text-[9px] font-bold text-slate-300">
+              Equip 2 / 4 / 6 Soul Parts of the same Trait to activate Set Bonuses.
+            </div>
+          )}
+        </div>
       </section>
+      </div>
 
       <BottomNav activeTab={lobbyUi.tab} save={save} onChangeTab={controller.changeTab} />
 
@@ -684,7 +738,7 @@ export function SoulPartsScreen({ save, lobbyUi, controller }: SoulPartsScreenPr
             onClose={() => controller.toggleSynergyModal(false)}
             ariaLabel="Set Synergy Inspector"
             dialogId="synergy-detail"
-            dialogClassName="ns-modal-9slice flex h-[min(86%,540px)] max-h-[90%] w-full max-w-[366px] flex-col overflow-visible text-white"
+            dialogClassName="ns-modal-9slice flex h-[min(86%,540px)] max-h-[90%] w-full max-w-[366px] desktop:max-w-[720px] flex-col overflow-visible text-white"
           >
             <div className="flex max-h-full flex-col overflow-hidden p-3.5">
               <div className="flex items-start justify-between gap-2 border-b border-white/15 pb-2.5">
@@ -843,7 +897,7 @@ export function SoulPartsScreen({ save, lobbyUi, controller }: SoulPartsScreenPr
             paddingClass="p-3.5"
             ariaLabel="Equipment Details"
             dialogId="equip-detail"
-            dialogClassName="ns-equip-modal-shell flex h-[min(88%,560px)] max-h-[92%] w-full max-w-[372px] flex-col overflow-visible text-white"
+            dialogClassName="ns-equip-modal-shell flex h-[min(88%,560px)] max-h-[92%] w-full max-w-[372px] desktop:max-w-[640px] flex-col overflow-visible text-white"
           >
             {/* Corner halftone backdrop clipped safely inside inner scroll container */}
             <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto p-4">

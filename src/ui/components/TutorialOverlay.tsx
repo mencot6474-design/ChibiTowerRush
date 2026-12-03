@@ -251,9 +251,9 @@ export function TutorialOverlay({
   // === 1. INSTANT 1-SCREEN LAUNCH WELCOME + 5,000 GEMS & 10,000 GOLD STARTER GIFT ===
   if (stage === 'prologue_video' || stage === 'prologue_story') {
     const starterTrio = [
-      { id: 'frost-vanguard', shift: 'translate-y-2', size: 'h-[118px] w-[118px]' },
-      { id: 'solar-striker', shift: '-translate-y-1 z-10', size: 'h-[144px] w-[144px]' },
-      { id: 'azure-esper', shift: 'translate-y-2', size: 'h-[118px] w-[118px]' },
+      { id: 'frost-vanguard', shift: 'translate-y-2', size: 'h-[118px] w-[118px] desktop:h-[168px] desktop:w-[168px]' },
+      { id: 'solar-striker', shift: '-translate-y-1 z-10', size: 'h-[144px] w-[144px] desktop:h-[208px] desktop:w-[208px]' },
+      { id: 'azure-esper', shift: 'translate-y-2', size: 'h-[118px] w-[118px] desktop:h-[168px] desktop:w-[168px]' },
     ];
 
     return (
@@ -352,8 +352,8 @@ export function TutorialOverlay({
         </div>
 
         {/* Bottom Starter Gift Card + 2 Instant 1-Click Action Buttons */}
-        <div className="relative z-20 px-3 pb-3.5">
-          <div className="p5-zine-shell p-3">
+        <div className="relative z-20 px-3 pb-3.5 desktop:mx-auto desktop:w-full desktop:max-w-[680px] desktop:pb-6">
+          <div className="p5-zine-shell p-3 desktop:p-4">
             <div className="text-center">
               <div className="ctr-font-mono text-[8.5px] font-black tracking-[0.16em] text-[#00e5ff] uppercase">
                 ✦ {isId ? 'MENANG 1× BATTLE → DAPAT 30× GACHA!' : 'WIN 1 BATTLE → UNLOCK 30+ SUMMONS!'} ✦
@@ -435,9 +435,9 @@ export function TutorialOverlay({
         role="dialog"
         aria-modal="true"
         aria-label="Tutorial Complete Reward"
-        className="pointer-events-auto absolute inset-0 z-[75] flex items-center justify-center bg-black/75 p-4 backdrop-blur-[2px] outline-none"
+        className="pointer-events-auto absolute inset-0 z-[75] flex items-center justify-center bg-black/80 p-4 outline-none"
       >
-        <div className="p5-zine-shell nt-modal-in w-full max-w-[336px] overflow-hidden text-white">
+        <div className="p5-zine-shell nt-modal-in w-full max-w-[336px] desktop:max-w-[520px] overflow-hidden text-white">
           <div className="p5-zine-header px-3 py-2.5 text-center">
             <div className="ctr-font-mono text-[8px] font-black tracking-[0.2em] text-[#00e5ff] uppercase">
               ✦ {isId ? 'KEMENANGAN PERTAMA!' : 'FIRST VICTORY UNLOCKED!'} ✦
@@ -617,12 +617,12 @@ export function TutorialOverlay({
     const seen = save.seenLobbyTips ?? [];
     if (tip && !seen.includes(lobbyTab)) {
       return (
-        <div className="pointer-events-none absolute inset-x-2.5 bottom-[72px] z-[45]">
-          <div className="p5-zine-panel pointer-events-auto flex items-center gap-2.5 px-2.5 py-2 text-white shadow-[4px_4px_0_#050508]" style={{ borderLeft: `4px solid ${tip.accent}` }}>
+        <div className="pointer-events-none absolute inset-x-2.5 bottom-[72px] z-30 desktop:inset-x-auto desktop:top-[6px] desktop:bottom-auto desktop:left-1/2 desktop:w-full desktop:max-w-[460px] desktop:-translate-x-1/2">
+          <div className="p5-zine-panel pointer-events-auto flex items-center gap-2.5 px-2.5 py-2 text-white shadow-[4px_4px_0_#050508] desktop:py-1" style={{ borderLeft: `4px solid ${tip.accent}` }}>
             <img
               src={chibiIdleUrl(tip.speakerId)}
               alt={tip.speakerName}
-              className="h-10 w-10 shrink-0 rounded-none border border-white/25 bg-[#0a0e18] object-contain"
+              className="h-10 w-10 shrink-0 rounded-none border border-white/25 bg-[#0a0e18] object-contain desktop:h-8 desktop:w-8"
             />
             <div className="min-w-0 flex-1">
               <div className="ctr-font-mono text-[7.5px] leading-none font-black uppercase" style={{ color: tip.accent }}>

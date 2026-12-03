@@ -202,14 +202,16 @@ for (const vp of viewports) {
   await page.setViewportSize({ width: vp.width, height: vp.height });
   await page
     .waitForFunction(
-      ({ expectedW, isDesktop }) => {
+      ({ expectedW, expectedH, isDesktop }) => {
         const shell = document.getElementById('stageShell');
         if (!shell) return false;
         const rect = shell.getBoundingClientRect();
-        if (isDesktop) return rect.width <= 564 && rect.height <= 938;
+        if (isDesktop) {
+          return Math.abs(rect.width - expectedW) <= 4 && Math.abs(rect.height - expectedH) <= 4;
+        }
         return Math.abs(rect.width - expectedW) <= 4;
       },
-      { expectedW: vp.width, isDesktop: vp.width >= 900 && vp.width > vp.height },
+      { expectedW: vp.width, expectedH: vp.height, isDesktop: vp.width >= 900 && vp.width > vp.height },
       { timeout: 2500 },
     )
     .catch(() => {});
@@ -240,8 +242,8 @@ for (const vp of viewports) {
   }
   const isDesktopLandscape = vp.width >= 900 && vp.width > vp.height;
   if (isDesktopLandscape) {
-    if (metrics.shellSize[0] > 564 || metrics.shellSize[1] > 938) {
-      errors.push(`[${vp.name}] desktop stageShell exceeded proportional cap: ${metrics.shellSize.join('x')}`);
+    if (Math.abs(metrics.shellSize[0] - vp.width) > 4 || Math.abs(metrics.shellSize[1] - vp.height) > 4) {
+      errors.push(`[${vp.name}] desktop stageShell did not fill full viewport (${vp.width}x${vp.height}): ${metrics.shellSize.join('x')}`);
     }
   } else {
     if (metrics.shellSize[0] > vp.width + 2 || metrics.shellSize[1] > vp.height + 2) {

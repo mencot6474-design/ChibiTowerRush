@@ -215,7 +215,7 @@ export function SettingsModal({ settings, save, controller }: SettingsModalProps
       paddingClass="p-2"
       ariaLabel="System Settings"
       dialogId="settings"
-      dialogClassName="p5-zine-shell nt-modal-in flex h-[min(90%,600px)] max-h-[94%] w-full max-w-[388px] flex-col overflow-hidden text-white"
+      dialogClassName="p5-zine-shell nt-modal-in flex h-[min(90%,600px)] max-h-[94%] w-full max-w-[388px] desktop:max-w-[680px] desktop:h-[min(88%,560px)] flex-col overflow-hidden text-white"
     >
       {/* PERSONA 5 ROYAL × ZZZ SYSTEM CONSOLE HEADER */}
       <div className="p5-zine-header flex shrink-0 items-center justify-between gap-2 px-2.5 py-2">

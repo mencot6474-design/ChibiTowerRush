@@ -121,29 +121,29 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
     <>
       {!lobbyUi.newRunModalOpen && (
         <>
-          {/* TOP NEO-SHIBUYA GAME HUD (Flush to Top & Left/Right Corners — Zero Dead Margin!) */}
-          <header className="tower-top-scrim pointer-events-none flex flex-col px-1.5 pt-1.5 pb-2">
+          {/* TOP NEO-SHIBUYA GAME HUD (Flush to Top & Left/Right Corners — Centered Band on Ultrawide Desktop!) */}
+          <header className="tower-top-scrim pointer-events-none flex flex-col px-1.5 pt-1.5 pb-2 desktop:px-6 desktop:pt-3">
         {/* Row 1: Spacious CP Plate | 3-Currency Comic Deck | Guide & Settings */}
-        <div className="pointer-events-auto flex items-center justify-between gap-1.5">
+        <div className="pointer-events-auto flex items-center justify-between gap-1.5 desktop:mx-auto desktop:w-full desktop:max-w-[1040px] desktop:gap-4">
           {/* Left: Standalone Slanted Comic CP Banner */}
           <button
             type="button"
             aria-label={`Squad Power ${combatPower.toLocaleString()} — open Squad`}
             onClick={() => controller.changeTab('units')}
-            className="tower-hud-cp h-[32px] min-w-[82px] shrink-0 justify-center px-3 transition-transform duration-100 hover:brightness-110 active:scale-95"
+            className="tower-hud-cp h-[32px] min-w-[82px] shrink-0 justify-center px-3 transition-transform duration-100 hover:brightness-110 active:scale-95 desktop:h-[36px] desktop:min-w-[116px] desktop:px-4"
           >
             <div className="flex flex-col items-start justify-center">
-              <span className="ctr-font-mono text-[6.5px] leading-none font-black tracking-[0.14em] text-[#f3e600] uppercase">
+              <span className="ctr-font-mono text-[6.5px] leading-none font-black tracking-[0.14em] text-[#f3e600] uppercase desktop:text-[7.5px]">
                 SQUAD CP
               </span>
-              <span className="ns-font-comic mt-0.5 text-[12px] leading-none font-black text-white italic">
+              <span className="ns-font-comic mt-0.5 text-[12px] leading-none font-black text-white italic desktop:text-[14px]">
                 {formatPowerNumber(combatPower)}
               </span>
             </div>
           </button>
 
           {/* Center: Spacious 3-Slot Comic Currency Deck (zero cramped digits!) */}
-          <div className="tower-hud-currency h-[30px] min-w-0 flex-1 justify-around px-2">
+          <div className="tower-hud-currency h-[30px] min-w-0 flex-1 justify-around px-2 desktop:h-[34px] desktop:max-w-[520px] desktop:px-4">
             <div className="ctr-font-mono flex w-full items-center justify-around gap-1.5 text-[8.8px] leading-none font-black">
               <span className="flex min-w-0 items-center gap-1 text-[#f3e600]">
                 <img
@@ -175,32 +175,32 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
           </div>
 
           {/* Right: Crisp Tactile Guide & Settings Comic Buttons */}
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               aria-label="Tactical Field Guide"
               onClick={() => controller.toggleLobbyGuide(true)}
-              className="tower-hud-icon-btn ctr-touch-expand h-[30px] w-[28px] hover:border-[#00e5ff] hover:brightness-115"
+              className="tower-hud-icon-btn ctr-touch-expand h-[30px] w-[28px] hover:border-[#00e5ff] hover:brightness-115 desktop:h-[34px] desktop:w-[34px]"
             >
-              <span className="ns-font-comic text-[12px] leading-none font-black text-[#00e5ff]">?</span>
+              <span className="ns-font-comic text-[12px] leading-none font-black text-[#00e5ff] desktop:text-[14px]">?</span>
             </button>
             <button
               type="button"
               aria-label="System Settings"
               onClick={controller.openSettings}
-              className="tower-hud-icon-btn ctr-touch-expand h-[30px] w-[28px] hover:border-[#f3e600] hover:brightness-115"
+              className="tower-hud-icon-btn ctr-touch-expand h-[30px] w-[28px] hover:border-[#f3e600] hover:brightness-115 desktop:h-[34px] desktop:w-[34px]"
             >
               <img
                 src={artUrl(ART_MANIFEST.uiKit.iconSettings)}
                 alt="Settings"
-                className="h-4 w-4 object-contain"
+                className="h-4 w-4 object-contain desktop:h-4.5 desktop:w-4.5"
               />
             </button>
           </div>
         </div>
 
         {lobbyUi.saveNotice && (
-          <div className="pointer-events-auto mx-1 mt-1.5 flex items-center justify-between gap-2 border-2 border-[#f3e600] bg-[#141006]/95 px-2.5 py-1.5 text-[9.5px] font-semibold text-amber-100 shadow-[3px_3px_0_#000]">
+          <div className="pointer-events-auto mx-1 mt-1.5 flex items-center justify-between gap-2 border-2 border-[#f3e600] bg-[#141006]/95 px-2.5 py-1.5 text-[9.5px] font-semibold text-amber-100 shadow-[3px_3px_0_#000] desktop:mx-auto desktop:w-fit desktop:max-w-[620px]">
             <span className="leading-snug">{lobbyUi.saveNotice}</span>
             <button
               type="button"
@@ -212,14 +212,14 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
           </div>
         )}
 
-        {/* Floating Left/Right HUD Emblems: RANK & CODEX (Left) + COMBO BOOK & 7-DAY LOGIN (Right) */}
-        <div className="mt-2.5 flex items-start justify-between px-0.5">
-          <div className="flex flex-col items-start gap-2.5">
+        {/* Floating Left/Right HUD Emblems: RANK & CODEX (Left) + Center Sky Callout (Desktop) + COMBO BOOK & 7-DAY LOGIN (Right) */}
+        <div className="mt-2.5 flex items-start justify-between px-0.5 desktop:mx-auto desktop:mt-4 desktop:w-full desktop:max-w-[1040px] desktop:px-1">
+          <div className="flex flex-col items-start gap-2.5 desktop:gap-4">
             <button
               type="button"
               aria-label="Open Global Tower Leaderboard"
               onClick={() => setLeaderboardOpen(true)}
-              className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center hover:opacity-90"
+              className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center hover:opacity-90 desktop:h-[66px] desktop:w-[66px]"
             >
               <img
                 src={artUrl(ART_MANIFEST.uiKit.towerBtnRank)}
@@ -227,7 +227,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                 aria-hidden="true"
                 className="h-full w-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.92)]"
               />
-              <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#f3e600] italic uppercase">
+              <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#f3e600] italic uppercase desktop:text-[10.5px]">
                 RANK
               </span>
             </button>
@@ -236,7 +236,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
               type="button"
               aria-label="Open Shibuya Codex Archive"
               onClick={() => setCodexOpen(true)}
-              className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 hover:brightness-110 active:scale-92"
+              className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 hover:brightness-110 active:scale-92 desktop:h-[66px] desktop:w-[66px]"
             >
               <img
                 src={artUrl(ART_MANIFEST.uiKit.towerBtnCodex)}
@@ -252,7 +252,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                   !
                 </span>
               )}
-              <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#00e5ff] italic uppercase">
+              <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#00e5ff] italic uppercase desktop:text-[10.5px]">
                 CODEX
               </span>
             </button>
@@ -261,7 +261,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
               type="button"
               aria-label="Open Daily Missions"
               onClick={() => setMissionsOpen(true)}
-              className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 hover:brightness-110 active:scale-92"
+              className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 hover:brightness-110 active:scale-92 desktop:h-[66px] desktop:w-[66px]"
             >
               <img
                 src={artUrl(ART_MANIFEST.uiKit.towerBtnDaily)}
@@ -277,18 +277,55 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                   !
                 </span>
               )}
-              <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#f3e600] italic uppercase">
+              <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#f3e600] italic uppercase desktop:text-[10.5px]">
                 DAILY
               </span>
             </button>
           </div>
 
-          <div className="flex flex-col items-end gap-2.5">
+          {stageMenuSlot === null && (loginStatus.canClaimToday || missionsHasClaimable || save.gems >= 1500) && (
+            <div className="pointer-events-auto hidden justify-center pt-0.5 desktop:flex">
+              <button
+                type="button"
+                onClick={() => {
+                  if (loginStatus.canClaimToday) controller.toggleLoginModal(true);
+                  else if (missionsHasClaimable) setMissionsOpen(true);
+                  else {
+                    controller.changeTab('gacha');
+                    controller.selectGachaCategory('unit');
+                    controller.selectGachaBanner('premium');
+                  }
+                }}
+                className="jm-pop-in flex -skew-x-8 items-center gap-2 border-2 border-[#06070b] bg-[#f3e600] px-3.5 py-1.5 text-[#06070b] shadow-[3px_3px_0_#e6002e] transition hover:-translate-y-0.5 hover:brightness-110 active:scale-95"
+              >
+                <img
+                  src={artUrl(
+                    loginStatus.canClaimToday
+                      ? ART_MANIFEST.uiKit.towerBtnLogin
+                      : missionsHasClaimable
+                        ? ART_MANIFEST.uiKit.towerBtnDaily
+                        : ART_MANIFEST.uiKit.gachaIconCrystal,
+                  )}
+                  alt=""
+                  className="h-4 w-4 skew-x-8 object-contain"
+                />
+                <span className="ns-font-comic skew-x-8 text-[11px] leading-none font-black tracking-wide uppercase">
+                  {loginStatus.canClaimToday
+                    ? 'GIFT READY!'
+                    : missionsHasClaimable
+                      ? 'QUEST DONE!'
+                      : '10-PULL READY!'}
+                </span>
+              </button>
+            </div>
+          )}
+
+          <div className="flex flex-col items-end gap-2.5 desktop:gap-4">
           <button
             type="button"
             aria-label="Open Combo Book Guide"
             onClick={() => setComboBookOpen(true)}
-            className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 hover:brightness-110 active:scale-92"
+            className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 hover:brightness-110 active:scale-92 desktop:h-[66px] desktop:w-[66px]"
           >
             <img
               src={artUrl(ART_MANIFEST.uiKit.towerBtnCombo)}
@@ -296,7 +333,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
               aria-hidden="true"
               className="h-full w-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.92)]"
             />
-            <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#f3e600] italic uppercase">
+            <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#f3e600] italic uppercase desktop:text-[10.5px]">
               COMBO
             </span>
           </button>
@@ -309,7 +346,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                 : 'Open 7-Day Login Event'
             }
             onClick={() => controller.toggleLoginModal(true)}
-            className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 hover:brightness-110 active:scale-92"
+            className="pointer-events-auto group relative flex h-[58px] w-[58px] flex-col items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 hover:brightness-110 active:scale-92 desktop:h-[66px] desktop:w-[66px]"
           >
             <img
               src={artUrl(ART_MANIFEST.uiKit.towerBtnLogin)}
@@ -325,7 +362,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                 !
               </span>
             )}
-            <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#00e5ff] italic uppercase">
+            <span className="ns-font-comic ns-text-stroke-sm pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] leading-none font-black tracking-wider text-[#00e5ff] italic uppercase desktop:text-[10.5px]">
               7-DAY
             </span>
           </button>
@@ -335,9 +372,9 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
 
       {/* INTERACTIVE LIVING 3-CHIBI STAGE HITBOXES (Tap any Hero directly on the Rooftop Launch Stage!) */}
       <div className="pointer-events-none relative flex-1">
-        {/* Subtle Living Callout Bubble floating cleanly in the upper sky above Chibis */}
+        {/* Subtle Living Callout Bubble floating cleanly in the upper sky above Chibis (Mobile Only; Desktop renders in header sky row) */}
         {stageMenuSlot === null && (loginStatus.canClaimToday || missionsHasClaimable || save.gems >= 1500) && (
-          <div className="pointer-events-auto absolute inset-x-0 top-1 z-20 flex justify-center">
+          <div className="pointer-events-auto absolute inset-x-0 top-1 z-20 flex justify-center desktop:hidden">
             <button
               type="button"
               onClick={() => {
@@ -373,7 +410,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
           </div>
         )}
 
-        <div className="pointer-events-auto absolute inset-x-3 bottom-[12px] grid h-[170px] grid-cols-[1fr_1.28fr_1fr] items-end gap-1">
+        <div className="pointer-events-auto absolute inset-x-3 bottom-[12px] grid h-[170px] grid-cols-[1fr_1.28fr_1fr] items-end gap-1 desktop:mx-auto desktop:bottom-[28px] desktop:h-[216px] desktop:max-w-[490px]">
           {([1, 0, 2] as const).map((slotIdx) => {
             const cid = save.teamIds[slotIdx];
             const cDef = getChibiById(cid);
@@ -472,10 +509,11 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
         </div>
       </div>
 
-      {/* BOTTOM HEROIC LAUNCH ZONE (Illustrated Preset Ribbon + Centered Resume + Symmetrical V-Wing Ticket & DEPLOY!) */}
-      <div className="tower-bottom-scrim pointer-events-auto mt-auto flex flex-col gap-1.5 pt-1">
+      {/* BOTTOM HEROIC LAUNCH ZONE (Full-bleed scrim + centered Desktop Launch Deck) */}
+      <div className="tower-bottom-scrim pointer-events-auto mt-auto w-full pt-1 desktop:px-6 desktop:pb-2">
+        <div className="flex flex-col gap-1.5 desktop:mx-auto desktop:w-full desktop:max-w-[740px]">
         {/* Illustrated Stage Preset & Resonance Bar — precision horizontal & vertical centering */}
-        <div className="relative mx-auto flex h-[34px] w-[358px] max-w-[96%] items-center gap-2 pl-9 pr-11">
+        <div className="relative mx-auto flex h-[34px] w-[358px] max-w-[96%] items-center gap-2 pl-9 pr-11 desktop:h-[38px] desktop:w-[440px]">
           <img
             src={artUrl(ART_MANIFEST.uiKit.towerPresetBar)}
             alt=""
@@ -515,7 +553,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
             onClick={() => controller.changeTab('units')}
             className="relative z-10 flex min-w-0 flex-1 items-center justify-center gap-1.5 transition hover:brightness-125"
           >
-            <span className="ns-font-comic -translate-y-[0.5px] truncate text-[9.5px] leading-none font-black text-white italic uppercase">
+            <span className="ns-font-comic -translate-y-[0.5px] truncate text-[9.5px] leading-none font-black text-white italic uppercase desktop:text-[11px]">
               {leadDef.name}
             </span>
             <span className="flex shrink-0 items-center gap-0.5">
@@ -566,7 +604,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                 : 'Tower Progress Start Floor B1F — open Loadout & Checkpoints'
             }
             onClick={() => controller.openNewRunModal(true, 'pacts')}
-            className="group relative flex h-[88px] w-[170px] shrink-0 items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 hover:brightness-110 active:scale-95"
+            className="group relative flex h-[88px] w-[170px] shrink-0 items-center justify-center transition-transform duration-150 hover:-translate-y-0.5 hover:brightness-110 active:scale-95 desktop:h-[102px] desktop:w-[200px]"
           >
             <img
               src={artUrl(ART_MANIFEST.uiKit.towerMissionTicket)}
@@ -578,7 +616,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
               className="pointer-events-none relative z-10 flex flex-col items-start pr-5 pl-2 pt-0.5 text-left"
               style={{ transform: 'rotate(6.8deg)' }}
             >
-              <span className="ctr-font-mono flex items-center gap-1 text-[7px] leading-none font-black tracking-[0.12em] text-[#00e5ff] uppercase">
+              <span className="ctr-font-mono flex items-center gap-1 text-[7px] leading-none font-black tracking-[0.12em] text-[#00e5ff] uppercase desktop:text-[8px]">
                 <span
                   aria-hidden="true"
                   className={`h-1.5 w-1.5 rounded-full ${
@@ -587,7 +625,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                 />
                 {savedRun ? `RUN B${savedRun.floor}F` : activeDiff === 'nightmare' ? 'NIGHTMARE' : 'TOWER'}
               </span>
-              <span className="ns-font-comic ns-text-stroke-sm mt-0.5 text-[18px] leading-none font-black tracking-wide text-white italic uppercase">
+              <span className="ns-font-comic ns-text-stroke-sm mt-0.5 text-[18px] leading-none font-black tracking-wide text-white italic uppercase desktop:text-[21px]">
                 {save.bestFloor > 0 ? (
                   <>
                     BEST <span className="text-[#f3e600]">B{save.bestFloor}F</span>
@@ -598,7 +636,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                   </>
                 )}
               </span>
-              <span className="ctr-font-mono mt-1 text-[6.5px] leading-none font-extrabold tracking-wider text-slate-200 uppercase">
+              <span className="ctr-font-mono mt-1 text-[6.5px] leading-none font-extrabold tracking-wider text-slate-200 uppercase desktop:text-[7.5px]">
                 {activePacts.length > 0
                   ? `+${pactLootBonus}% LOOT ›`
                   : nmUnlocked
@@ -614,7 +652,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
             <button
               type="button"
               onClick={() => controller.openNewRunModal(true, 'roster')}
-              className="ns-deploy-btn group relative flex h-[86px] w-[174px] shrink-0 overflow-visible"
+              className="ns-deploy-btn group relative flex h-[86px] w-[174px] shrink-0 overflow-visible desktop:h-[100px] desktop:w-[204px]"
             >
               {/* Main Red-Halftone + Hazard-Top + Burst Base Plate */}
               <img
@@ -638,7 +676,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                 src={artUrl(ART_MANIFEST.uiKit.iconDeploySword)}
                 alt=""
                 aria-hidden="true"
-                className="pointer-events-none absolute -left-1.5 bottom-[5px] z-20 h-[62px] w-[62px] -rotate-[4deg] object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.9)] transition-[transform,filter] duration-150 group-hover:-translate-y-1 group-hover:brightness-110"
+                className="pointer-events-none absolute -left-1.5 bottom-[5px] z-20 h-[62px] w-[62px] -rotate-[4deg] object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.9)] transition-[transform,filter] duration-150 group-hover:-translate-y-1 group-hover:brightness-110 desktop:h-[72px] desktop:w-[72px]"
               />
 
               {/* Lightning Accent Spark */}
@@ -646,12 +684,12 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                 src={artUrl(ART_MANIFEST.uiKit.accentLightningYellow)}
                 alt=""
                 aria-hidden="true"
-                className="ns-spark-pulse pointer-events-none absolute -top-1.5 right-4 z-20 h-5 w-5 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]"
+                className="ns-spark-pulse pointer-events-none absolute -top-1.5 right-4 z-20 h-5 w-5 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)] desktop:h-6 desktop:w-6"
               />
 
               {/* DEPLOY Title centered in upper red halftone zone at exact -8.36deg */}
               <span
-                className="ns-font-comic ns-text-stroke pointer-events-none absolute z-20 whitespace-nowrap text-[29px] leading-none tracking-[0.02em] text-white uppercase"
+                className="ns-font-comic ns-text-stroke pointer-events-none absolute z-20 whitespace-nowrap text-[29px] leading-none tracking-[0.02em] text-white uppercase desktop:text-[34px]"
                 style={{
                   left: '55.5%',
                   top: '44.5%',
@@ -663,7 +701,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
 
               {/* Floor Sub-label locked dead-center on measured black bar axis */}
               <span
-                className="ctr-font-display pointer-events-none absolute z-20 inline-flex h-[12px] max-w-[118px] items-center justify-center truncate whitespace-nowrap text-[7.5px] leading-none font-extrabold tracking-[0.05em] text-[#ffd426] uppercase"
+                className="ctr-font-display pointer-events-none absolute z-20 inline-flex h-[12px] max-w-[118px] items-center justify-center truncate whitespace-nowrap text-[7.5px] leading-none font-extrabold tracking-[0.05em] text-[#ffd426] uppercase desktop:text-[8.5px]"
                 style={{
                   left: '52%',
                   top: '72.2%',
@@ -675,9 +713,10 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
             </button>
           </div>
         </div>
-
-        <BottomNav activeTab={lobbyUi.tab} save={save} onChangeTab={controller.changeTab} />
+        </div>
       </div>
+
+      <BottomNav activeTab={lobbyUi.tab} save={save} onChangeTab={controller.changeTab} />
         </>
       )}
 
@@ -701,7 +740,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
           )}
 
           {/* TOP FLOATING GAME HUD (No Web Form Boxes!) */}
-          <div className="sortie-stage-top-scrim relative z-20 flex shrink-0 flex-col gap-1.5 px-2 pt-2 pb-2">
+          <div className="sortie-stage-top-scrim relative z-20 flex shrink-0 flex-col gap-1.5 px-2 pt-2 pb-2 desktop:mx-auto desktop:w-full desktop:max-w-[720px] desktop:px-4">
             {/* Row 1: Illustrated Close/Back + Title Slash + CP | 1-Tap P1/P2/P3 Presets */}
             <div className="flex items-center justify-between gap-1.5">
               <div className="relative flex min-w-0 items-center gap-1.5">
@@ -901,7 +940,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
           </div>
 
           {/* UPPER LIVE STAGE AREA (~45% height — Megatower Rooftop + 3 Chibis / Hologram / Threat Radar!) */}
-          <div className="relative z-10 flex min-h-0 flex-1 flex-col justify-end">
+          <div className="relative z-10 flex min-h-0 flex-1 flex-col justify-end desktop:mx-auto desktop:w-full desktop:max-w-[440px]">
             {/* LEFT FLOATING ILLUSTRATED TOWER FLOOR ELEVATOR RAIL (sortie-floor-rail.webp) */}
             <div
               role="group"
@@ -1013,7 +1052,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                     type="button"
                     aria-expanded={leadPassiveExpanded}
                     onClick={() => setLeadPassiveExpanded((v) => !v)}
-                    className="flex w-full items-center justify-between gap-1.5 border border-white/60 bg-[#090c16]/90 px-2.5 py-1 text-left shadow-[2.5px_2.5px_0_#050608] backdrop-blur-[2px] transition hover:border-[#f3e600]"
+                    className="flex w-full items-center justify-between gap-1.5 border border-white/60 bg-[#090c16]/94 px-2.5 py-1 text-left shadow-[2.5px_2.5px_0_#050608] transition hover:border-[#f3e600]"
                   >
                     <div className="flex min-w-0 items-center gap-1.5">
                       <span className="ctr-font-mono shrink-0 bg-[#f3e600] px-1 py-[1px] text-[7px] font-black leading-none text-[#070709] uppercase">
@@ -1221,7 +1260,7 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
           </div>
 
           {/* LOWER HALF: COMPACT ILLUSTRATED ARMORED CONSOLE DECK (sortie-deck-frame.webp) */}
-          <div className="relative z-20 flex h-[48%] min-h-[322px] max-h-[416px] shrink-0 flex-col px-1 pb-1">
+          <div className="relative z-20 flex h-[48%] min-h-[322px] max-h-[416px] shrink-0 flex-col px-1 pb-1 desktop:mx-auto desktop:w-full desktop:max-w-[780px] desktop:px-4 desktop:pb-2">
             {/* Overlapping 3 Illustrated Comic Tabs protruding above the Console Deck */}
             <div
               role="tablist"
@@ -1368,8 +1407,8 @@ export function TowerLobbyScreen({ save, savedRun, lobbyUi, controller }: TowerL
                       </span>
                     </div>
 
-                    {/* 4-Column Illustrated Comic Roster Cards (loadoutRosterCard / loadoutRosterCardActive) */}
-                    <div className="ctr-scroll-region grid min-h-0 flex-1 auto-rows-max content-start grid-cols-4 gap-1.5 overflow-y-auto pr-0.5">
+                    {/* 4-Column Mobile / 5-Column Desktop Illustrated Comic Roster Cards */}
+                    <div className="ctr-scroll-region grid min-h-0 flex-1 auto-rows-max content-start grid-cols-4 gap-1.5 overflow-y-auto pr-0.5 desktop:grid-cols-5 desktop:gap-2">
                       {filteredRosterIds.length > 0 ? (
                         filteredRosterIds.map((id) => {
                           const cDef = getChibiById(id);

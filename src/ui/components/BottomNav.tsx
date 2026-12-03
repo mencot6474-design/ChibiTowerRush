@@ -25,12 +25,12 @@ export function BottomNav({ activeTab, save, onChangeTab }: BottomNavProps) {
   return (
     <nav
       aria-label="Main Navigation"
-      className="pointer-events-auto relative z-30 mt-1 flex h-[60px] shrink-0 items-stretch overflow-visible px-1"
+      className="pointer-events-auto relative z-30 mt-1 flex h-[60px] shrink-0 items-stretch overflow-visible px-1 desktop:mt-0 desktop:h-[64px] desktop:px-6"
     >
       {/* Crisp Vector Neo-Shibuya Dark Halftone Bottom Nav Bar */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[56px] overflow-hidden border-t-2 border-white bg-[#0b0e14] shadow-[0_-4px_14px_rgba(0,0,0,0.85)]"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[56px] overflow-hidden border-t-2 border-white bg-[#0b0e14] shadow-[0_-4px_14px_rgba(0,0,0,0.85)] desktop:h-[60px]"
       >
         <div
           className="absolute inset-0 opacity-20"
@@ -46,7 +46,33 @@ export function BottomNav({ activeTab, save, onChangeTab }: BottomNavProps) {
         />
       </div>
 
-      <div className="relative z-10 grid w-full grid-cols-6 items-end pb-1">
+      {/* Desktop Left Branding Crest */}
+      <div className="relative z-10 hidden w-[210px] shrink-0 items-center gap-2.5 self-end pb-2.5 desktop:flex">
+        <img
+          src={artUrl(ART_MANIFEST.uiKit.logo)}
+          alt="Chibi Tower Rush"
+          className="h-8 w-auto object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
+        />
+      </div>
+
+      <div
+        role="tablist"
+        aria-label="Main Tabs"
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+          const idx = NAV_ITEMS.findIndex((it) => it.id === activeTab);
+          if (idx === -1) return;
+          e.preventDefault();
+          const nextIdx =
+            e.key === 'ArrowRight'
+              ? (idx + 1) % NAV_ITEMS.length
+              : (idx - 1 + NAV_ITEMS.length) % NAV_ITEMS.length;
+          onChangeTab(NAV_ITEMS[nextIdx].id);
+          const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="tab"]');
+          buttons[nextIdx]?.focus();
+        }}
+        className="relative z-10 grid w-full grid-cols-6 items-end pb-1 desktop:mx-auto desktop:max-w-[680px]"
+      >
         {NAV_ITEMS.map((item) => {
           const isActive = activeTab === item.id;
           const showGachaDot = item.id === 'gacha' && save.specialGachaPullsLeft > 0;
@@ -54,6 +80,8 @@ export function BottomNav({ activeTab, save, onChangeTab }: BottomNavProps) {
             <button
               key={item.id}
               type="button"
+              role="tab"
+              aria-selected={isActive}
               data-tutorial-target={item.id === 'gacha' ? 'nav-gacha' : undefined}
               aria-current={isActive ? 'page' : undefined}
               onClick={() => onChangeTab(item.id)}
@@ -107,6 +135,16 @@ export function BottomNav({ activeTab, save, onChangeTab }: BottomNavProps) {
             </button>
           );
         })}
+      </div>
+
+      {/* Desktop Right Floor & Preset Telemetry */}
+      <div className="relative z-10 hidden w-[210px] shrink-0 items-center justify-end gap-2 self-end pb-3 desktop:flex">
+        <span className="ctr-font-mono inline-flex h-[22px] -skew-x-10 items-center border border-[#00e5ff]/65 bg-[#0a1322] px-2.5 text-[8.5px] leading-none font-black text-[#00e5ff] uppercase">
+          <span className="skew-x-10">BEST B{Math.max(1, save.bestFloor)}F</span>
+        </span>
+        <span className="ctr-font-mono inline-flex h-[22px] -skew-x-10 items-center border border-[#f3e600]/80 bg-[#1a1808] px-2 text-[8.5px] leading-none font-black text-[#f3e600] uppercase">
+          <span className="skew-x-10">SET P{save.activePresetIndex + 1}</span>
+        </span>
       </div>
     </nav>
   );

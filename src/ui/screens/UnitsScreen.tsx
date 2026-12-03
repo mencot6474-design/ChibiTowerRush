@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
-import { getPassiveById } from '../../game/AbilityCatalog';
+import { getPassiveById, getSwitchAbilityById } from '../../game/AbilityCatalog';
 import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
-import { CHIBI_CATALOG, computeSquadResonance, getChibiById } from '../../game/ChibiCatalog';
+import { CHIBI_CATALOG, computeChibiStats, computeSquadResonance, getChibiById } from '../../game/ChibiCatalog';
 import { formatPowerNumber } from '../../game/EquipmentCatalog';
 import type { MetaSaveState, RarityTier, StatArchetype } from '../../game/GameTypes';
 import { computeMetaCombatPower } from '../../game/MetaEngine';
@@ -89,11 +89,24 @@ export function UnitsScreen({ save, lobbyUi, controller }: UnitsScreenProps) {
   const leadDef = getChibiById(save.teamIds[0]);
   const leadPassive = getPassiveById(leadDef.passiveId);
   const squadResonance = computeSquadResonance(save.teamIds);
+  const selectedSlotId = save.teamIds[lobbyUi.selectedSlot] ?? save.teamIds[0];
+  const selectedSlotDef = getChibiById(selectedSlotId);
+  const selectedSlotOwn = save.owned[selectedSlotId];
+  const selectedSlotStats = computeChibiStats(
+    selectedSlotDef,
+    1,
+    selectedSlotOwn?.stars ?? selectedSlotDef.rarity,
+  );
+  const selectedSlotSwitch = getSwitchAbilityById(selectedSlotDef.switchAbilityId);
+  const selectedSlotPassive = getPassiveById(selectedSlotDef.passiveId);
+  const featuredLockedUnits = !lobbyUi.rosterShowLocked && filteredUnits.length <= 6
+    ? allSortedIds.filter((id) => !save.owned[id]).slice(0, 10)
+    : [];
 
   return (
     <div className="zzz-units-backdrop pointer-events-auto flex h-full w-full flex-col overflow-hidden text-white select-none">
       {/* TOP BAR: ZZZ Yellow SQUAD Plate + Owned Counter + CP/Gold/Essence */}
-      <header className="relative z-20 flex shrink-0 items-center justify-between gap-2 px-3 pt-2 pb-1.5">
+      <header className="relative z-20 flex shrink-0 items-center justify-between gap-2 px-3 pt-2 pb-1.5 desktop:mx-auto desktop:w-full desktop:max-w-[1240px] desktop:px-6 desktop:pt-3">
         <div className="flex min-w-0 items-center gap-2">
           <SlantedPlate variant="yellow" className="h-[24px] shrink-0 px-3.5">
             <h1 className="ns-font-comic whitespace-nowrap text-[11px] leading-none font-black tracking-[0.06em] text-[#070709] italic uppercase">
@@ -129,10 +142,12 @@ export function UnitsScreen({ save, lobbyUi, controller }: UnitsScreenProps) {
         </SlantedPlate>
       </header>
 
+      <div className="flex min-h-0 flex-1 flex-col desktop:mx-auto desktop:grid desktop:w-full desktop:max-w-[1240px] desktop:grid-cols-[420px_1fr] desktop:gap-5 desktop:px-6 desktop:pb-3">
+      <div className="flex shrink-0 flex-col desktop:h-full desktop:min-h-0 desktop:gap-3">
       {/* UPPER STAGE: ZZZ URBAN 3-CHIBI V-FORMATION LINEUP STAGE */}
       <section
         aria-label="Active Squad"
-        className="zzz-lineup-stage relative z-30 flex shrink-0 flex-col overflow-visible"
+        className="zzz-lineup-stage relative z-30 flex shrink-0 flex-col overflow-visible desktop:border-2 desktop:border-white/20 desktop:shadow-[4px_4px_0_#000]"
       >
         {/* Stage Header Micro-Tags */}
         <div className="relative z-20 flex items-center justify-between px-3 pt-2">
@@ -147,7 +162,7 @@ export function UnitsScreen({ save, lobbyUi, controller }: UnitsScreenProps) {
         </div>
 
         {/* 3-Chibi V-Formation Podium (02 SUB Left | 01 LEAD Big Center Front | 03 SUB Right) */}
-        <div className="relative z-20 grid grid-cols-[1fr_1.18fr_1fr] items-end gap-1.5 px-2.5 pt-2 pb-2.5">
+        <div className="relative z-20 grid grid-cols-[1fr_1.18fr_1fr] items-end gap-1.5 px-2.5 pt-2 pb-2.5 desktop:gap-2.5 desktop:px-3.5 desktop:pt-3 desktop:pb-3">
           {PODIUM_SLOT_ORDER.map((sIdx) => {
             const cid = save.teamIds[sIdx];
             const cDef = getChibiById(cid);
@@ -171,7 +186,7 @@ export function UnitsScreen({ save, lobbyUi, controller }: UnitsScreenProps) {
                   }
                 }}
                 className={`zzz-podium-slot group active:scale-[0.97] ${
-                  isLead ? 'z-20 h-[158px]' : 'z-10 h-[136px] pb-1.5'
+                  isLead ? 'z-20 h-[158px] desktop:h-[184px]' : 'z-10 h-[136px] pb-1.5 desktop:h-[158px]'
                 }`}
               >
                 {/* Target Floating Chevron Indicator */}
@@ -249,12 +264,12 @@ export function UnitsScreen({ save, lobbyUi, controller }: UnitsScreenProps) {
                         src={artUrl(ART_MANIFEST.uiKit.unitsPodiumBase)}
                         alt=""
                         aria-hidden="true"
-                        className="pointer-events-none absolute -bottom-[3px] left-1/2 z-0 w-[112px] max-w-none -translate-x-1/2 object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.9)]"
+                        className="pointer-events-none absolute -bottom-[3px] left-1/2 z-0 w-[112px] max-w-none -translate-x-1/2 object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.9)] desktop:w-[132px]"
                       />
                       {/* Ground contact shadow directly on the flat dark top deck */}
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute bottom-[26px] left-1/2 z-[5] h-[9px] w-[46px] -translate-x-1/2 rounded-full bg-black/75 blur-[2px]"
+                        className="pointer-events-none absolute bottom-[26px] left-1/2 z-[5] h-[9px] w-[46px] -translate-x-1/2 rounded-full bg-black/75 blur-[2px] desktop:bottom-[30px]"
                       />
                     </>
                   ) : (
@@ -267,7 +282,9 @@ export function UnitsScreen({ save, lobbyUi, controller }: UnitsScreenProps) {
                     src={chibiIdleUrl(cid)}
                     alt={cDef.name}
                     className={`relative z-10 object-contain object-bottom drop-shadow-[0_5px_6px_rgba(0,0,0,0.92)] transition-transform duration-150 group-hover:-translate-y-0.5 ${
-                      isLead ? 'mb-[29px] h-[90px] w-[90px]' : 'mb-[3px] h-[78px] w-[78px]'
+                      isLead
+                        ? 'mb-[29px] h-[90px] w-[90px] desktop:mb-[34px] desktop:h-[108px] desktop:w-[108px]'
+                        : 'mb-[3px] h-[78px] w-[78px] desktop:h-[92px] desktop:w-[92px]'
                     }`}
                   />
                 </div>
@@ -392,6 +409,96 @@ export function UnitsScreen({ save, lobbyUi, controller }: UnitsScreenProps) {
         </div>
       </section>
 
+      {/* DESKTOP LEFT PANEL FILLER: Targeted Slot Stats, Passives & Live Squad Resonance */}
+      <div className="hidden min-h-0 flex-1 flex-col justify-between gap-2.5 border-2 border-white/15 bg-[#07090f]/85 p-3.5 shadow-[4px_4px_0_#000] desktop:flex">
+        <div className="flex items-start gap-3 border-b border-white/15 pb-3">
+          <button
+            type="button"
+            onClick={() => controller.inspectChibi(selectedSlotId)}
+            className="group relative flex h-16 w-16 shrink-0 items-center justify-center border-2 border-[#00e5ff] bg-[#0b101d] p-1 shadow-[2px_2px_0_#000] transition hover:brightness-110"
+          >
+            <img
+              src={chibiIdleUrl(selectedSlotId)}
+              alt={selectedSlotDef.name}
+              className="h-full w-full object-contain drop-shadow-[0_3px_5px_rgba(0,0,0,0.9)]"
+            />
+          </button>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="ctr-font-mono inline-flex h-[16px] shrink-0 items-center bg-[#00e5ff] px-1.5 text-[7.5px] leading-none font-black text-[#070709] uppercase">
+                  SLOT 0{lobbyUi.selectedSlot + 1}
+                </span>
+                <span className="ns-font-comic truncate text-[13px] leading-none font-black text-white italic uppercase">
+                  {selectedSlotDef.name}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => controller.inspectChibi(selectedSlotId)}
+                className="ctr-font-mono inline-flex shrink-0 items-center border border-[#f3e600] bg-[#f3e600] px-2 py-1 text-[8px] leading-none font-black text-[#070709] uppercase shadow-[2px_2px_0_#000] transition hover:brightness-110 active:scale-95 desktop:h-[26px] desktop:px-3 desktop:text-[9px]"
+              >
+                INSPECT ›
+              </button>
+            </div>
+
+            <div className="mt-2 grid grid-cols-4 gap-1.5">
+              {[
+                { label: 'HP', val: selectedSlotStats.maxHp, color: '#22c55e' },
+                { label: 'STR', val: selectedSlotStats.str, color: '#ff1e5a' },
+                { label: 'AGI', val: selectedSlotStats.agi, color: '#f3e600' },
+                { label: 'INT', val: selectedSlotStats.int, color: '#00e5ff' },
+              ].map((st) => (
+                <div
+                  key={st.label}
+                  className="border border-white/15 bg-[#0d121f] px-1.5 py-1 text-center"
+                  style={{ borderBottom: `2px solid ${st.color}` }}
+                >
+                  <div className="ctr-font-mono text-[6.5px] font-black text-slate-400">{st.label}</div>
+                  <div className="ctr-font-mono text-[10px] leading-tight font-black text-white">{st.val}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex min-h-0 flex-1 flex-col justify-center gap-2">
+          <div className="border-l-2 border-[#f3e600] bg-white/[0.03] px-2.5 py-1.5">
+            <div className="flex items-center gap-1.5">
+              <span className="ctr-font-mono bg-[#f3e600] px-1.5 py-0.5 text-[6.5px] leading-none font-black text-[#070709] uppercase">
+                PASSIVE
+              </span>
+              <span className="ns-font-comic truncate text-[10px] leading-none font-black text-[#f3e600] uppercase">
+                {selectedSlotPassive.name}
+              </span>
+            </div>
+            <p className="mt-1 line-clamp-2 text-[9px] leading-snug text-slate-200">
+              {selectedSlotPassive.description}
+            </p>
+          </div>
+
+          <div className="border-l-2 border-[#00e5ff] bg-white/[0.03] px-2.5 py-1.5">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="ctr-font-mono bg-[#00e5ff] px-1.5 py-0.5 text-[6.5px] leading-none font-black text-[#070709] uppercase">
+                SWITCH
+              </span>
+              <span className="ns-font-comic min-w-0 flex-1 truncate text-[10px] leading-none font-black text-white uppercase">
+                {selectedSlotSwitch.name}
+              </span>
+              <span className="ctr-font-mono text-[7.5px] font-black text-[#00e5ff] uppercase">
+                SYNERGY: {squadResonance.archetypeLabel}
+              </span>
+            </div>
+            <p className="mt-1 line-clamp-2 text-[9px] leading-snug text-slate-300">
+              {selectedSlotSwitch.description}
+            </p>
+          </div>
+        </div>
+      </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col desktop:border-2 desktop:border-white/15 desktop:bg-[#07090f]/75 desktop:shadow-[4px_4px_0_#000]">
       {/* FILTER TAPE: ZZZ Urban Skew Chips (OWNED/DEX | ALL/STR/AGI/INT/MHP | ★) */}
       <div className="relative z-10 flex shrink-0 items-center gap-1.5 px-3 pt-2 pb-1.5">
         <button
@@ -450,7 +557,7 @@ export function UnitsScreen({ save, lobbyUi, controller }: UnitsScreenProps) {
       <div className="ctr-scroll-region relative z-10 flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3 pb-3">
         {filteredUnits.length > 0 ? (
           <>
-            <div className="grid auto-rows-max grid-cols-3 gap-2">
+            <div className="grid auto-rows-max grid-cols-3 gap-2 desktop:grid-cols-4 desktop:gap-2.5">
               {filteredUnits.map((id) => {
                 const cDef = getChibiById(id);
                 const own = save.owned[id];
@@ -552,10 +659,10 @@ export function UnitsScreen({ save, lobbyUi, controller }: UnitsScreenProps) {
 
                     {/* Bottom Nameplate */}
                     <div
-                      className="relative z-20 flex h-[20px] shrink-0 items-center justify-center bg-[#070709] px-1"
+                      className="relative z-20 flex h-[20px] shrink-0 items-center justify-center bg-[#070709] px-1 desktop:h-[22px]"
                       style={{ borderTop: `1.5px solid ${inSquad ? '#00e5ff' : 'rgba(255,255,255,0.22)'}` }}
                     >
-                      <span className="line-clamp-1 text-center text-[7px] leading-none font-extrabold tracking-tight text-white uppercase min-[390px]:text-[7.5px]">
+                      <span className="line-clamp-1 text-center text-[7px] leading-none font-extrabold tracking-tight text-white uppercase min-[390px]:text-[7.5px] desktop:text-[8.5px]">
                         {cDef.name}
                       </span>
                     </div>
@@ -566,23 +673,92 @@ export function UnitsScreen({ save, lobbyUi, controller }: UnitsScreenProps) {
 
             {/* ZZZ Urban Dex Banner when player has few owned units so lower canvas feels intentional */}
             {!lobbyUi.rosterShowLocked && filteredUnits.length <= 6 && (
-              <button
-                type="button"
-                onClick={() => controller.toggleRosterShowLocked(true)}
-                className="group relative mt-1 flex items-center justify-between gap-2 border-2 border-dashed border-white/25 bg-[#0c101a]/85 px-3 py-2.5 text-left transition hover:border-[#f3e600] active:scale-[0.99]"
-              >
-                <div className="min-w-0">
-                  <div className="ns-font-comic text-[10.5px] leading-none font-black tracking-wide text-[#f3e600] uppercase">
-                    CHIBI DEX · {ownedIds.length}/{CHIBI_CATALOG.length} COLLECTED
+              <>
+                <button
+                  type="button"
+                  onClick={() => controller.toggleRosterShowLocked(true)}
+                  className="group relative mt-1 flex items-center justify-between gap-2 border-2 border-dashed border-white/25 bg-[#0c101a]/85 px-3 py-2.5 text-left transition hover:border-[#f3e600] active:scale-[0.99]"
+                >
+                  <div className="min-w-0">
+                    <div className="ns-font-comic text-[10.5px] leading-none font-black tracking-wide text-[#f3e600] uppercase">
+                      CHIBI DEX · {ownedIds.length}/{CHIBI_CATALOG.length} COLLECTED
+                    </div>
+                    <div className="mt-1 text-[8.5px] leading-snug font-semibold text-slate-300">
+                      Preview all {CHIBI_CATALOG.length} Chibis, ★6 Overlords & ★7 Apex units.
+                    </div>
                   </div>
-                  <div className="mt-1 text-[8.5px] leading-snug font-semibold text-slate-300">
-                    Preview all {CHIBI_CATALOG.length} Chibis, ★6 Overlords & ★7 Apex units.
+                  <span className="ctr-font-mono inline-flex h-[24px] shrink-0 -skew-x-7 items-center justify-center bg-[#f3e600] px-2.5 text-[8px] leading-none font-black text-[#070709] uppercase shadow-[2px_2px_0_#000] transition group-hover:brightness-110">
+                    <span className="skew-x-7 leading-none">VIEW DEX ›</span>
+                  </span>
+                </button>
+
+                {featuredLockedUnits.length > 0 && (
+                  <div className="hidden flex-col gap-2 pt-1 desktop:flex">
+                    <div className="flex items-center justify-between">
+                      <span className="ctr-font-mono text-[8.5px] font-black tracking-wider text-slate-300 uppercase">
+                        LOCKED DEX PREVIEW · TAP TO INSPECT ★7 APEX & ★6 OVERLORDS
+                      </span>
+                      <span className="ctr-font-mono text-[8px] font-bold text-[#00e5ff] uppercase">
+                        +{CHIBI_CATALOG.length - ownedIds.length} TO UNLOCK
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-2.5">
+                      {featuredLockedUnits.map((id) => {
+                        const cDef = getChibiById(id);
+                        const theme = getChibiCardTheme(cDef.rarity, cDef.trait);
+                        const star = getStarDisplay(cDef.rarity);
+                        const archColor = ARCHETYPE_ACCENT[cDef.archetype];
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => controller.inspectChibi(id)}
+                            className="zzz-poster-card flex aspect-[184/224] w-full flex-col justify-between text-left opacity-80 transition hover:opacity-100 hover:brightness-110 active:scale-95"
+                            style={{
+                              background: theme.innerBg,
+                              borderColor: cDef.rarity >= 7 ? '#f3e600' : '#ff1e5a',
+                            }}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-y-0 left-0 z-10 w-[3px]"
+                              style={{ backgroundColor: archColor }}
+                            />
+                            <div className="relative z-10 flex w-full items-center justify-between px-1.5 pt-1.5">
+                              <img
+                                src={artUrl(STAT_ICON_MAP[cDef.archetype])}
+                                className="h-3.5 w-3.5 object-contain"
+                                alt={cDef.archetype}
+                              />
+                              <span className="flex items-center gap-0.5 pr-1">
+                                <img src={artUrl(star.src)} className={`${star.sizeClass} object-contain`} alt="" />
+                                <span className={`ctr-font-mono text-[8.5px] leading-none font-black ${star.textClass}`}>
+                                  {cDef.rarity}
+                                </span>
+                              </span>
+                            </div>
+                            <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center px-1">
+                              <img
+                                src={chibiIdleUrl(id)}
+                                className="h-full w-full object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.92)] grayscale-[45%]"
+                                alt=""
+                              />
+                              <span className="ctr-font-mono absolute bottom-1 left-1/2 z-20 inline-flex h-[15px] -translate-x-1/2 -skew-x-7 items-center justify-center border border-white/75 bg-[#070709]/95 px-1.5 text-[6.5px] leading-none font-black tracking-widest text-white uppercase">
+                                <span className="skew-x-7 leading-none">LOCKED</span>
+                              </span>
+                            </div>
+                            <div className="relative z-20 flex h-[20px] shrink-0 items-center justify-center border-t border-white/20 bg-[#070709] px-1 desktop:h-[22px]">
+                              <span className="line-clamp-1 text-center text-[7px] leading-none font-extrabold tracking-tight text-white uppercase desktop:text-[8.5px]">
+                                {cDef.name}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-                <span className="ctr-font-mono inline-flex h-[24px] shrink-0 -skew-x-7 items-center justify-center bg-[#f3e600] px-2.5 text-[8px] leading-none font-black text-[#070709] uppercase shadow-[2px_2px_0_#000] transition group-hover:brightness-110">
-                  <span className="skew-x-7 leading-none">VIEW DEX ›</span>
-                </span>
-              </button>
+                )}
+              </>
             )}
           </>
         ) : (
@@ -590,6 +766,8 @@ export function UnitsScreen({ save, lobbyUi, controller }: UnitsScreenProps) {
             NO CHIBIS MATCH THIS FILTER
           </div>
         )}
+      </div>
+      </div>
       </div>
 
       <BottomNav activeTab={lobbyUi.tab} save={save} onChangeTab={controller.changeTab} />

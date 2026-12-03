@@ -39,7 +39,7 @@ export function RelicOfferModal({ run, controller }: RelicOfferModalProps) {
       paddingClass="p-2.5"
       ariaLabelledBy="relic-offer-title"
       dialogId="relic-offer"
-      dialogClassName="pop-comic-modal nt-modal-in flex h-[min(86%,560px)] max-h-[90%] w-full max-w-[366px] flex-col overflow-hidden pt-[7px] text-white"
+      dialogClassName="pop-comic-modal nt-modal-in flex h-[min(86%,560px)] max-h-[90%] w-full max-w-[366px] desktop:max-w-[680px] desktop:h-[min(88%,540px)] flex-col overflow-hidden pt-[7px] text-white"
     >
       {/* Pure Pop-Comic Header */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-b-2 border-white/85 bg-[#07090f] px-3 py-2">

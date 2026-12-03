@@ -74,7 +74,7 @@ export function UnitDetailModal({ save, lobbyUi, ownedIds, controller }: UnitDet
         paddingClass="p-3.5"
         ariaLabel="Soul Inherit"
         dialogId="soul-inherit"
-        dialogClassName="ns-inherit-modal-shell flex h-[min(86%,560px)] max-h-[90%] w-full max-w-[388px] flex-col overflow-visible text-white"
+        dialogClassName="ns-inherit-modal-shell flex h-[min(86%,560px)] max-h-[90%] w-full max-w-[388px] desktop:max-w-[760px] flex-col overflow-visible text-white"
       >
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden p-4">
           {/* Subtle corner halftone dots */}
@@ -247,7 +247,7 @@ export function UnitDetailModal({ save, lobbyUi, ownedIds, controller }: UnitDet
       paddingClass="p-3.5"
       ariaLabel="Unit Details"
       dialogId="unit-detail"
-      dialogClassName="ns-equip-modal-shell flex h-[min(88%,590px)] max-h-[92%] w-full max-w-[380px] flex-col overflow-visible text-white"
+      dialogClassName="ns-equip-modal-shell flex h-[min(88%,590px)] max-h-[92%] w-full max-w-[380px] desktop:max-w-[740px] desktop:h-[min(88%,560px)] flex-col overflow-visible text-white"
     >
       <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
         {/* Subtle halftone dots in corners */}

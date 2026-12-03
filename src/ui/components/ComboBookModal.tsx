@@ -591,7 +591,7 @@ export function ComboBookModal({ open, onClose }: ComboBookModalProps) {
       paddingClass="p-2.5"
       ariaLabelledBy="combo-book-title"
       dialogId="combo-book"
-      dialogClassName="p5-zine-shell nt-modal-in ctr-loadout-dialog flex w-full max-w-[420px] flex-col overflow-hidden text-white"
+      dialogClassName="p5-zine-shell nt-modal-in ctr-loadout-dialog flex w-full max-w-[420px] desktop:max-w-[820px] flex-col overflow-hidden text-white"
     >
       {/* PERSONA 5 ROYAL RANSOM-NOTE ZINE HEADER */}
       <div className="p5-zine-header flex shrink-0 items-center justify-between gap-2 px-2.5 py-2">

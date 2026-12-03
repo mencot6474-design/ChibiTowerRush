@@ -541,7 +541,7 @@ export function GuideModal({ open, onClose }: GuideModalProps) {
       paddingClass="p-2.5"
       ariaLabelledBy="field-guide-title"
       dialogId="guide"
-      dialogClassName="p5-zine-shell nt-modal-in flex h-[min(92%,640px)] max-h-[94%] w-full max-w-[396px] flex-col overflow-hidden text-white"
+      dialogClassName="p5-zine-shell nt-modal-in flex h-[min(92%,640px)] max-h-[94%] w-full max-w-[396px] desktop:max-w-[780px] desktop:h-auto desktop:max-h-[86%] flex-col overflow-hidden text-white"
     >
       {/* PERSONA 5 ROYAL RANSOM-NOTE HEADER */}
       <div className="p5-zine-header flex shrink-0 items-center justify-between gap-2 px-2.5 py-2">

@@ -247,7 +247,7 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
   return (
     <div className="ns-gacha-backdrop pointer-events-auto relative flex h-full w-full flex-col overflow-hidden text-white select-none">
       {/* SECTION 1: TOP HEADER BAR (Razor-sharp Pure CSS Neo-Shibuya) */}
-      <header className="relative flex h-[46px] shrink-0 items-center justify-between gap-2 px-3 pt-2 pb-1">
+      <header className="relative flex h-[46px] shrink-0 items-center justify-between gap-2 px-3 pt-2 pb-1 desktop:mx-auto desktop:w-full desktop:max-w-[780px] desktop:px-4">
         <div className="ns-parts-plate ns-parts-title-plate h-[28px] shrink-0 px-2.5">
           <div className="flex items-center gap-1.5">
             <img
@@ -282,7 +282,7 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
       </header>
 
       {/* SECTION 2: CATEGORY TABS & SUB-BANNER TOGGLE (Razor-sharp Vector Slanted Plates) */}
-      <div className="shrink-0">
+      <div className="shrink-0 desktop:mx-auto desktop:w-full desktop:max-w-[780px] desktop:px-1">
         {/* Row 1: 3 Equal Slanted Category Tabs */}
         <div
           role="tablist"
@@ -385,7 +385,7 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
       {/* SECTION 3: HERO COSMIC BANNER STAGE (flex-1 min-h-0, crisp white comic window over live Neo-Shibuya Vortex!) */}
       <section
         aria-label="Summon Banner Showcase"
-        className="relative mx-3 flex min-h-0 flex-1 flex-col justify-between overflow-hidden border-[3px] border-white bg-[#090b10]/20 px-2.5 pt-2.5 pb-3 shadow-[0_6px_0_#000000]"
+        className="relative mx-3 flex min-h-0 flex-1 flex-col justify-between overflow-hidden border-[3px] border-white bg-[#090b10]/20 px-2.5 pt-2.5 pb-3 shadow-[0_6px_0_#000000] desktop:mx-auto desktop:w-full desktop:max-w-[750px] desktop:px-6"
       >
         <div
           aria-hidden="true"
@@ -445,7 +445,7 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
         </div>
 
         {/* 4 Featured Showcase Cards (Crisp Vector 3:4 Slanted Frames + Sparkle Accents) */}
-        <div className="relative z-[2] my-1.5 grid grid-cols-4 gap-2 px-0.5">
+        <div className="relative z-[2] my-1.5 grid grid-cols-4 gap-2 px-0.5 desktop:mx-auto desktop:w-full desktop:max-w-[540px] desktop:gap-3.5">
           {SHOWCASE_STYLES.map((st, idx) => (
             <div
               key={st.accent}
@@ -519,7 +519,7 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
 
       {/* SECTION 4: BOTTOM SUMMON CTA ROW (Fixed Height 52px, Razor-sharp Vector CTAs) */}
       <div
-        className={`mx-3.5 my-2.5 grid h-[52px] shrink-0 items-stretch gap-3 ${
+        className={`mx-3.5 my-2.5 grid h-[52px] shrink-0 items-stretch gap-3 desktop:mx-auto desktop:h-[58px] desktop:w-full desktop:max-w-[750px] desktop:gap-4 ${
           cost10 > 0 ? 'grid-cols-[1fr_1.15fr]' : 'grid-cols-1'
         }`}
       >
@@ -634,11 +634,11 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
         return (
           <ModalBackdrop
             onClose={() => controller.toggleGachaRates(false)}
-            zClass="z-45"
+            zClass="z-50"
             paddingClass="p-4"
             ariaLabel="Summon Drop Rates"
             dialogId="gacha-rates"
-            dialogClassName="ns-skill-modal-shell flex h-[min(86%,560px)] max-h-[90%] w-full max-w-[348px] flex-col overflow-visible text-white"
+            dialogClassName="ns-skill-modal-shell flex h-auto max-h-[90%] w-full max-w-[348px] desktop:max-w-[600px] flex-col overflow-visible text-white"
           >
             <div className="relative flex flex-col p-4">
               <div className="flex items-start justify-between gap-2 border-b border-white/15 pb-3">
@@ -754,7 +754,7 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
             aria-modal="true"
             aria-label="Summon Reveal Results"
             data-modal-dialog="gacha-results"
-            className="pointer-events-auto absolute inset-0 z-45 flex h-full w-full flex-col overflow-hidden bg-[#060911]/97 text-white outline-none"
+            className="pointer-events-auto absolute inset-0 z-50 flex h-full w-full flex-col overflow-hidden bg-[#060911]/97 text-white outline-none"
           >
             <img
               src={artUrl(ART_MANIFEST.uiKit.gachaBgCosmic)}
@@ -799,12 +799,12 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
             </div>
 
             <div
-              className={`ctr-scroll-region relative z-10 flex min-h-0 flex-1 overflow-y-auto px-3.5 py-2 ${
+              className={`ctr-scroll-region relative z-10 flex min-h-0 flex-1 overflow-y-auto px-3.5 py-2 desktop:mx-auto desktop:w-full desktop:max-w-[820px] ${
                 isSingle ? 'items-center justify-center' : 'items-start justify-center'
               }`}
             >
               {category === 'equip' && (
-                <div className={isSingle ? 'flex justify-center' : 'grid w-full grid-cols-3 gap-2.5 pb-2'}>
+                <div className={isSingle ? 'flex justify-center' : 'grid w-full grid-cols-3 gap-2.5 pb-2 desktop:grid-cols-5 desktop:gap-3'}>
                   {lobbyUi.lastEquipPullResults.map((r, i) => {
                     const def = getEquipmentById(r.defId);
                     const rs = rarityStyle(r.rarity);
@@ -818,7 +818,7 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
                           boxShadow: rs.glow,
                         }}
                         className={`ns-reveal-card ${r.rarity >= 4 ? 'nt-gacha-holo' : ''} ${
-                          !isSingle && lobbyUi.lastEquipPullResults.length === 10 && i === 9 ? 'col-start-2' : ''
+                          !isSingle && lobbyUi.lastEquipPullResults.length === 10 && i === 9 ? 'col-start-2 desktop:col-start-auto' : ''
                         } flex flex-col justify-between ${
                           isSingle ? 'aspect-[3/3.8] w-52' : 'aspect-[3/3.45] w-full'
                         }`}
@@ -862,7 +862,7 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
               )}
 
               {category === 'skill' && (
-                <div className={isSingle ? 'flex justify-center' : 'grid w-full grid-cols-3 gap-2.5 pb-2'}>
+                <div className={isSingle ? 'flex justify-center' : 'grid w-full grid-cols-3 gap-2.5 pb-2 desktop:grid-cols-5 desktop:gap-3'}>
                   {lobbyUi.lastSkillPullResults.map((r, i) => {
                     const def = getSkillById(r.skillId);
                     const rs = rarityStyle(r.rarity);
@@ -876,7 +876,7 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
                           boxShadow: rs.glow,
                         }}
                         className={`ns-reveal-card ${r.rarity >= 4 ? 'nt-gacha-holo' : ''} ${
-                          !isSingle && lobbyUi.lastSkillPullResults.length === 10 && i === 9 ? 'col-start-2' : ''
+                          !isSingle && lobbyUi.lastSkillPullResults.length === 10 && i === 9 ? 'col-start-2 desktop:col-start-auto' : ''
                         } flex flex-col justify-between ${
                           isSingle ? 'aspect-[3/3.8] w-52' : 'aspect-[3/3.45] w-full'
                         }`}
@@ -924,7 +924,7 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
               )}
 
               {category === 'unit' && (
-                <div className={isSingle ? 'flex justify-center' : 'grid w-full grid-cols-3 gap-2.5 pb-2'}>
+                <div className={isSingle ? 'flex justify-center' : 'grid w-full grid-cols-3 gap-2.5 pb-2 desktop:grid-cols-5 desktop:gap-3'}>
                   {lobbyUi.lastPullResults.map((r, i) => {
                     const d = getChibiById(r.chibiId);
                     const rs = rarityStyle(r.rarity);
@@ -940,7 +940,7 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
                           boxShadow: rs.glow,
                         }}
                         className={`ns-reveal-card ${r.rarity >= 4 ? 'nt-gacha-holo' : ''} ${
-                          !isSingle && lobbyUi.lastPullResults.length === 10 && i === 9 ? 'col-start-2' : ''
+                          !isSingle && lobbyUi.lastPullResults.length === 10 && i === 9 ? 'col-start-2 desktop:col-start-auto' : ''
                         } flex flex-col justify-between text-center transition hover:brightness-110 active:scale-95 ${
                           isSingle ? 'aspect-[3/3.9] w-52' : 'aspect-[3/3.45] w-full'
                         }`}
@@ -989,7 +989,7 @@ export function GachaScreen({ save, lobbyUi, controller }: GachaScreenProps) {
               )}
             </div>
 
-            <div className="relative z-10 flex shrink-0 flex-col gap-2 border-t border-white/15 bg-[#07080d]/92 px-3.5 py-2.5">
+            <div className="relative z-10 flex shrink-0 flex-col gap-2 border-t border-white/15 bg-[#07080d]/92 px-3.5 py-2.5 desktop:mx-auto desktop:w-full desktop:max-w-[760px]">
               <div className="flex items-center gap-3">
                 <button
                   type="button"

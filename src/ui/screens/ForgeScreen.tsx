@@ -110,7 +110,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
   return (
     <div className="ns-forge-backdrop pointer-events-auto relative flex h-full w-full flex-col overflow-hidden text-white select-none">
       {/* SECTION 1: TOP HEADER BAR (Razor-sharp Pure CSS Neo-Shibuya) */}
-      <header className="relative flex h-[46px] shrink-0 items-center justify-between gap-2 px-3 pt-2 pb-1">
+      <header className="relative flex h-[46px] shrink-0 items-center justify-between gap-2 px-3 pt-2 pb-1 desktop:mx-auto desktop:w-full desktop:max-w-[1240px] desktop:px-6">
         <div className="flex min-w-0 items-center gap-1.5">
           <div className="ns-parts-plate ns-parts-title-plate h-[28px] shrink-0 px-2.5">
             <div className="flex items-center gap-1.5">
@@ -170,7 +170,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
       </header>
 
       {lobbyUi.forgeNotice && (
-        <div className="mx-3 mt-1 shrink-0 -skew-x-7 border-2 border-[#f3e600]/70 bg-[#f3e600]/15 px-3 py-1 text-center">
+        <div className="mx-3 mt-1 shrink-0 -skew-x-7 border-2 border-[#f3e600]/70 bg-[#f3e600]/15 px-3 py-1 text-center desktop:mx-auto desktop:w-fit desktop:max-w-[620px]">
           <span className="ctr-font-mono inline-block skew-x-7 text-[9px] font-black text-[#f3e600] uppercase">
             ✦ {lobbyUi.forgeNotice}
           </span>
@@ -181,7 +181,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
       <div
         role="tablist"
         aria-label="Soul Forge Sections"
-        className="grid shrink-0 grid-cols-3 gap-2.5 px-3.5 py-2"
+        className="grid shrink-0 grid-cols-3 gap-2.5 px-3.5 py-2 desktop:mx-auto desktop:w-full desktop:max-w-[1240px] desktop:px-6"
       >
         {SUB_TABS.map((t) => {
           const active = lobbyUi.forgeSubTab === t.id;
@@ -192,7 +192,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
               role="tab"
               aria-selected={active}
               onClick={() => controller.changeForgeSubTab(t.id)}
-              className={`h-[32px] w-full transition hover:brightness-110 active:scale-95 ${
+              className={`h-[32px] w-full transition-transform duration-100 hover:brightness-110 active:scale-95 ${
                 active ? 'ns-vec-tab-yellow' : 'ns-vec-tab-dark'
               }`}
             >
@@ -309,11 +309,14 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
           );
         };
 
+        const craftStats = computeChibiStats(craftDef, 1, 6);
+        const craftSwitch = getSwitchAbilityById(craftDef.switchAbilityId);
+
         return (
-          <div key="craft6" className="ns-subtab-enter flex min-h-0 flex-1 flex-col">
+          <div key="craft6" className="ns-subtab-enter flex min-h-0 flex-1 flex-col desktop:mx-auto desktop:grid desktop:w-full desktop:max-w-[1240px] desktop:grid-cols-[420px_1fr] desktop:gap-5 desktop:px-6 desktop:pb-3">
             {/* UPPER OPEN-STAGE CYBER-ANVIL WORKBENCH (Bg-forge furnace fire shines live behind Hero!) */}
             {!craftDrawerExpanded && (
-              <div className="flex shrink-0 flex-col px-2.5 pt-0.5 pb-2.5">
+              <div className="flex shrink-0 flex-col px-2.5 pt-0.5 pb-2.5 desktop:h-full desktop:justify-between desktop:border-2 desktop:border-white/15 desktop:bg-[#07090f]/75 desktop:p-4 desktop:shadow-[4px_4px_0_#000]">
                 {/* Compact Identity & Progress Strip */}
                 <div className="flex items-center justify-between gap-2 px-0.5">
                   <div className="flex min-w-0 items-center gap-1.5">
@@ -357,9 +360,9 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
                       type="button"
                       aria-label={`Full Recipe Info for ${craftDef.name}`}
                       onClick={() => controller.inspectForgeRecipe(activeCraftId)}
-                      className="armory-tab-btn ctr-touch-expand h-[19px] w-[22px] !border-white/75"
+                      className="armory-tab-btn ctr-touch-expand h-[19px] w-[22px] !border-white/75 desktop:h-[24px] desktop:w-[24px]"
                     >
-                      <span className="ctr-font-mono text-[8.5px] leading-none font-black text-[#f3e600]">i</span>
+                      <span className="ctr-font-mono text-[8.5px] leading-none font-black text-[#f3e600] desktop:text-[10px]">i</span>
                     </button>
                   </div>
                 </div>
@@ -468,6 +471,35 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
                   )}
                 </div>
 
+                {/* DESKTOP ★6 OVERLORD STATS & SWITCH SKILL SUMMARY (eliminates empty workbench gap) */}
+                <div className="mt-2 hidden flex-col gap-1.5 border border-white/15 bg-[#090d18]/90 p-2 desktop:flex">
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[
+                      { label: 'MHP', val: craftStats.maxHp, color: '#22c55e' },
+                      { label: 'STR', val: craftStats.str, color: '#ff1e5a' },
+                      { label: 'AGI', val: craftStats.agi, color: '#f3e600' },
+                      { label: 'INT', val: craftStats.int, color: '#00e5ff' },
+                    ].map((st) => (
+                      <div
+                        key={st.label}
+                        className="border border-white/15 bg-[#0d1220] px-1.5 py-1 text-center"
+                        style={{ borderBottom: `2px solid ${st.color}` }}
+                      >
+                        <div className="ctr-font-mono text-[6.5px] font-black text-slate-400">{st.label}</div>
+                        <div className="ctr-font-mono text-[10px] leading-tight font-black text-white">{st.val}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[8.5px]">
+                    <span className="ctr-font-mono font-black text-[#00e5ff] uppercase">
+                      SWITCH: {craftSwitch.name}
+                    </span>
+                    <span className="ctr-font-mono font-bold text-slate-300 uppercase">
+                      {craftDef.trait}
+                    </span>
+                  </div>
+                </div>
+
                 {/* Direct Craft Action Bar (Zero Modal Needed!) */}
                 <div className="mt-2 flex items-center gap-2">
                   <div className="armory-stat-chip h-[36px] shrink-0 !border-[#f3e600]/85 px-2.5">
@@ -516,7 +548,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
             {/* BOTTOM HAZARD-TAPE BLUEPRINT DRAWER (Select any of the 21 ★6 Overlords in 1 Tap!) */}
             <section
               aria-label="6-Star Overlord Blueprints"
-              className={`armory-drawer relative z-20 flex min-h-0 flex-col ${
+              className={`armory-drawer relative z-20 flex min-h-0 flex-col desktop:border-2 desktop:border-white/20 desktop:shadow-[4px_4px_0_#000] ${
                 craftDrawerExpanded ? 'mt-0.5 flex-1' : 'flex-1'
               }`}
             >
@@ -574,7 +606,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
                     No ★6 blueprints match this filter yet.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-5 gap-2">
+                  <div className="grid grid-cols-5 gap-2 desktop:grid-cols-5 desktop:gap-2.5">
                     {filteredBlueprints.map((cid) => {
                       const def = getChibiById(cid);
                       const theme = getChibiCardTheme(def.rarity, def.trait);
@@ -597,7 +629,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
                             setInspectedMatId(null);
                             if (craftDrawerExpanded) setCraftDrawerExpanded(false);
                           }}
-                          className={`forge-bp-tile aspect-square w-full hover:brightness-115 ${
+                          className={`forge-bp-tile aspect-square w-full hover:brightness-115 desktop:aspect-[5/6] ${
                             isSel
                               ? 'forge-bp-tile-selected'
                               : isReady
@@ -606,7 +638,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
                           }`}
                           style={{ background: theme.innerBg }}
                         >
-                          <div className="armory-comic-tile-inner relative flex h-full w-full items-center justify-center p-1">
+                          <div className="armory-comic-tile-inner relative flex h-full w-full flex-col items-center justify-between p-1">
                             {/* Top-left progress stamp */}
                             <span
                               className={`ctr-font-mono absolute top-0.5 left-0.5 z-20 inline-flex h-[12px] items-center justify-center px-1 text-[6px] leading-none font-black shadow-[1px_1px_0_#000] ${
@@ -630,11 +662,18 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
                             )}
 
                             {/* Chibi Portrait */}
-                            <img
-                              src={chibiIdleUrl(cid)}
-                              alt={def.name}
-                              className="h-[80%] w-[80%] object-contain object-bottom drop-shadow-[0_3px_4px_rgba(0,0,0,0.95)]"
-                            />
+                            <div className="flex min-h-0 flex-1 items-center justify-center">
+                              <img
+                                src={chibiIdleUrl(cid)}
+                                alt={def.name}
+                                className="h-[86%] w-[86%] object-contain object-bottom drop-shadow-[0_3px_4px_rgba(0,0,0,0.95)]"
+                              />
+                            </div>
+
+                            {/* Compact Nameplate on Desktop */}
+                            <span className="hidden w-full truncate bg-[#06070b]/90 px-1 py-[3px] text-center text-[8.5px] leading-none font-extrabold tracking-tight text-white uppercase desktop:block">
+                              {def.name}
+                            </span>
                           </div>
 
                           {/* Bottom rarity neon bar */}
@@ -718,10 +757,10 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
         const beamColors = ['#f3e600', '#00e5ff', '#ff1e5a'] as const;
 
         return (
-          <div key="fuse7" className="ns-subtab-enter flex min-h-0 flex-1 flex-col">
+          <div key="fuse7" className="ns-subtab-enter flex min-h-0 flex-1 flex-col desktop:mx-auto desktop:grid desktop:w-full desktop:max-w-[1320px] desktop:grid-cols-[480px_1fr] desktop:gap-5 desktop:px-6 desktop:pb-3">
             {/* UPPER OPEN-STAGE PRISMATIC APEX ASCENSION SANCTUM */}
             {!apexDrawerExpanded && (
-              <div className="relative flex shrink-0 flex-col px-2.5 pt-0.5 pb-2">
+              <div className="relative flex shrink-0 flex-col px-2.5 pt-0.5 pb-2 desktop:h-full desktop:justify-between desktop:border-2 desktop:border-white/15 desktop:bg-[#07090f]/75 desktop:p-4 desktop:shadow-[4px_4px_0_#000]">
                 {/* Ambient Trait + Prismatic Cosmic Aura Glow behind Open Stage */}
                 <div
                   aria-hidden="true"
@@ -1157,7 +1196,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
             {/* BOTTOM HAZARD-TAPE ★7 APEX PANTHEON DRAWER (12 Units = Clean 4×3 Grid!) */}
             <section
               aria-label="7-Star Apex Pantheon"
-              className="armory-drawer relative z-20 flex min-h-0 flex-1 flex-col"
+              className="armory-drawer relative z-20 flex min-h-0 flex-1 flex-col desktop:border-2 desktop:border-white/20 desktop:shadow-[4px_4px_0_#000]"
             >
               <div aria-hidden="true" className="zzz-hazard-trim shrink-0" />
 
@@ -1315,9 +1354,10 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
         const foundInTab = activeVaultList.filter((m) => (materials[m.id] ?? 0) > 0).length;
 
         return (
-          <div key="shop" className="ns-subtab-enter flex min-h-0 flex-1 flex-col">
+          <div key="shop" className="ns-subtab-enter flex min-h-0 flex-1 flex-col desktop:mx-auto desktop:grid desktop:w-full desktop:max-w-[1320px] desktop:grid-cols-[480px_1fr] desktop:gap-5 desktop:px-6 desktop:pb-3">
             {/* UPPER OPEN-STAGE BLACK-MARKET CATALYST COUNTER (3-Col Glowing Display Cases over bg-forge.webp!) */}
-            <div className="flex shrink-0 flex-col px-3 pt-0.5 pb-3">
+            <div className="flex shrink-0 flex-col px-3 pt-0.5 pb-3 desktop:h-full desktop:justify-between desktop:border-2 desktop:border-white/15 desktop:bg-[#07090f]/75 desktop:p-4 desktop:shadow-[4px_4px_0_#000]">
+              <div>
               {/* Counter Header Ribbon */}
               <div className="mb-2.5 flex items-center justify-between gap-2">
                 <span className="ns-vec-ribbon ns-vec-ribbon-yellow px-2.5 py-[4px]">
@@ -1331,7 +1371,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
               </div>
 
               {/* 3-Column Cyber Vending Display Cases */}
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-2 desktop:gap-3">
                 {META_SHOP_MATERIALS.map((mat, idx) => {
                   const price = mat.gemPrice ?? META_SHOP_MATERIAL_GEM_PRICE;
                   const owned = materials[mat.id] ?? 0;
@@ -1342,7 +1382,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
                   return (
                     <div
                       key={mat.id}
-                      className="forge-shop-card p-2"
+                      className="forge-shop-card p-2 desktop:p-2.5"
                       style={{ borderTop: `4px solid ${accent}` }}
                     >
                       {/* Top Stock Stamp + Role Tag */}
@@ -1359,7 +1399,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
                       </div>
 
                       {/* Illuminated Center Display Pedestal */}
-                      <div className="relative my-2 flex h-[54px] items-center justify-center">
+                      <div className="relative my-2 flex h-[54px] items-center justify-center desktop:my-3 desktop:h-[70px]">
                         <span
                           aria-hidden="true"
                           className="pointer-events-none absolute inset-x-2 bottom-0 h-5 rounded-full opacity-45 blur-[6px]"
@@ -1367,13 +1407,13 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
                         />
                         <MaterialIcon
                           materialId={mat.id}
-                          className="relative z-10 h-11 w-11 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.95)]"
+                          className="relative z-10 h-11 w-11 object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.95)] desktop:h-14 desktop:w-14"
                         />
                       </div>
 
                       {/* Catalyst Name */}
                       <div className="relative z-10 mb-2 text-center">
-                        <div className="ns-font-comic line-clamp-2 min-h-[22px] text-[9.5px] leading-[1.15] font-black text-white italic uppercase">
+                        <div className="ns-font-comic line-clamp-2 min-h-[22px] text-[9.5px] leading-[1.15] font-black text-white italic uppercase desktop:text-[10.5px]">
                           {mat.name}
                         </div>
                       </div>
@@ -1384,7 +1424,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
                         disabled={!canBuy}
                         aria-label={`Buy ${mat.name} for ${price} Gems`}
                         onClick={() => controller.buyShopMaterial(mat.id)}
-                        className={`forge-price-btn ctr-touch-expand relative z-10 h-[28px] w-full ${
+                        className={`forge-price-btn ctr-touch-expand relative z-10 h-[28px] w-full desktop:h-[32px] ${
                           canBuy
                             ? 'cursor-pointer bg-[#00e5ff] !border-[#070709] !shadow-[2.5px_2.5px_0_#ff1e5a] hover:brightness-110'
                             : 'cursor-not-allowed bg-[#151a28] !border-white/25 opacity-65'
@@ -1409,12 +1449,42 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
                   );
                 })}
               </div>
+              </div>
+
+              {/* DESKTOP CATALYST & MATERIAL VAULT INTEL */}
+              <div className="hidden flex-col gap-2 border border-white/15 bg-[#090d18]/90 p-3 desktop:flex">
+                <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
+                  <span className="ctr-font-mono text-[8.5px] font-black tracking-wider text-[#f3e600] uppercase">
+                    BLACK-MARKET FORGE PROTOCOL
+                  </span>
+                  <span className="ctr-font-mono text-[8px] font-bold text-[#00e5ff] uppercase">
+                    ★6 OVERLORD SYNTHESIS
+                  </span>
+                </div>
+                <p className="text-[9.5px] leading-relaxed text-slate-200">
+                  Every ★6 Overlord blueprint requires <span className="font-bold text-[#f3e600]">2× Boss Cores</span>,{' '}
+                  <span className="font-bold text-purple-300">3× Trait Drops</span>, and{' '}
+                  <span className="font-bold text-[#00e5ff]">1× Black-Market Catalyst</span>. Hunt Bosses and trait enemies inside the Tower, then purchase the final Catalyst here.
+                </p>
+                <div className="flex items-center justify-between pt-1">
+                  <span className="ctr-font-mono text-[8px] font-bold text-slate-400 uppercase">
+                    READY BLUEPRINTS: {SIX_STAR_CHIBI_IDS.filter((id) => canCraftSixStarChibi(save, id)).length}/{SIX_STAR_CHIBI_IDS.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => controller.changeForgeSubTab('craft6')}
+                    className="ctr-font-mono border border-[#f3e600] bg-[#f3e600]/15 px-2.5 py-1 text-[8px] font-black text-[#f3e600] uppercase transition hover:bg-[#f3e600] hover:text-[#070709]"
+                  >
+                    OPEN CRAFT ★6 ›
+                  </button>
+                </div>
+              </div>
             </div>
 
             {/* LOWER HAZARD-TAPE MATERIAL VAULT DRAWER (Boss Drops 12 + Trait Drops 6) */}
             <section
               aria-label="Material Vault Stash"
-              className="armory-drawer relative z-20 flex min-h-0 flex-1 flex-col"
+              className="armory-drawer relative z-20 flex min-h-0 flex-1 flex-col desktop:border-2 desktop:border-white/20 desktop:shadow-[4px_4px_0_#000]"
             >
               <div aria-hidden="true" className="zzz-hazard-trim shrink-0" />
 
@@ -1582,7 +1652,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
             paddingClass="p-3.5"
             ariaLabel="Craft 6-Star Recipe"
             dialogId="forge-recipe"
-            dialogClassName="ns-modal-9slice flex h-[min(86%,560px)] max-h-[90%] w-full max-w-[376px] flex-col overflow-visible text-white"
+            dialogClassName="ns-modal-9slice flex h-[min(86%,560px)] max-h-[90%] w-full max-w-[376px] desktop:max-w-[680px] flex-col overflow-visible text-white"
           >
             <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden p-4">
               {/* Showcase Header */}
@@ -1733,7 +1803,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
             paddingClass="p-2.5"
             ariaLabel={`${def.name} ★7 Apex Intel`}
             dialogId="forge-apex-intel"
-            dialogClassName="p5-zine-shell nt-modal-in flex max-h-[90%] w-full max-w-[376px] flex-col overflow-hidden text-white"
+            dialogClassName="p5-zine-shell nt-modal-in flex max-h-[90%] w-full max-w-[376px] desktop:max-w-[680px] flex-col overflow-hidden text-white"
           >
             <div className="p5-zine-header flex shrink-0 items-center justify-between gap-2 px-3 py-2">
               <div className="relative z-10 flex min-w-0 items-center gap-2">
@@ -1854,7 +1924,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
           paddingClass="p-2.5"
           ariaLabel="Select ★6 Overlord Sacrifice"
           dialogId="forge-sacrifice-picker"
-          dialogClassName="p5-zine-shell nt-modal-in flex h-[min(86%,540px)] max-h-[90%] w-full max-w-[376px] flex-col overflow-hidden text-white"
+          dialogClassName="p5-zine-shell nt-modal-in flex h-[min(86%,540px)] max-h-[90%] w-full max-w-[376px] desktop:max-w-[720px] flex-col overflow-hidden text-white"
         >
           {/* P5 Ransom-Note Header */}
           <div className="p5-zine-header flex shrink-0 items-center justify-between gap-2 px-3 py-2">
@@ -2057,7 +2127,7 @@ export function ForgeScreen({ save, lobbyUi, reducedMotion = false, controller }
             paddingClass="p-3"
             ariaLabel={isApex ? `${revDef.name} ★7 Apex Awakened` : `${revDef.name} ★6 Overlord Forged`}
             dialogId="forge-unit-reveal"
-            dialogClassName="p5-zine-shell nt-modal-in flex w-full max-w-[356px] flex-col overflow-hidden text-white"
+            dialogClassName="p5-zine-shell nt-modal-in flex w-full max-w-[356px] desktop:max-w-[600px] flex-col overflow-hidden text-white"
           >
             <div className="p5-zine-header flex items-center justify-center px-3 py-2.5">
               <div className="relative z-10 text-center">
