@@ -8,7 +8,7 @@
  * - Throttles concurrency so 60fps PixiJS rendering & user input never hitch
  */
 class AssetPrewarmer {
-  private readonly maxEntries = 380;
+  private readonly maxEntries = 520;
   private readonly concurrency = 4;
   private readonly decodedCache = new Map<string, HTMLImageElement>();
   private readonly queuedSet = new Set<string>();
@@ -18,6 +18,14 @@ class AssetPrewarmer {
 
   isReady(url: string): boolean {
     return this.decodedCache.has(url);
+  }
+
+  areAllReady(urls: readonly string[]): boolean {
+    for (let i = 0; i < urls.length; i += 1) {
+      const url = urls[i];
+      if (url && !this.decodedCache.has(url)) return false;
+    }
+    return true;
   }
 
   /**

@@ -159,22 +159,34 @@ describe('12 Signature Chapter Boss Passives, 5 Elite Traits & Tower Run Modifie
     expect(after5th.enemy.statuses.strUp ?? 0).toBeGreaterThanOrEqual(1);
   });
 
-  it('Ch.7 Solaris Queen (Solar Phase Gate): clamps lethal burst at 50% HP and activates 1T Solar Barrier', () => {
+  it('Ch.7 Solaris Queen (Solar Phase Gate): clamps lethal burst at 75% then 50% HP and activates 1T Solar Barrier', () => {
     const solaris = makeBossCombat('solaris-queen');
     expect(solaris.enemy.bossPassiveId).toBe('radiant-aegis');
 
-    // Massive nuke should stop cleanly at 50% Max HP and enable bossInvincibleTurns = 1
+    // First massive hit stops cleanly at 75% Phase Break (cleanses & grants +10% Shield)
     const buffed = {
       ...solaris,
+      ap: 5,
       stats: { ...solaris.stats, str: 50000 },
+      playerMaxHp: 999999,
+      playerHp: 999999,
       enemy: { ...solaris.enemy, guard: 0, hp: 1000, maxHp: 1000, statuses: { bleed: 5 } },
     };
-    const afterHit = useBasicAttack(buffed, () => 0.5);
-    expect(afterHit.outcome).toBe('ongoing');
-    expect(afterHit.enemy.hp).toBe(500);
-    expect(afterHit.enemy.bossPhaseTriggered).toBe(true);
-    expect(afterHit.enemy.bossInvincibleTurns).toBe(1);
-    expect(afterHit.enemy.statuses.bleed ?? 0).toBe(0); // debuffs cleansed!
+    const after75 = useBasicAttack(buffed, () => 0.5);
+    expect(after75.outcome).toBe('ongoing');
+    expect(after75.enemy.hp).toBe(750);
+    expect(after75.enemy.statuses.bleed ?? 0).toBe(0);
+
+    // Second massive hit crosses 50% -> activates Solar Phase Gate (bossPhaseTriggered + bossInvincibleTurns = 1)
+    const after50 = useBasicAttack(
+      { ...after75, enemy: { ...after75.enemy, guard: 0, statuses: { bleed: 4 } } },
+      () => 0.5,
+    );
+    expect(after50.outcome).toBe('ongoing');
+    expect(after50.enemy.hp).toBe(500);
+    expect(after50.enemy.bossPhaseTriggered).toBe(true);
+    expect(after50.enemy.bossInvincibleTurns).toBe(1);
+    expect(after50.enemy.statuses.bleed ?? 0).toBe(0); // debuffs cleansed!
   });
 
   it('Ch.8 Crimson Eye Sovereign (Shatter Gaze): pierces 50% of player Guard and inflicts Blind when unbuffed', () => {
@@ -253,17 +265,129 @@ describe('12 Signature Chapter Boss Passives, 5 Elite Traits & Tower Run Modifie
     expect(sing.enemy.bossPassiveId).toBe('event-horizon');
     expect(getActiveSingularityLaw(sing.enemy)?.id).toBe('thorns');
 
-    // Damage cap at 40% Max HP in a single turn
-    const hugeHit = useBasicAttack(
-      { ...sing, stats: { ...sing.stats, str: 99999 }, enemy: { ...sing.enemy, guard: 0, hp: 1000, maxHp: 1000 } },
+    // Hit 1 clamps at 75% Phase Break (750 HP); Hit 2 pushes down to the 40% turn cap floor (600 HP)
+    const hit1 = useBasicAttack(
+      {
+        ...sing,
+        ap: 5,
+        playerMaxHp: 999999,
+        playerHp: 999999,
+        stats: { ...sing.stats, str: 99999 },
+        enemy: { ...sing.enemy, guard: 0, hp: 1000, maxHp: 1000 },
+      },
       () => 0.5,
     );
-    expect(hugeHit.enemy.hp).toBe(600);
+    expect(hit1.enemy.hp).toBe(750);
+    const hit2 = useBasicAttack({ ...hit1, enemy: { ...hit1.enemy, guard: 0 } }, () => 0.5);
+    expect(hit2.enemy.hp).toBe(600);
 
     // After 2 enemy turns, Law rotates from Law I (thorns) -> Law II (pierce)
     const t2 = endPlayerTurn(sing, () => 0.5);
     const t3 = endPlayerTurn(t2, () => 0.5);
     expect(getActiveSingularityLaw(t3.enemy)?.id).toBe('pierce');
+  });
+
+  it('Boss Resilience: Poise Break stuns Boss 1T (+25% Stagger DMG), resets Poise, & grants 2T CC Immunity', () => {
+    // Use eclipse-nova (INT, dizzy 1) -> -40 Poise per cast; 3 casts drop 100 -> 0
+    const bossCombat = makeBossCombat('ashen-titan', {
+      floor: 10,
+      skills: makeSkills(['eclipse-nova', 'slash-strike', 'iron-guard', 'swift-cut']),
+    });
+    expect(bossCombat.enemy.bossMaxPoise).toBe(100);
+    expect(bossCombat.enemy.bossPoise).toBe(100);
+
+    const hp100 = {
+      ...bossCombat,
+      ap: 12,
+      enemy: { ...bossCombat.enemy, guard: 0, hp: 500000, maxHp: 500000 },
+    };
+    // Cast 1: -40 Poise -> 60 left
+    const c1 = castEquippedSkill(hp100, 0, () => 0.5);
+    expect(c1.enemy.bossPoise).toBe(60);
+    expect(c1.enemy.bossStunnedTurns).toBe(0);
+
+    // Cast 2 (reset CD): -40 Poise -> 20 left
+    const c2 = castEquippedSkill(
+      { ...c1, skills: c1.skills.map((sk) => ({ ...sk, currentCooldown: 0 })) },
+      0,
+      () => 0.5,
+    );
+    expect(c2.enemy.bossPoise).toBe(20);
+
+    // Cast 3: Poise hits <= 0 -> Stunned 1T + Poise reset to 100!
+    const c3 = castEquippedSkill(
+      { ...c2, skills: c2.skills.map((sk) => ({ ...sk, currentCooldown: 0 })) },
+      0,
+      () => 0.5,
+    );
+    expect(c3.enemy.bossStunnedTurns).toBe(1);
+    expect(c3.enemy.bossPoise).toBe(100);
+
+    // Staggered hit deals +25% bonus DMG vs non-stunned basic hit
+    const staggeredHit = useBasicAttack(c3, () => 0.5);
+    const baselineHit = useBasicAttack(hp100, () => 0.5);
+    expect(staggeredHit.enemy.hp).toBeLessThan(c3.enemy.hp);
+    expect(c3.enemy.hp - staggeredHit.enemy.hp).toBeGreaterThan(
+      hp100.enemy.hp - baselineHit.enemy.hp,
+    );
+
+    // Ending turn while Stunned skips Boss attack completely & activates 2T CC Immunity
+    const hpBeforeTurn = staggeredHit.playerHp;
+    const afterStunSkip = endPlayerTurn(staggeredHit, () => 0.5);
+    expect(afterStunSkip.playerHp).toBe(hpBeforeTurn);
+    expect(afterStunSkip.enemy.bossStunnedTurns).toBe(0);
+    expect(afterStunSkip.enemy.bossCcImmuneTurns).toBe(2);
+
+    // New dizzy during 2T CC Immunity does NOT reduce Poise
+    const blockedCc = castEquippedSkill(
+      { ...afterStunSkip, ap: 6, skills: afterStunSkip.skills.map((sk) => ({ ...sk, currentCooldown: 0 })) },
+      0,
+      () => 0.5,
+    );
+    expect(blockedCc.enemy.bossPoise).toBe(100);
+    expect(blockedCc.enemy.statuses.dizzy ?? 0).toBe(0);
+  });
+
+  it('Boss Resilience: Phase Break (75/50/25%) cleanses, grants 10% Shield, counters out-of-turn & Enrages at Turn 6+', () => {
+    const bossCombat = makeBossCombat('abyssal-leviathan', { floor: 50 });
+    const start = {
+      ...bossCombat,
+      ap: 8,
+      playerGuard: 0,
+      playerMaxHp: 20000,
+      playerHp: 20000,
+      stats: { ...bossCombat.stats, str: 8000 },
+      enemy: {
+        ...bossCombat.enemy,
+        guard: 0,
+        hp: 10000,
+        maxHp: 10000,
+        atk: 400,
+        statuses: { bleed: 6, curse: 4 },
+      },
+    };
+    const afterPhase75 = useBasicAttack(start, () => 0.5);
+    expect(afterPhase75.enemy.hp).toBe(7500);
+    expect(afterPhase75.enemy.guard).toBe(1000); // 10% Max HP Shield
+    expect(afterPhase75.enemy.statuses.bleed ?? 0).toBe(0); // Cleansed!
+    expect(afterPhase75.enemy.statuses.curse ?? 0).toBe(0);
+    expect(afterPhase75.enemy.bossThresholdsTriggered).toEqual([75]);
+    expect(afterPhase75.playerHp).toBeLessThan(20000); // Counter attack landed out-of-turn!
+
+    // Advance turns to Turn 6 and verify Soft Enrage (+15%/turn starting Turn 6)
+    let turnState = makeBossCombat('obsidian-sovereign', { floor: 20 });
+    turnState = { ...turnState, playerMaxHp: 999999, playerHp: 999999, ap: 0 };
+    for (let t = 1; t <= 4; t++) {
+      turnState = endPlayerTurn(turnState, () => 0.5);
+      expect(turnState.enemy.bossEnrageStacks ?? 0).toBe(0);
+    }
+    // Ending Turn 5 -> enters Turn 6 -> Enrage Stack 1 (+15% DMG)
+    const turn6 = endPlayerTurn(turnState, () => 0.5);
+    expect(turn6.turn).toBe(6);
+    expect(turn6.enemy.bossEnrageStacks).toBe(1);
+    const turn7 = endPlayerTurn(turn6, () => 0.5);
+    expect(turn7.turn).toBe(7);
+    expect(turn7.enemy.bossEnrageStacks).toBe(2);
   });
 
   it('applies Elite Traits on B11F+ Elites and Tower Anomalies / Curses / Blessings in Combat', () => {

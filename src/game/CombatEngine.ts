@@ -179,6 +179,10 @@ function applyTargetDirectHitModifiers(
 ): number {
   let dmg = dmgAfterGlobal;
   const enemy = state.enemy;
+  // Boss Stagger Vulnerability (+25% DMG taken while Poise-Broken Stunned)
+  if (enemy.isBoss && (enemy.bossStunnedTurns ?? 0) > 0) {
+    dmg = Math.round(dmg * 1.25);
+  }
   // Boss Passive: Cinder Shell (first 2 hits each turn -35%)
   if (enemy.bossPassiveId === 'cinder-shell' && hitNumber <= 2) {
     dmg = Math.max(1, Math.round(dmg * 0.65));
@@ -241,15 +245,69 @@ function stripEnemyDebuffs(statuses: StatusMap): StatusMap {
   return next;
 }
 
+export function getBossMaxPoise(floor: number): number {
+  const safeFloor = Math.max(1, Math.floor(floor));
+  return Math.min(160, 100 + Math.floor(Math.max(0, safeFloor - 10) / 30) * 20);
+}
+
+const BOSS_PHASE_THRESHOLDS = [75, 50, 25] as const;
+
+function applyStatusToEnemyWithPoise(
+  enemy: EnemyCombatant,
+  status: StatusKind,
+  stacks: number,
+  poiseReduction: number,
+  events: CombatVisualEvent[],
+): EnemyCombatant {
+  const isCc = status === 'dizzy' || status === 'blind';
+  if (!enemy.isBoss || !isCc || (enemy.bossMaxPoise ?? 0) <= 0) {
+    return { ...enemy, statuses: addStatus(enemy.statuses, status, stacks) };
+  }
+
+  if ((enemy.bossCcImmuneTurns ?? 0) > 0) {
+    events.push({
+      type: 'bossPassive',
+      name: 'CC IMMUNE',
+      detail: `${status.toUpperCase()} resisted (${enemy.bossCcImmuneTurns}T left)`,
+    });
+    return enemy;
+  }
+
+  let nextStatuses = addStatus(enemy.statuses, status, stacks);
+  let nextPoise = enemy.bossPoise ?? enemy.bossMaxPoise ?? 100;
+  let nextStunned = enemy.bossStunnedTurns ?? 0;
+
+  if (poiseReduction > 0 && nextStunned === 0) {
+    nextPoise -= poiseReduction;
+    if (nextPoise <= 0) {
+      nextPoise = enemy.bossMaxPoise ?? 100;
+      nextStunned = 1;
+      events.push({
+        type: 'bossPassive',
+        name: 'POISE BROKEN!',
+        detail: 'Boss STUNNED 1T (+25% DMG) — Poise reset!',
+      });
+    }
+  }
+
+  return {
+    ...enemy,
+    statuses: nextStatuses,
+    bossPoise: nextPoise,
+    bossStunnedTurns: nextStunned,
+  };
+}
+
 /**
- * Enforces Boss survival/phase gates (Solaris Queen 50% Phase Gate, Singularity 40%/turn Cap,
- * Elysian Seraph 1x Divine Revive) across direct hits, Cross-Combo, Sigil Shatter, Offensive Heal, & DoTs.
+ * Enforces Boss survival/phase gates (75%/50%/25% Phase Breaks, Solaris Queen 50% Solar Barrier,
+ * Singularity 40%/turn Cap, & Elysian Seraph 1x Divine Revive) across direct hits, Cross-Combo,
+ * Sigil Shatter, Offensive Heal, & DoTs.
  */
 function applyBossHpProtection(
   enemy: EnemyCombatant,
   intendedDamage: number,
   events: CombatVisualEvent[],
-): { enemy: EnemyCombatant; actualHpLoss: number } {
+): { enemy: EnemyCombatant; actualHpLoss: number; triggeredPhasePct?: number } {
   if (intendedDamage <= 0 || enemy.hp <= 0) return { enemy, actualHpLoss: 0 };
   let dmg = intendedDamage;
   let nextEnemy = enemy;
@@ -270,7 +328,45 @@ function applyBossHpProtection(
   let nextHp = Math.max(0, nextEnemy.hp - dmg);
   const actualHpLoss = nextEnemy.hp - nextHp;
 
-  // Radiant Aegis (Solaris Queen): once at 50% HP, clamp HP, cleanse debuffs, & gain 1T Solar Barrier
+  // Universal Boss Resilience Rule #2: Phase Breaks at 75% / 50% / 25% Max HP
+  // Clamps 1 threshold at a time so Turn-1 bursts cannot skip all boss phases cleanly.
+  if (nextEnemy.isBoss && nextEnemy.maxHp >= 20) {
+    const triggered = nextEnemy.bossThresholdsTriggered ?? [];
+    for (const pct of BOSS_PHASE_THRESHOLDS) {
+      if (triggered.includes(pct)) continue;
+      const thresholdHp = Math.max(1, Math.floor((nextEnemy.maxHp * pct) / 100));
+      if (nextEnemy.hp > thresholdHp && nextHp <= thresholdHp) {
+        const shieldGain = Math.max(1, Math.round(nextEnemy.maxHp * 0.1));
+        const solarGateTriggered =
+          nextEnemy.bossPassiveId === 'radiant-aegis' && pct === 50 && !nextEnemy.bossPhaseTriggered;
+        nextHp = thresholdHp;
+        nextEnemy = {
+          ...nextEnemy,
+          hp: nextHp,
+          guard: nextEnemy.guard + shieldGain,
+          statuses: stripEnemyDebuffs(nextEnemy.statuses),
+          bossStunnedTurns: 0,
+          bossThresholdsTriggered: [...triggered, pct],
+          ...(solarGateTriggered ? { bossPhaseTriggered: true, bossInvincibleTurns: 1 } : {}),
+          bossTurnDamageTaken: (nextEnemy.bossTurnDamageTaken ?? 0) + (enemy.hp - nextHp),
+        };
+        events.push({
+          type: 'bossPassive',
+          name: solarGateTriggered ? `SOLAR PHASE ${pct}%!` : `PHASE BREAK ${pct}%!`,
+          detail: solarGateTriggered
+            ? `Cleansed, +${shieldGain.toLocaleString('en-US')} Shield, -75% DMG (1T) & Counter!`
+            : `Cleansed, +${shieldGain.toLocaleString('en-US')} Shield & Counter Attack!`,
+        });
+        return {
+          enemy: nextEnemy,
+          actualHpLoss: enemy.hp - nextHp,
+          triggeredPhasePct: pct,
+        };
+      }
+    }
+  }
+
+  // Fallback Radiant Aegis (Solaris Queen) 50% gate if non-standard test/legacy enemy skipped threshold array
   if (
     nextEnemy.bossPassiveId === 'radiant-aegis' &&
     !nextEnemy.bossPhaseTriggered &&
@@ -316,6 +412,76 @@ function applyBossHpProtection(
       bossTurnDamageTaken: (nextEnemy.bossTurnDamageTaken ?? 0) + actualHpLoss,
     },
     actualHpLoss,
+  };
+}
+
+/** Executes Boss out-of-turn Phase Break signature attack when crossing 75%/50%/25% HP. */
+function executeBossPhaseBreakAttack(
+  state: CombatState,
+  phasePct: number | undefined,
+  events: CombatVisualEvent[],
+): CombatState {
+  if (!phasePct || state.outcome !== 'ongoing' || state.enemy.hp <= 0) return state;
+  const enemy = state.enemy;
+  const enrageMult = 1 + (enemy.bossEnrageStacks ?? 0) * 0.15;
+  const frenzyMult =
+    (hasAnomaly(state, 'crimson-overdrive') ? 1.25 : 1) *
+    (hasPact(state, 'glass-protocol') ? 1.3 : 1);
+  const singLaw = getActiveSingularityLaw(enemy);
+  const guardPierceFrac = Math.max(
+    enemy.bossPassiveId === 'shatter-gaze' ? 0.5 : 0,
+    singLaw?.id === 'pierce' ? 0.45 : 0,
+    hasAnomaly(state, 'shield-fracture') ? 0.25 : 0,
+  );
+  const rawDmg = Math.max(1, Math.round(enemy.atk * 0.55 * enrageMult * frenzyMult));
+  const pierceDmg = guardPierceFrac > 0 ? Math.floor(rawDmg * guardPierceFrac) : 0;
+  const blockableDmg = rawDmg - pierceDmg;
+
+  let playerGuard = state.playerGuard;
+  const blocked = Math.min(playerGuard, blockableDmg);
+  playerGuard -= blocked;
+  const hpDmg = (blockableDmg - blocked) + pierceDmg;
+  let playerHp = Math.max(0, state.playerHp - hpDmg);
+  let lastDamageSource = hpDmg > 0 ? `${enemy.name} Phase ${phasePct}%` : state.lastDamageSource;
+  let secondChanceCharges = state.secondChanceCharges ?? 0;
+  let secondChanceUsed = state.secondChanceUsed ? { ...state.secondChanceUsed } : {};
+  let outcome: CombatState['outcome'] = state.outcome;
+
+  events.push({
+    type: 'enemyAttack',
+    damage: hpDmg,
+    blocked,
+    playerHpAfter: playerHp,
+    playerGuardAfter: playerGuard,
+  });
+
+  const sc = tryTriggerSecondChance(
+    playerHp,
+    playerGuard,
+    state.playerMaxHp,
+    secondChanceCharges,
+    state.activeSlotIndex,
+    secondChanceUsed,
+    events,
+  );
+  playerHp = sc.playerHp;
+  playerGuard = sc.playerGuard;
+  secondChanceCharges = sc.secondChanceCharges;
+  secondChanceUsed = sc.secondChanceUsed;
+
+  if (playerHp <= 0) {
+    outcome = 'defeat';
+    events.push({ type: 'defeat' });
+  }
+
+  return {
+    ...state,
+    playerHp,
+    playerGuard,
+    lastDamageSource,
+    secondChanceCharges,
+    secondChanceUsed,
+    outcome,
   };
 }
 
@@ -779,6 +945,9 @@ export interface EnemyIntentPreview {
   totalPierceDamage: number;
   isBuffed: boolean;
   isWeakened: boolean;
+  isStunned?: boolean;
+  enrageStacks?: number;
+  enragePct?: number;
 }
 
 /**
@@ -791,25 +960,32 @@ export function getEnemyIntentPreview(
 ): EnemyIntentPreview {
   const intent = state.enemy.intent;
   const enemyStatuses = enemyStatusesOverride ?? state.enemy.statuses;
+  const enrageStacks = state.enemy.isBoss ? (state.enemy.bossEnrageStacks ?? 0) : 0;
+  const enragePct = enrageStacks * 15;
+  const isStunned = state.enemy.isBoss && (state.enemy.bossStunnedTurns ?? 0) > 0;
   const hits = intent.damage > 0 ? Math.max(1, intent.hits || 1) : 0;
-  if (intent.damage <= 0 || hits <= 0) {
+  if (isStunned || intent.damage <= 0 || hits <= 0) {
     return {
       perHitDamage: 0,
       hits: 0,
       totalDamage: 0,
-      guardGain: intent.guard,
+      guardGain: isStunned ? 0 : intent.guard,
       guardPierceFrac: 0,
       guardPiercePct: 0,
       perHitPierceDamage: 0,
       totalPierceDamage: 0,
       isBuffed: false,
       isWeakened: false,
+      isStunned,
+      enrageStacks,
+      enragePct,
     };
   }
 
   const chillMult = (enemyStatuses.chill ?? 0) > 0 ? 0.75 : 1;
   const dizzyMult = (enemyStatuses.dizzy ?? 0) > 0 ? 0.65 : 1;
   const strBonus = 1 + (enemyStatuses.strUp ?? 0) * 0.1;
+  const enrageMult = 1 + enrageStacks * 0.15;
   const frenzyMult =
     (hasAnomaly(state, 'crimson-overdrive') ? 1.25 : 1) *
     (hasPact(state, 'glass-protocol') ? 1.3 : 1);
@@ -821,7 +997,10 @@ export function getEnemyIntentPreview(
     hasAnomaly(state, 'shield-fracture') ? 0.25 : 0,
   );
 
-  const perHitDamage = Math.max(1, Math.round(intent.damage * strBonus * chillMult * dizzyMult * frenzyMult));
+  const perHitDamage = Math.max(
+    1,
+    Math.round(intent.damage * strBonus * chillMult * dizzyMult * frenzyMult * enrageMult),
+  );
   const perHitPierceDamage = guardPierceFrac > 0 ? Math.floor(perHitDamage * guardPierceFrac) : 0;
 
   return {
@@ -835,6 +1014,9 @@ export function getEnemyIntentPreview(
     totalPierceDamage: perHitPierceDamage * hits,
     isBuffed: perHitDamage > intent.damage,
     isWeakened: perHitDamage < intent.damage,
+    isStunned: false,
+    enrageStacks,
+    enragePct,
   };
 }
 
@@ -1520,6 +1702,16 @@ function createEnemy(
     bossLawIndex: 0,
     bossHitsTakenThisTurn: 0,
     bossTurnDamageTaken: 0,
+    ...(isBoss
+      ? {
+          bossPoise: getBossMaxPoise(safeFloor),
+          bossMaxPoise: getBossMaxPoise(safeFloor),
+          bossStunnedTurns: 0,
+          bossCcImmuneTurns: 0,
+          bossThresholdsTriggered: [],
+          bossEnrageStacks: 0,
+        }
+      : {}),
     hp: baseHp,
     maxHp: baseHp,
     guard: baseGuard,
@@ -1652,6 +1844,19 @@ function resolvePlayerHeal(
     if (nextEnemy.hp <= 0) {
       nextOutcome = 'victory';
       events.push({ type: 'victory' });
+    } else if (guarded.triggeredPhasePct) {
+      const afterCounter = executeBossPhaseBreakAttack(
+        {
+          ...state,
+          playerHp: nextHp,
+          playerGuard: nextGuard,
+          enemy: nextEnemy,
+          outcome: nextOutcome,
+        },
+        guarded.triggeredPhasePct,
+        events,
+      );
+      return { ...afterCounter, lastEvents: events };
     }
   }
 
@@ -1731,14 +1936,20 @@ function applyDirectHitToEnemy(
     if (p.trigger === 'onAttackCurse') enemyStatuses = addStatus(enemyStatuses, 'curse', p.value);
   }
 
-  // Cinder Shell counterplay: breaking Guard stuns Boss with Dizzy 1!
+  // Cinder Shell counterplay: breaking Guard deals -35 Poise & applies Dizzy 1!
+  let nextEnemyCandidate: EnemyCombatant = {
+    ...enemy,
+    guard: enemyGuard,
+    statuses: enemyStatuses,
+    bossHitsTakenThisTurn: hitNumber,
+  };
   if (enemy.bossPassiveId === 'cinder-shell' && guardBefore > 0 && enemyGuard === 0) {
-    enemyStatuses = addStatus(enemyStatuses, 'dizzy', 1);
-    opts.events.push({ type: 'bossPassive', name: 'Cinder Shell Shattered!', detail: 'Boss stunned (Dizzy 1T)' });
+    nextEnemyCandidate = applyStatusToEnemyWithPoise(nextEnemyCandidate, 'dizzy', 1, 35, opts.events);
+    opts.events.push({ type: 'bossPassive', name: 'Cinder Shell Shattered!', detail: 'Boss staggered (-35 Poise / Dizzy 1T)' });
   }
 
   const protectedRes = applyBossHpProtection(
-    { ...enemy, guard: enemyGuard, statuses: enemyStatuses, bossHitsTakenThisTurn: hitNumber },
+    nextEnemyCandidate,
     hpDamageIntended,
     opts.events,
   );
@@ -1769,6 +1980,30 @@ function applyDirectHitToEnemy(
     opts.events.push({ type: 'victory' });
     outcome = 'victory';
   } else {
+    if (protectedRes.triggeredPhasePct) {
+      const phased = executeBossPhaseBreakAttack(
+        {
+          ...state,
+          playerHp,
+          playerGuard,
+          playerStatuses,
+          secondChanceCharges,
+          secondChanceUsed,
+          lastDamageSource,
+          enemy,
+          outcome,
+        },
+        protectedRes.triggeredPhasePct,
+        opts.events,
+      );
+      playerHp = phased.playerHp;
+      playerGuard = phased.playerGuard;
+      secondChanceCharges = phased.secondChanceCharges ?? 0;
+      secondChanceUsed = phased.secondChanceUsed ?? secondChanceUsed;
+      lastDamageSource = phased.lastDamageSource;
+      outcome = phased.outcome;
+    }
+
     // Thorns / Reflect Boss Passive & Elite Trait (Obsidian Thorns / Singularity Law I / Spiked Carapace / enemy counter status)
     const singLaw = getActiveSingularityLaw(enemy);
     let reflectFrac = 0;
@@ -2036,8 +2271,10 @@ function applyEffects(
           nextStatuses = addStatus(addStatus(stripped, 'protectPierced', 2), getStatVulnKey(eff.stat), 2);
         }
 
+        let sigilPhaseTriggered: number | undefined;
         if (s.enemy.hp > 0 && s.outcome === 'ongoing') {
           const guardedBurst = applyBossHpProtection({ ...s.enemy, statuses: nextStatuses }, burstDmg, events);
+          sigilPhaseTriggered = guardedBurst.triggeredPhasePct;
           events.push({
             type: 'playerAttack',
             chibiId: activeChibiId,
@@ -2069,6 +2306,8 @@ function applyEffects(
         if (s.enemy.hp <= 0 && s.outcome === 'ongoing') {
           events.push({ type: 'victory' });
           s = { ...s, outcome: 'victory' };
+        } else if (sigilPhaseTriggered && s.outcome === 'ongoing') {
+          s = executeBossPhaseBreakAttack(s, sigilPhaseTriggered, events);
         }
       }
     } else if (eff.kind === 'guard') {
@@ -2110,7 +2349,16 @@ function applyEffects(
       events.push(...s.lastEvents);
     } else if (eff.kind === 'applyStatus') {
       if (eff.target === 'enemy') {
-        s = { ...s, enemy: { ...s.enemy, statuses: addStatus(s.enemy.statuses, eff.status, eff.stacks) } };
+        const poiseDmg =
+          eff.status === 'dizzy'
+            ? 40 * Math.max(1, eff.stacks)
+            : eff.status === 'blind'
+              ? 25 * Math.max(1, eff.stacks)
+              : 0;
+        s = {
+          ...s,
+          enemy: applyStatusToEnemyWithPoise(s.enemy, eff.status, eff.stacks, poiseDmg, events),
+        };
       } else {
         s = { ...s, playerStatuses: addPlayerBuffStatus(s, eff.status, eff.stacks) };
       }
@@ -2516,16 +2764,20 @@ function advanceCombo(
     hpDmgIntended = burstDmg - absorbed;
   }
 
-  let enemyStatuses: StatusMap = addStatus(state.enemy.statuses, getStatVulnKey(stat), guardBroken ? 3 : 2);
+  const events: CombatVisualEvent[] = [...state.lastEvents];
+  let crossEnemy: EnemyCombatant = addStatus(state.enemy.statuses, getStatVulnKey(stat), guardBroken ? 3 : 2)
+    ? { ...state.enemy, statuses: addStatus(state.enemy.statuses, getStatVulnKey(stat), guardBroken ? 3 : 2) }
+    : state.enemy;
   if (guardBroken) {
-    const stripped = { ...enemyStatuses };
+    const stripped = { ...crossEnemy.statuses };
     delete stripped.strUp;
     delete stripped.counter;
     delete stripped.regen;
-    enemyStatuses = addStatus(addStatus(stripped, 'protectPierced', 2), 'dizzy', 2);
+    crossEnemy = { ...crossEnemy, statuses: addStatus(stripped, 'protectPierced', 2) };
+    crossEnemy = applyStatusToEnemyWithPoise(crossEnemy, 'dizzy', 2, 35, events);
   }
+  const enemyStatuses = crossEnemy.statuses;
 
-  const events: CombatVisualEvent[] = [...state.lastEvents];
   const crossEventIdx = events.length;
   events.push({
     type: 'crossCombo',
@@ -2551,11 +2803,11 @@ function advanceCombo(
 
   const guardedCross = applyBossHpProtection(
     {
-      ...state.enemy,
+      ...crossEnemy,
       guard: enemyGuard,
       statuses: enemyStatuses,
-      bossAdaptedStat: clearedAdapt ? null : state.enemy.bossAdaptedStat,
-      bossInvincibleTurns: shatteredInvuln ? 0 : state.enemy.bossInvincibleTurns,
+      bossAdaptedStat: clearedAdapt ? null : crossEnemy.bossAdaptedStat,
+      bossInvincibleTurns: shatteredInvuln ? 0 : crossEnemy.bossInvincibleTurns,
     },
     hpDmgIntended,
     events,
@@ -2621,7 +2873,7 @@ function advanceCombo(
       ? addStatus(state.playerStatuses, getStatActionBuffKey(stat), crossActionBuff)
       : state.playerStatuses;
 
-  const afterCross = grantBonusAp(
+  let afterCross = grantBonusAp(
     {
       ...state,
       playerGuard: state.playerGuard + totalCrossGuard,
@@ -2640,6 +2892,10 @@ function advanceCombo(
     },
     baseApRefund + crossApBonus,
   );
+  if (guardedCross.triggeredPhasePct && afterCross.outcome === 'ongoing') {
+    afterCross = executeBossPhaseBreakAttack(afterCross, guardedCross.triggeredPhasePct, events);
+    afterCross = { ...afterCross, lastEvents: events };
+  }
   return afterCross;
 }
 
@@ -3634,11 +3890,15 @@ export function endPlayerTurn(
     return { ...s, outcome: 'victory', lastEvents: events };
   }
 
-  // 2. Enemy executes telegraphed intent
+  // 2. Enemy executes telegraphed intent (or skips full turn if Poise-Broken Stunned!)
   const eotPassives = getEffectivePassives(s);
   const mod = getChapterModifier(s.chapterId ?? 'ruins');
   const intent = s.enemy.intent;
-  let enemyGuard = Math.floor(s.enemy.guard * 0.5) + intent.guard;
+  const bossStunnedThisTurn = s.enemy.isBoss && (s.enemy.bossStunnedTurns ?? 0) > 0;
+  let nextBossStunned = 0;
+  let nextBossCcImmune =
+    s.enemy.isBoss && !bossStunnedThisTurn ? Math.max(0, (s.enemy.bossCcImmuneTurns ?? 0) - 1) : 0;
+  let enemyGuard = Math.floor(s.enemy.guard * 0.5) + (bossStunnedThisTurn ? 0 : intent.guard);
   let enemyStatuses = s.enemy.statuses;
   let playerHp = s.playerHp;
   let playerGuard = s.playerGuard;
@@ -3650,13 +3910,25 @@ export function endPlayerTurn(
     .filter((p) => p.trigger === 'protectCounter')
     .reduce((acc, p) => acc + p.value, 0);
 
-  if (intent.kind === 'charge' || intent.kind === 'guard') {
-    if (intent.status && intent.statusStacks) {
-      enemyStatuses = addStatus(enemyStatuses, intent.status, intent.statusStacks);
+  if (bossStunnedThisTurn) {
+    nextBossCcImmune = 2;
+    const clearedCc = { ...enemyStatuses };
+    delete clearedCc.dizzy;
+    delete clearedCc.blind;
+    enemyStatuses = clearedCc;
+    events.push({
+      type: 'bossPassive',
+      name: 'STUNNED!',
+      detail: 'Poise Break skipped Boss turn (+2T CC Immune next)!',
+    });
+  } else {
+    if (intent.kind === 'charge' || intent.kind === 'guard') {
+      if (intent.status && intent.statusStacks) {
+        enemyStatuses = addStatus(enemyStatuses, intent.status, intent.statusStacks);
+      }
     }
-  }
 
-  if (intent.damage > 0 && intent.hits > 0) {
+    if (intent.damage > 0 && intent.hits > 0) {
     const intentEval = getEnemyIntentPreview(s, enemyStatuses);
 
     for (let h = 0; h < intent.hits; h++) {
@@ -3749,6 +4021,7 @@ export function endPlayerTurn(
 
     if (playerHp > 0 && s.enemy.hp > 0 && intent.status && intent.statusStacks && intent.kind === 'debuff') {
       playerStatuses = addStatus(playerStatuses, intent.status, intent.statusStacks);
+    }
     }
   }
 
@@ -4009,9 +4282,19 @@ export function endPlayerTurn(
     s.sigilSynergy,
   );
 
+  const nextTurnNumber = s.turn + 1;
+  const nextBossEnrage = s.enemy.isBoss && s.enemy.hp > 0 ? Math.max(0, nextTurnNumber - 5) : 0;
+  if (s.enemy.isBoss && s.enemy.hp > 0 && playerHp > 0 && nextBossEnrage === 1) {
+    events.push({
+      type: 'bossPassive',
+      name: 'BOSS ENRAGE!',
+      detail: 'Turn 6+: +15% Boss DMG stacking each turn!',
+    });
+  }
+
   let nextTurnState: CombatState = {
     ...s,
-    turn: s.turn + 1,
+    turn: nextTurnNumber,
     playerHp,
     playerMaxHp: nextPlayerMaxHp,
     playerGuard: turnGuard,
@@ -4033,6 +4316,9 @@ export function endPlayerTurn(
       intent: nextIntent,
       bossInvincibleTurns: nextBossInvincible,
       bossLawIndex: nextBossLawIndex,
+      bossStunnedTurns: nextBossStunned,
+      bossCcImmuneTurns: nextBossCcImmune,
+      bossEnrageStacks: nextBossEnrage,
       bossHitsTakenThisTurn: 0,
       bossTurnDamageTaken: 0,
     },

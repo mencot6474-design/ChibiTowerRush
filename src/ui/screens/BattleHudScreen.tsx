@@ -986,15 +986,18 @@ export function BattleHudScreen({
   }, [skillCdSig, combat.ap, combat.turn, combat.activeSlotIndex, inspectIdx, cardDragAxis]);
 
   const intentPreview = getEnemyIntentPreview(combat);
-  const intentPrimaryIsDamage = intentPreview.perHitDamage > 0 || isNuke;
+  const intentIsStunned = Boolean(intentPreview.isStunned);
+  const intentPrimaryIsDamage = !intentIsStunned && (intentPreview.perHitDamage > 0 || isNuke);
   const totalIncomingDamage = intentPreview.totalDamage;
   const intentBlocked =
+    !intentIsStunned &&
     totalIncomingDamage > 0 &&
     intentPreview.totalPierceDamage === 0 &&
     shownPlayerGuard >= totalIncomingDamage;
-  const enemyThreatHeavy = isNuke || totalIncomingDamage >= Math.round(combat.playerMaxHp * 0.22);
-  const intentPrimaryValueText =
-    intentPreview.perHitDamage > 0
+  const enemyThreatHeavy = !intentIsStunned && (isNuke || totalIncomingDamage >= Math.round(combat.playerMaxHp * 0.22));
+  const intentPrimaryValueText = intentIsStunned
+    ? 'STUNNED (SKIP)'
+    : intentPreview.perHitDamage > 0
       ? `${intentPreview.perHitDamage.toLocaleString('en-US')}${intentPreview.hits > 1 ? ` ×${intentPreview.hits}` : ''} DMG`
       : `+${intentPreview.guardGain.toLocaleString('en-US')} SHIELD`;
   const intentSecondaryLabel = enemy.intent.status
@@ -1245,6 +1248,19 @@ export function BattleHudScreen({
           trailPct={enemyTrailPct}
           shownGuard={shownEnemyGuard}
           guardPct={enemyGuardPct}
+          phaseThresholds={enemy.isBoss ? [25, 50, 75] : undefined}
+          triggeredThresholds={enemy.bossThresholdsTriggered}
+          poise={
+            enemy.isBoss && (enemy.bossMaxPoise ?? 0) > 0
+              ? {
+                  current: enemy.bossPoise ?? enemy.bossMaxPoise ?? 100,
+                  max: enemy.bossMaxPoise ?? 100,
+                  stunnedTurns: enemy.bossStunnedTurns ?? 0,
+                  ccImmuneTurns: enemy.bossCcImmuneTurns ?? 0,
+                }
+              : null
+          }
+          enragePct={intentPreview.enragePct ?? 0}
         />
 
         {hasTopUtilityRow && (
@@ -1432,7 +1448,11 @@ export function BattleHudScreen({
 
       {/* ── Razor Cut-In Action Banner (centered out-of-flow, ZZZ / P5R kinetic ribbon) ── */}
       {battleUi.lastActionLabel && (
-        <div className="pointer-events-none absolute inset-x-0 top-[146px] z-30 flex justify-center px-3">
+        <div
+          className={`pointer-events-none absolute inset-x-0 z-30 flex justify-center px-3 ${
+            enemy.isBoss ? 'top-[164px]' : 'top-[146px]'
+          }`}
+        >
           <div
             key={`${battleUi.lastActionTag ?? ''}-${battleUi.lastActionLabel}`}
             data-tone={bannerTone}
@@ -1518,16 +1538,24 @@ export function BattleHudScreen({
           <div
             aria-label={`Enemy next action: ${enemy.intent.label} ${intentPrimaryValueText}`}
             className={`shb-intent-bubble inline-flex items-center gap-1.5 px-2.5 py-1 ${
-              isNuke ? 'nt-nuke-glow border-[#ff1e5a]' : intentPrimaryIsDamage ? 'border-[#ff1e5a]' : 'border-[#00e5ff]'
+              intentIsStunned
+                ? 'border-[#00e5ff]'
+                : isNuke
+                  ? 'nt-nuke-glow border-[#ff1e5a]'
+                  : intentPrimaryIsDamage
+                    ? 'border-[#ff1e5a]'
+                    : 'border-[#00e5ff]'
             }`}
           >
             <img
               src={artUrl(
-                isNuke
-                  ? ART_MANIFEST.hud.enemyNuke
-                  : enemy.intent.damage > 0
-                    ? ART_MANIFEST.stats.STR
-                    : ART_MANIFEST.stats.MHP,
+                intentIsStunned
+                  ? ART_MANIFEST.statuses.dizzy
+                  : isNuke
+                    ? ART_MANIFEST.hud.enemyNuke
+                    : enemy.intent.damage > 0
+                      ? ART_MANIFEST.stats.STR
+                      : ART_MANIFEST.stats.MHP,
               )}
               className="h-3.5 w-3.5 shrink-0 object-contain"
               alt=""
@@ -1537,7 +1565,13 @@ export function BattleHudScreen({
             </span>
             <span
               className={`ctr-font-mono text-[10.5px] leading-none font-black ${
-                intentBlocked ? 'text-emerald-300' : intentPrimaryIsDamage ? 'text-rose-200' : 'text-sky-200'
+                intentIsStunned
+                  ? 'text-[#00e5ff]'
+                  : intentBlocked
+                    ? 'text-emerald-300'
+                    : intentPrimaryIsDamage
+                      ? 'text-rose-200'
+                      : 'text-sky-200'
               }`}
             >
               {intentPrimaryValueText}
@@ -1554,7 +1588,7 @@ export function BattleHudScreen({
             )}
           </div>
 
-          {enemy.intent.status && (
+          {!intentIsStunned && enemy.intent.status && (
             <div className="shb-intent-bubble inline-flex items-center gap-1 border-[#00e5ff]/85 px-2 py-0.5 text-[8.5px] leading-none font-bold">
               <img
                 src={artUrl(ART_MANIFEST.statuses[enemy.intent.status])}

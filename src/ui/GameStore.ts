@@ -1,6 +1,6 @@
-import { getSkillById } from '../game/AbilityCatalog';
+import { SKILL_CATALOG, getSkillById } from '../game/AbilityCatalog';
 import { ART_MANIFEST, artUrl, chibiIdleUrl, getAllManifestPaths } from '../game/ArtManifest';
-import { getChibiById } from '../game/ChibiCatalog';
+import { CHIBI_CATALOG, getChibiById } from '../game/ChibiCatalog';
 import { customEquipmentIconPath, customRelicIconPath, customSkillIconPath } from '../game/IconRegistry';
 import { readStoredLang, writeStoredLang, type AppLang } from '../game/I18n';
 import {
@@ -40,7 +40,7 @@ import type {
   TowerRunState,
   TutorialStage,
 } from '../game/GameTypes';
-import { getMaterialById } from '../game/MaterialCatalog';
+import { MATERIAL_CATALOG, getMaterialById } from '../game/MaterialCatalog';
 import {
   META_BACKUP_STORAGE_KEY,
   META_CORRUPT_QUARANTINE_KEY,
@@ -242,6 +242,20 @@ export interface SettingsUiState {
   crazyGamesEnv: boolean;
 }
 
+export type ScreenModuleKey =
+  | LobbyTab
+  | 'runPhases'
+  | 'battleHud';
+
+export interface TowerLoadingState {
+  active: boolean;
+  fading: boolean;
+  scope: 'lobby' | 'tower';
+  title: string;
+  phase: string;
+  progress: number;
+}
+
 export interface GameUiSnapshot {
   save: MetaSaveState;
   savedRun: TowerRunState | null;
@@ -251,7 +265,26 @@ export interface GameUiSnapshot {
   settings: SettingsUiState;
   skillPicker: SkillPickerMode;
   endingCutsceneStep: number;
+  towerLoading: TowerLoadingState | null;
 }
+
+const LOBBY_TAB_BACKDROP: Record<LobbyTab, string> = {
+  tower: 'lobby-sanctum',
+  units: 'bg-units',
+  skills: 'bg-skills',
+  parts: 'bg-parts',
+  gacha: 'bg-gacha',
+  forge: 'bg-forge',
+};
+
+const LOBBY_TAB_LOAD_TITLE: Record<LobbyTab, string> = {
+  tower: 'LOADING TOWER LOBBY',
+  units: 'LOADING UNITS ROSTER',
+  skills: 'LOADING SKILLS ARCHIVE',
+  parts: 'LOADING SOUL PARTS',
+  gacha: 'LOADING SUMMON GATE',
+  forge: 'LOADING SOUL FORGE',
+};
 
 const REDUCED_MOTION_STORAGE_KEY = 'chibi_tower_rush_reduced_motion_v1';
 const SHAKE_STRENGTH_STORAGE_KEY = 'chibi_tower_rush_shake_strength_v1';
@@ -273,6 +306,17 @@ export class GameController {
   private run: TowerRunState | null = null;
   private skillPicker: SkillPickerMode = null;
   private endingCutsceneStep = 0;
+  private towerLoading: TowerLoadingState | null = null;
+  private towerEntrySeq = 0;
+  private lastSyncPromise: Promise<void> = Promise.resolve();
+  private lastPreparedLobbyTab: LobbyTab = 'tower';
+  private readonly visitedLobbyTabs = new Set<LobbyTab>(['tower']);
+  private lastPreparedRaidSortie = false;
+  private visitedRaidSortie = false;
+  private lastPreparedRunFloor = -1;
+  private lastPreparedRunPhase: string | null = null;
+  private readonly loadedScreenModules = new Set<ScreenModuleKey>(['tower']);
+  private readonly inflightModuleLoads = new Map<ScreenModuleKey, Promise<unknown>>();
 
   private lobbyUi: LobbyUiState = {
     tab: 'tower',
@@ -470,10 +514,150 @@ export class GameController {
       },
       skillPicker: this.skillPicker,
       endingCutsceneStep: this.endingCutsceneStep,
+      towerLoading: this.towerLoading,
     };
   }
 
+  private emitSnapshotOnly(): void {
+    this.snapshot = this.buildSnapshot();
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+
+  private loadScreenModule(key: ScreenModuleKey): Promise<unknown> {
+    if (this.loadedScreenModules.has(key)) return Promise.resolve();
+    const existing = this.inflightModuleLoads.get(key);
+    if (existing) return existing;
+
+    let promise: Promise<unknown>;
+    switch (key) {
+      case 'tower':
+        promise = Promise.resolve();
+        break;
+      case 'units':
+        promise = import('./screens/UnitsScreen');
+        break;
+      case 'skills':
+        promise = import('./screens/SkillsScreen');
+        break;
+      case 'parts':
+        promise = import('./screens/SoulPartsScreen');
+        break;
+      case 'gacha':
+        promise = import('./screens/GachaScreen');
+        break;
+      case 'forge':
+        promise = import('./screens/ForgeScreen');
+        break;
+      case 'runPhases':
+        promise = import('./screens/RunPhasesScreen');
+        break;
+      case 'battleHud':
+        promise = import('./screens/BattleHudScreen');
+        break;
+    }
+
+    const wrapped = promise.then((mod) => {
+      this.loadedScreenModules.add(key);
+      this.inflightModuleLoads.delete(key);
+      return mod;
+    });
+    this.inflightModuleLoads.set(key, wrapped);
+    return wrapped;
+  }
+
+  private isLobbyTabReady(tab: LobbyTab): boolean {
+    return (
+      this.loadedScreenModules.has(tab) &&
+      this.stage.hasBackdropCached(LOBBY_TAB_BACKDROP[tab]) &&
+      assetPrewarmer.areAllReady(this.getLobbyTabAssetUrls(tab))
+    );
+  }
+
   private emit(): void {
+    let pendingLobbyTabPrep: LobbyTab | null = null;
+    let pendingRaidSortiePrep = false;
+    let pendingTowerPhasePrep: { title: string; modules: ScreenModuleKey[] } | null = null;
+
+    if (!this.run) {
+      this.lastPreparedRunFloor = -1;
+      this.lastPreparedRunPhase = null;
+      if (this.towerLoading?.scope === 'tower') {
+        this.towerLoading = null;
+        this.towerEntrySeq += 1;
+      }
+
+      const tab = this.lobbyUi.tab;
+      if (tab !== this.lastPreparedLobbyTab) {
+        this.lastPreparedLobbyTab = tab;
+        const firstVisit = !this.visitedLobbyTabs.has(tab);
+        this.visitedLobbyTabs.add(tab);
+        if (firstVisit || !this.isLobbyTabReady(tab)) {
+          this.towerLoading = {
+            active: true,
+            fading: false,
+            scope: 'lobby',
+            title: LOBBY_TAB_LOAD_TITLE[tab],
+            phase: 'LOADING SCREEN & ARTWORK...',
+            progress: 18,
+          };
+          pendingLobbyTabPrep = tab;
+        }
+      }
+
+      if (this.lobbyUi.newRunModalOpen) {
+        if (!this.lastPreparedRaidSortie) {
+          this.lastPreparedRaidSortie = true;
+          const firstSortie = !this.visitedRaidSortie;
+          this.visitedRaidSortie = true;
+          if (firstSortie || !assetPrewarmer.areAllReady(this.getRaidSortieAssetUrls())) {
+            this.towerLoading = {
+              active: true,
+              fading: false,
+              scope: 'lobby',
+              title: 'PREPARING RAID SORTIE',
+              phase: 'DECODING SQUAD & RELICS...',
+              progress: 24,
+            };
+            pendingRaidSortiePrep = true;
+          }
+        }
+      } else {
+        this.lastPreparedRaidSortie = false;
+      }
+    } else {
+      const prevRunPhase = this.lastPreparedRunPhase;
+      const floorChanged =
+        this.run.floor !== this.lastPreparedRunFloor || this.run.phase !== prevRunPhase;
+      const enteringBattle = prevRunPhase !== 'combat' && this.run.phase === 'combat';
+      this.lastPreparedRunFloor = this.run.floor;
+      this.lastPreparedRunPhase = this.run.phase;
+      if (floorChanged && !this.towerLoading) {
+        const modKey: ScreenModuleKey = this.run.phase === 'combat' ? 'battleHud' : 'runPhases';
+        const needsPrep =
+          enteringBattle ||
+          !this.loadedScreenModules.has(modKey) ||
+          !this.stage.hasBackdropCached(this.run.backdropId) ||
+          !assetPrewarmer.areAllReady(this.getInitialVisibleAssetUrls());
+        if (needsPrep) {
+          const title =
+            this.run.phase === 'combat' && this.run.combat?.enemy
+              ? `ENGAGING ${this.run.combat.enemy.name.toUpperCase()}`
+              : `ENTERING FLOOR B${this.run.floor}F`;
+          this.towerLoading = {
+            active: true,
+            fading: false,
+            scope: 'tower',
+            title,
+            phase: enteringBattle ? 'SYNCING BATTLE STAGE...' : 'LOADING ARENA & ARTWORK...',
+            progress: 22,
+          };
+          pendingTowerPhasePrep = { title, modules: [modKey] };
+        }
+      }
+    }
+
     const tut = this.save.tutorialStage;
     if (
       this.run?.phase === 'picker' &&
@@ -496,8 +680,140 @@ export class GameController {
     for (const listener of this.listeners) {
       listener();
     }
-    void this.syncStage();
+    this.lastSyncPromise = this.syncStage();
     this.scheduleAutoBattleTick();
+
+    if (pendingLobbyTabPrep) {
+      void this.prepareLobbyTabEntry(pendingLobbyTabPrep);
+    } else if (pendingRaidSortiePrep) {
+      void this.prepareRaidSortie();
+    } else if (pendingTowerPhasePrep) {
+      void this.prepareTowerEntry(pendingTowerPhasePrep.title, pendingTowerPhasePrep.modules);
+    }
+  }
+
+  private async prepareScreenEntry(opts: {
+    scope: 'lobby' | 'tower';
+    title: string;
+    modules: ScreenModuleKey[];
+    urls: string[];
+    minDisplayMs?: number;
+    stillValid: () => boolean;
+  }): Promise<void> {
+    if (!opts.stillValid()) return;
+    const seq = ++this.towerEntrySeq;
+    const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const setLoader = (progress: number, phase: string, fading = false) => {
+      if (seq !== this.towerEntrySeq || !opts.stillValid()) return;
+      this.towerLoading = {
+        active: true,
+        fading,
+        scope: opts.scope,
+        title: opts.title,
+        phase,
+        progress,
+      };
+      this.emitSnapshotOnly();
+    };
+
+    try {
+      if (opts.modules.length > 0) {
+        setLoader(22, 'LOADING SCREEN MODULE...');
+        await Promise.all(opts.modules.map((m) => this.loadScreenModule(m)));
+        if (seq !== this.towerEntrySeq || !opts.stillValid()) return;
+      }
+
+      setLoader(48, 'RENDERING 2D STAGE...');
+      await this.lastSyncPromise;
+      if (seq !== this.towerEntrySeq || !opts.stillValid()) return;
+
+      setLoader(68, 'DECODING SCREEN ARTWORK...');
+      await assetPrewarmer.preloadAndWait(
+        opts.urls,
+        (done, total) => {
+          const frac = total > 0 ? done / total : 1;
+          setLoader(Math.round(68 + frac * 28), 'DECODING SCREEN ARTWORK...');
+        },
+        4000,
+      );
+      if (seq !== this.towerEntrySeq || !opts.stillValid()) return;
+
+      const minMs = opts.minDisplayMs ?? 0;
+      if (minMs > 0 && typeof window !== 'undefined') {
+        const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt;
+        if (elapsed < minMs) {
+          await new Promise<void>((resolve) => window.setTimeout(resolve, Math.ceil(minMs - elapsed)));
+          if (seq !== this.towerEntrySeq || !opts.stillValid()) return;
+        }
+      }
+
+      setLoader(100, 'READY!');
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        await new Promise<void>((resolve) => {
+          window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
+        });
+      }
+      if (seq !== this.towerEntrySeq || !opts.stillValid()) return;
+
+      this.towerLoading = {
+        active: true,
+        fading: true,
+        scope: opts.scope,
+        title: opts.title,
+        phase: 'READY!',
+        progress: 100,
+      };
+      this.emitSnapshotOnly();
+      if (typeof window !== 'undefined') {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 180));
+      }
+    } finally {
+      if (seq === this.towerEntrySeq) {
+        this.towerLoading = null;
+        this.emitSnapshotOnly();
+        this.scheduleAutoBattleTick();
+      }
+    }
+  }
+
+  private prepareLobbyTabEntry(tab: LobbyTab): Promise<void> {
+    return this.prepareScreenEntry({
+      scope: 'lobby',
+      title: LOBBY_TAB_LOAD_TITLE[tab],
+      modules: [tab],
+      urls: this.getLobbyTabAssetUrls(tab),
+      minDisplayMs: 240,
+      stillValid: () => !this.run && this.lobbyUi.tab === tab,
+    });
+  }
+
+  private prepareRaidSortie(): Promise<void> {
+    return this.prepareScreenEntry({
+      scope: 'lobby',
+      title: 'PREPARING RAID SORTIE',
+      modules: [],
+      urls: this.getRaidSortieAssetUrls(),
+      minDisplayMs: 220,
+      stillValid: () => !this.run && this.lobbyUi.newRunModalOpen,
+    });
+  }
+
+  private prepareTowerEntry(
+    title: string,
+    modules: ScreenModuleKey[] = ['runPhases', 'battleHud'],
+  ): Promise<void> {
+    if (this.run) {
+      this.lastPreparedRunFloor = this.run.floor;
+      this.lastPreparedRunPhase = this.run.phase;
+    }
+    return this.prepareScreenEntry({
+      scope: 'tower',
+      title,
+      modules,
+      urls: this.getInitialVisibleAssetUrls(),
+      minDisplayMs: 260,
+      stillValid: () => Boolean(this.run),
+    });
   }
 
   private async syncStage(): Promise<void> {
@@ -610,6 +926,7 @@ export class GameController {
 
   private getInitialVisibleAssetUrls(): string[] {
     const urls = new Set<string>([
+      artUrl(ART_MANIFEST.uiKit.logo),
       artUrl(ART_MANIFEST.currencies.gold),
       artUrl(ART_MANIFEST.currencies.gem),
       artUrl(ART_MANIFEST.currencies.essence),
@@ -649,6 +966,12 @@ export class GameController {
     }
 
     for (const path of [
+      ART_MANIFEST.uiKit.logo,
+      ART_MANIFEST.hud.apOrb,
+      ART_MANIFEST.hud.backpack,
+      ART_MANIFEST.hud.crossCombo,
+      ART_MANIFEST.hud.switchJob,
+      ART_MANIFEST.hud.enemyNuke,
       ART_MANIFEST.uiKit.runBannerHeader,
       ART_MANIFEST.uiKit.runHeaderGold,
       ART_MANIFEST.uiKit.battleBtnStrike,
@@ -660,16 +983,32 @@ export class GameController {
       ART_MANIFEST.uiKit.battlePartyFrameActive,
       ART_MANIFEST.uiKit.battlePartyFrameReady,
       ART_MANIFEST.uiKit.runPathBanner,
+      ART_MANIFEST.uiKit.runPathSigil,
       ART_MANIFEST.uiKit.runGateBattle,
       ART_MANIFEST.uiKit.runGateSafe,
       ART_MANIFEST.uiKit.runGateTreasure,
       ART_MANIFEST.uiKit.runGateMystery,
       ART_MANIFEST.uiKit.runGateBoss,
+      ART_MANIFEST.uiKit.runRoomEvent,
+      ART_MANIFEST.uiKit.runRoomShop,
+      ART_MANIFEST.uiKit.runRoomRest,
+      ART_MANIFEST.uiKit.runRoomTreasure,
+      ART_MANIFEST.uiKit.runRoomShrine,
     ]) {
       urls.add(artUrl(path));
     }
-    for (const skill of this.run.combat?.skills ?? []) {
+    for (const slot of this.run.combat?.slots ?? this.run.slots ?? []) {
+      urls.add(chibiIdleUrl(slot.chibiId));
+      const cDef = getChibiById(slot.chibiId);
+      urls.add(artUrl(ART_MANIFEST.stats[cDef.archetype]));
+    }
+    for (const skill of this.run.combat?.skills ?? this.run.equippedSkills ?? []) {
       urls.add(artUrl(customSkillIconPath(skill.skillId)));
+    }
+    for (const room of this.run.roomChoices ?? []) {
+      if (room.enemyId) {
+        urls.add(chibiIdleUrl(room.enemyId));
+      }
     }
     if (this.run.combat?.enemy?.chibiId) {
       urls.add(chibiIdleUrl(this.run.combat.enemy.chibiId));
@@ -677,19 +1016,169 @@ export class GameController {
     return Array.from(urls);
   }
 
+  private getLobbyTabAssetUrls(tab: LobbyTab): string[] {
+    const urls = new Set<string>([
+      artUrl(ART_MANIFEST.uiKit.logo),
+      artUrl(ART_MANIFEST.currencies.gold),
+      artUrl(ART_MANIFEST.currencies.gem),
+      artUrl(ART_MANIFEST.currencies.essence),
+      artUrl(ART_MANIFEST.uiKit.iconTower),
+      artUrl(ART_MANIFEST.uiKit.iconUnits),
+      artUrl(ART_MANIFEST.uiKit.iconSkills),
+      artUrl(ART_MANIFEST.uiKit.iconParts),
+      artUrl(ART_MANIFEST.uiKit.iconGacha),
+      artUrl(ART_MANIFEST.uiKit.iconForge),
+      artUrl(ART_MANIFEST.stats.STR),
+      artUrl(ART_MANIFEST.stats.AGI),
+      artUrl(ART_MANIFEST.stats.INT),
+      artUrl(ART_MANIFEST.stats.MHP),
+      artUrl(ART_MANIFEST.stats.SKILL),
+    ]);
+
+    if (tab === 'tower') {
+      return this.getInitialVisibleAssetUrls();
+    }
+
+    if (tab === 'units') {
+      for (const path of [
+        ART_MANIFEST.uiKit.unitsStarGold,
+        ART_MANIFEST.uiKit.unitsStarRed,
+        ART_MANIFEST.uiKit.unitsStarPrism,
+        ART_MANIFEST.uiKit.unitsStarApex,
+        ART_MANIFEST.uiKit.unitsIconStr,
+        ART_MANIFEST.uiKit.unitsIconAgi,
+        ART_MANIFEST.uiKit.unitsIconInt,
+        ART_MANIFEST.uiKit.unitsIconMhp,
+        ART_MANIFEST.uiKit.unitsPodiumBase,
+        ART_MANIFEST.uiKit.loadoutRosterCard,
+        ART_MANIFEST.uiKit.loadoutRosterCardActive,
+      ]) {
+        urls.add(artUrl(path));
+      }
+      for (const c of CHIBI_CATALOG) {
+        urls.add(chibiIdleUrl(c.id));
+      }
+      return Array.from(urls);
+    }
+
+    if (tab === 'skills') {
+      for (const path of [
+        ART_MANIFEST.uiKit.battleSkillCard,
+        ART_MANIFEST.uiKit.popSkillCard,
+        ART_MANIFEST.uiKit.loadoutPillActive,
+        ART_MANIFEST.uiKit.loadoutTabActive,
+      ]) {
+        urls.add(artUrl(path));
+      }
+      for (const sk of SKILL_CATALOG) {
+        urls.add(artUrl(customSkillIconPath(sk.id)));
+      }
+      return Array.from(urls);
+    }
+
+    if (tab === 'parts') {
+      for (const path of [
+        ART_MANIFEST.uiKit.partsIconDiamond,
+        ART_MANIFEST.uiKit.partsIconSparkle,
+        ART_MANIFEST.uiKit.partsSlotWeapon,
+        ART_MANIFEST.uiKit.partsSlotHelm,
+        ART_MANIFEST.uiKit.partsSlotAccessory,
+        ART_MANIFEST.uiKit.partsSlotArmor,
+        ART_MANIFEST.uiKit.partsSlotWings,
+        ART_MANIFEST.uiKit.partsSlotCore,
+        ART_MANIFEST.uiKit.partsSigilFire,
+        ART_MANIFEST.uiKit.partsSigilCrimson,
+        ART_MANIFEST.uiKit.partsSigilCrown,
+        ART_MANIFEST.uiKit.partsPedestalRing,
+        ART_MANIFEST.uiKit.partsSocketFrame,
+        ART_MANIFEST.uiKit.partsPassivePlate,
+      ]) {
+        urls.add(artUrl(path));
+      }
+      urls.add(chibiIdleUrl(this.save.teamIds[0]));
+      for (const item of this.save.equipmentInventory ?? []) {
+        urls.add(artUrl(customEquipmentIconPath(item.defId)));
+      }
+      return Array.from(urls);
+    }
+
+    if (tab === 'gacha') {
+      for (const path of [
+        ART_MANIFEST.uiKit.gachaBgCosmic,
+        ART_MANIFEST.uiKit.gachaTitleSlash,
+        ART_MANIFEST.uiKit.gachaSparkleCluster,
+        ART_MANIFEST.uiKit.gachaIconCrystal,
+        ART_MANIFEST.uiKit.loadoutDiffNormal,
+        ART_MANIFEST.uiKit.loadoutDiffNightmare,
+      ]) {
+        urls.add(artUrl(path));
+      }
+      return Array.from(urls);
+    }
+
+    // tab === 'forge'
+    for (const path of [
+      ART_MANIFEST.uiKit.forgeCheckmark,
+      ART_MANIFEST.uiKit.loadoutRosterCard,
+      ART_MANIFEST.uiKit.loadoutRosterCardActive,
+      ART_MANIFEST.uiKit.loadoutTabActive,
+      ART_MANIFEST.uiKit.loadoutTabInactive,
+    ]) {
+      urls.add(artUrl(path));
+    }
+    for (const c of CHIBI_CATALOG) {
+      if (c.rarity >= 6) urls.add(chibiIdleUrl(c.id));
+    }
+    for (const mat of MATERIAL_CATALOG) {
+      urls.add(artUrl(mat.icon));
+    }
+    return Array.from(urls);
+  }
+
+  private getRaidSortieAssetUrls(): string[] {
+    const urls = new Set<string>([
+      artUrl(ART_MANIFEST.uiKit.logo),
+      artUrl(ART_MANIFEST.uiKit.sortieDeckFrame),
+      artUrl(ART_MANIFEST.uiKit.sortieFloorRail),
+      artUrl(ART_MANIFEST.uiKit.sortiePactChip),
+      artUrl(ART_MANIFEST.uiKit.loadoutRosterCard),
+      artUrl(ART_MANIFEST.uiKit.loadoutRosterCardActive),
+      artUrl(ART_MANIFEST.uiKit.loadoutTabActive),
+      artUrl(ART_MANIFEST.uiKit.loadoutTabInactive),
+      artUrl(ART_MANIFEST.uiKit.loadoutBtnClose),
+      artUrl(ART_MANIFEST.uiKit.loadoutBtnDeploy),
+      artUrl(ART_MANIFEST.uiKit.loadoutBoltYellow),
+      artUrl(ART_MANIFEST.uiKit.loadoutSparkleYellow),
+      artUrl(ART_MANIFEST.uiKit.loadoutHeaderSlash),
+      artUrl(ART_MANIFEST.stats.STR),
+      artUrl(ART_MANIFEST.stats.AGI),
+      artUrl(ART_MANIFEST.stats.INT),
+      artUrl(ART_MANIFEST.stats.MHP),
+    ]);
+    for (const id of Object.keys(this.save.owned)) {
+      urls.add(chibiIdleUrl(id));
+    }
+    for (const rid of this.save.unlockedArtifactIds ?? []) {
+      urls.add(artUrl(customRelicIconPath(rid)));
+    }
+    return Array.from(urls);
+  }
+
   private schedulePostBootPrewarm(): void {
     if (typeof window === 'undefined') return;
     // Start strictly AFTER initial boot & cgGameplayStart so CrazyGames initial load metrics stay lean,
-    // while all Lobby tabs (Units, Skills, Parts, Gacha, Forge) & core icons decode silently in RAM.
+    // while all Lobby lazy chunks, backdrops, & core icons decode silently in RAM.
     window.setTimeout(() => {
       this.stage.prewarmLobbyBackdrops();
+      for (const mod of ['units', 'skills', 'parts', 'gacha', 'forge', 'runPhases', 'battleHud'] as const) {
+        void this.loadScreenModule(mod);
+      }
 
       const uiKitUrls = Object.values(ART_MANIFEST.uiKit).map((p) => artUrl(p));
       const manifestUrls = getAllManifestPaths().map((p) => artUrl(p));
-      const ownedChibiUrls = Object.keys(this.save.owned).map((id) => chibiIdleUrl(id));
-      const ownedSkillUrls = Object.keys(this.save.ownedSkills ?? {}).map((id) =>
-        artUrl(customSkillIconPath(id)),
-      );
+      const allChibiUrls = CHIBI_CATALOG.map((c) => chibiIdleUrl(c.id));
+      const allSkillUrls = SKILL_CATALOG.map((s) => artUrl(customSkillIconPath(s.id)));
+      const allMaterialUrls = MATERIAL_CATALOG.map((m) => artUrl(m.icon));
       const ownedEquipUrls = Array.from(
         new Set(
           (this.save.equipmentInventory ?? []).map((item) => artUrl(customEquipmentIconPath(item.defId))),
@@ -698,10 +1187,11 @@ export class GameController {
       const relicUrls = (this.save.unlockedArtifactIds ?? []).map((id) => artUrl(customRelicIconPath(id)));
 
       this.stage.warmDomImages([
-        ...ownedChibiUrls,
         ...uiKitUrls,
         ...manifestUrls,
-        ...ownedSkillUrls,
+        ...allChibiUrls,
+        ...allSkillUrls,
+        ...allMaterialUrls,
         ...ownedEquipUrls,
         ...relicUrls,
       ]);
@@ -1185,6 +1675,7 @@ export class GameController {
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
+    if (this.towerLoading?.active) return;
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const target = e.target as HTMLElement | null;
     if (
@@ -1300,6 +1791,7 @@ export class GameController {
   }
 
   private handleGamepadDirection(dir: PadDirection): void {
+    if (this.towerLoading?.active) return;
     const items = this.getFocusableInActiveScope();
     if (items.length === 0) return;
     const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -1314,6 +1806,7 @@ export class GameController {
   }
 
   private handleGamepadButton(btn: number): void {
+    if (this.towerLoading?.active) return;
     const modalOpen = this.getTopOverlay() !== null || hasOpenModalDialog();
     // B (1): Cancel / Back / Dismiss overlay
     if (btn === 1) {
@@ -1693,14 +2186,24 @@ export class GameController {
       selectedPacts: [],
       newRunModalOpen: false,
     };
-    this.launchTowerRun();
+    this.launchTowerRun(undefined, true);
     if (this.run && this.run.phase === 'picker' && this.run.roomChoices.length > 0) {
       const combatIdx = this.run.roomChoices.findIndex((r) => r.kind === 'combat');
       this.selectRoom(combatIdx >= 0 ? combatIdx : 0);
     }
     this.save = { ...this.save, tutorialStage: 'combat_skill' };
     this.persistSave();
+    const title = `DEPLOYING FLOOR B${this.run?.floor ?? 1}F`;
+    this.towerLoading = {
+      active: true,
+      fading: false,
+      scope: 'tower',
+      title,
+      phase: 'ENTERING TOWER...',
+      progress: 14,
+    };
     this.emit();
+    void this.prepareTowerEntry(title);
   };
 
   completeTutorialTraining = (): void => {
@@ -1902,10 +2405,23 @@ export class GameController {
       muted: soundFx.isMuted(),
     };
     cgGameplayStart();
+    const title =
+      this.run.difficulty === 'nightmare'
+        ? `RESUMING NIGHTMARE B${this.run.floor}F`
+        : `RESUMING FLOOR B${this.run.floor}F`;
+    this.towerLoading = {
+      active: true,
+      fading: false,
+      scope: 'tower',
+      title,
+      phase: 'RESUMING SECTOR...',
+      progress: 14,
+    };
     this.emit();
+    void this.prepareTowerEntry(title);
   };
 
-  launchTowerRun = (seed?: number): void => {
+  launchTowerRun = (seed?: number, deferPrepare = false): void => {
     this.clearPendingOutcome();
     const slots = buildEquippedSlots(this.save);
     const startingRelics = this.save.equippedArtifactId ? [this.save.equippedArtifactId] : [];
@@ -1949,7 +2465,24 @@ export class GameController {
       saveNotice: null,
       muted: soundFx.isMuted(),
     };
-    this.emit();
+    if (!deferPrepare) {
+      const title =
+        difficulty === 'nightmare'
+          ? `DEPLOYING NIGHTMARE B${startingFloor}F`
+          : `DEPLOYING FLOOR B${startingFloor}F`;
+      this.towerLoading = {
+        active: true,
+        fading: false,
+        scope: 'tower',
+        title,
+        phase: 'ENTERING TOWER...',
+        progress: 14,
+      };
+      this.emit();
+      void this.prepareTowerEntry(title);
+    } else {
+      this.emit();
+    }
   };
 
   // === UNITS ACTIONS ===
@@ -2451,7 +2984,7 @@ export class GameController {
   // === COMBAT & RUN ACTIONS ===
   castSkill = (skillIndex: number): void => {
     const combat = this.run?.combat;
-    if (!combat || this.combatResolving) return;
+    if (!combat || this.combatResolving || this.towerLoading?.active) return;
     const slot = combat.skills[skillIndex];
     if (!slot || slot.currentCooldown > 0 || (slot.lockedTurns ?? 0) > 0) return;
     const def = getSkillById(slot.skillId);
@@ -2472,7 +3005,7 @@ export class GameController {
 
   basicAttack = (): void => {
     const combat = this.run?.combat;
-    if (!combat || this.combatResolving) return;
+    if (!combat || this.combatResolving || this.towerLoading?.active) return;
     if (combat.ap < 1) return;
     const nextCombat = useBasicAttack(combat, this.getCombatActionRng());
     if (nextCombat === combat) return;
@@ -2486,7 +3019,7 @@ export class GameController {
 
   switchSlot = (slotIndex: 0 | 1 | 2): void => {
     const combat = this.run?.combat;
-    if (!combat || this.combatResolving) return;
+    if (!combat || this.combatResolving || this.towerLoading?.active) return;
     const nextCombat = switchActiveChibi(combat, slotIndex, this.getCombatActionRng());
     if (nextCombat === combat) return;
     this.setActionBanner('UNIT SWITCH', 'TACTICAL', 'lime');
@@ -2500,7 +3033,7 @@ export class GameController {
 
   endTurn = (): void => {
     const combat = this.run?.combat;
-    if (!combat || this.combatResolving) return;
+    if (!combat || this.combatResolving || this.towerLoading?.active) return;
     const nextCombat = endPlayerTurn(combat, this.getCombatActionRng());
     if (nextCombat === combat) return;
     this.setActionBanner('ENEMY PHASE', 'TURN END', 'crimson');
@@ -2571,6 +3104,7 @@ export class GameController {
       this.run.combat.outcome !== 'ongoing' ||
       this.combatResolving ||
       this.battleUi.actionLocked ||
+      this.towerLoading?.active ||
       this.getTopOverlay() !== null ||
       hasOpenModalDialog()
     ) {
@@ -2588,6 +3122,7 @@ export class GameController {
         this.run.combat.outcome !== 'ongoing' ||
         this.combatResolving ||
         this.battleUi.actionLocked ||
+        this.towerLoading?.active ||
         this.getTopOverlay() !== null ||
         hasOpenModalDialog()
       ) {

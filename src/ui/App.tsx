@@ -1,6 +1,7 @@
-import { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ART_MANIFEST, artUrl } from '../game/ArtManifest';
 import { soundFx } from '../game/SoundFx';
-import type { GameController, LobbyTab } from './GameStore';
+import type { GameController, LobbyTab, TowerLoadingState } from './GameStore';
 import { LOBBY_TAB_ORDER, LobbyTabTransition } from './components/LobbyTabTransition';
 import { RelicOfferModal } from './components/RelicOfferModal';
 import { TutorialOverlay } from './components/TutorialOverlay';
@@ -58,7 +59,7 @@ export function App({ controller }: { controller: GameController }) {
     if (prevStagePhaseRef.current === stagePhaseKey) return;
     const prev = prevStagePhaseRef.current;
     prevStagePhaseRef.current = stagePhaseKey;
-    if (snap.settings.reducedMotion) return;
+    if (snap.settings.reducedMotion || snap.towerLoading?.active) return;
     // Play slash transition on major mode shifts (lobby <-> run phases, picker <-> combat/shop/reward)
     if (prev === 'lobby' || stagePhaseKey === 'lobby' || stagePhaseKey === 'combat' || prev === 'combat') {
       setPhaseWipe((cur) => ({ key: cur.key + 1, phase: stagePhaseKey }));
@@ -67,7 +68,7 @@ export function App({ controller }: { controller: GameController }) {
       }, 300);
       return () => window.clearTimeout(timer);
     }
-  }, [stagePhaseKey, snap.settings.reducedMotion]);
+  }, [stagePhaseKey, snap.settings.reducedMotion, snap.towerLoading?.active]);
 
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
@@ -95,9 +96,10 @@ export function App({ controller }: { controller: GameController }) {
       const nextIdx = LOBBY_TAB_ORDER.indexOf(currentTab);
       const dir: 1 | -1 = nextIdx >= prevIdx ? 1 : -1;
       prevTabRef.current = currentTab;
+      if (snap.towerLoading?.active) return;
       setTabTransition((prev) => ({ key: prev.key + 1, dir, tab: currentTab }));
     }
-  }, [currentTab, snap.run]);
+  }, [currentTab, snap.run, snap.towerLoading?.active]);
 
   let content;
   if (!snap.run) {
@@ -262,16 +264,109 @@ export function App({ controller }: { controller: GameController }) {
           <SettingsModal settings={snap.settings} save={snap.save} controller={controller} />
         </Suspense>
       )}
-      <TutorialOverlay
-        save={snap.save}
-        run={snap.run}
-        lobbyTab={snap.lobbyUi.tab}
-        settingsOpen={snap.settings.open}
-        reducedMotion={snap.settings.reducedMotion}
-        lang={snap.battleUi.lang}
-        onChangeLang={controller.setLanguage}
-        controller={controller}
-      />
+      {!snap.towerLoading?.active && (
+        <TutorialOverlay
+          save={snap.save}
+          run={snap.run}
+          lobbyTab={snap.lobbyUi.tab}
+          settingsOpen={snap.settings.open}
+          reducedMotion={snap.settings.reducedMotion}
+          lang={snap.battleUi.lang}
+          onChangeLang={controller.setLanguage}
+          controller={controller}
+        />
+      )}
+      {snap.towerLoading?.active && (
+        <TowerLoadingOverlay
+          state={snap.towerLoading}
+          reducedMotion={snap.settings.reducedMotion}
+        />
+      )}
     </>
+  );
+}
+
+const TOWER_ENTRY_TIPS = [
+  'CHAIN 4-STAT COMBOS TO TRIGGER ×10 COMBO BREAK',
+  'TAG-IN BENCH UNITS TO UNLEASH SWITCH ABILITIES & RECOVER GUARD',
+  'WATCH BOSS PASSIVE COUNTERS BEFORE GOING ALL-IN',
+  'MHP SHIELDS PROTECT YOU FROM THORNS & HEAVY ENEMY INTENTS',
+] as const;
+
+function TowerLoadingOverlay({
+  state,
+  reducedMotion,
+}: {
+  state: TowerLoadingState;
+  reducedMotion: boolean;
+}) {
+  const tip = useMemo(
+    () => TOWER_ENTRY_TIPS[Math.floor(Math.random() * TOWER_ENTRY_TIPS.length)],
+    [],
+  );
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label={state.title}
+      className={`fixed inset-0 z-[95] flex flex-col items-center justify-center overflow-hidden p-5 text-slate-50 ${
+        reducedMotion ? '' : 'transition-opacity duration-200'
+      } ${state.fading ? 'pointer-events-none opacity-0' : 'opacity-100'}`}
+      style={{
+        background:
+          'radial-gradient(circle at 22% 24%, rgba(0, 229, 255, 0.20) 0%, transparent 46%), radial-gradient(circle at 78% 76%, rgba(255, 30, 90, 0.22) 0%, transparent 48%), radial-gradient(ellipse 90% 60% at 50% 48%, rgba(243, 230, 0, 0.08) 0%, transparent 70%), #070910',
+      }}
+    >
+      <div className="ctr-boot-halftone" aria-hidden="true" />
+      <div className="ctr-boot-slash" aria-hidden="true" />
+      <div className="ctr-boot-hazard-top" aria-hidden="true" />
+      <div className="ctr-boot-hazard-bot" aria-hidden="true" />
+
+      <div className="ctr-boot-stage">
+        <div className="ctr-boot-logo-wrap">
+          <div className="ctr-boot-logo-glow" aria-hidden="true" />
+          <img
+            className="ctr-boot-logo-img"
+            src={artUrl(ART_MANIFEST.uiKit.logo)}
+            alt="Chibi Tower Rush"
+            decoding="sync"
+          />
+        </div>
+
+        <div className="mb-3 inline-block -skew-x-10 border-2 border-[#06070b] bg-[#f3e600] px-3.5 py-1 shadow-[3px_3px_0_#ff1e5a]">
+          <span className="ns-font-comic block skew-x-10 text-[12px] leading-none font-black tracking-[0.14em] text-[#06070b] italic uppercase">
+            {state.title}
+          </span>
+        </div>
+
+        <div className="ctr-boot-panel">
+          <div className="ctr-boot-meta-top">
+            <span className="text-[10px] font-extrabold tracking-[0.11em] text-[#00e5ff]">
+              {state.phase}
+            </span>
+            <span className="text-[16px] leading-none font-black italic text-[#f3e600] [font-variant-numeric:tabular-nums] [text-shadow:1.5px_1.5px_0_#06070b]">
+              {Math.max(0, Math.min(100, Math.round(state.progress)))}%
+            </span>
+          </div>
+          <div className="ctr-boot-track" aria-hidden="true">
+            <div
+              className="ctr-boot-fill"
+              style={{ width: `${Math.max(6, Math.min(100, Math.round(state.progress)))}%` }}
+            />
+            <div className="ctr-boot-ticks">
+              <span />
+              <span />
+              <span />
+            </div>
+          </div>
+        </div>
+
+        <div className="ctr-boot-tip">
+          <b>TIP</b>
+          <span>{tip}</span>
+        </div>
+      </div>
+    </div>
   );
 }

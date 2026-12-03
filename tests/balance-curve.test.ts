@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { SEVEN_STAR_CHIBI_IDS, SIX_STAR_CHIBI_IDS, STARTER_CHIBI_IDS } from '../src/game/ChibiCatalog';
-import { castEquippedSkill, createCombatState, endPlayerTurn, useBasicAttack } from '../src/game/CombatEngine';
+import {
+  castEquippedSkill,
+  chooseAutoCombatAction,
+  createCombatState,
+  endPlayerTurn,
+  switchActiveChibi,
+  useBasicAttack,
+} from '../src/game/CombatEngine';
 import { EQUIPMENT_CATALOG } from '../src/game/EquipmentCatalog';
 import type { ChibiTrait, CombatSkillSlot, CombatState, EquippedChibiSlot, OwnedEquipmentItem, RarityTier } from '../src/game/GameTypes';
 import {
@@ -57,6 +64,42 @@ function simulateCombat(
       if (!acted && s.ap >= 1) {
         s = useBasicAttack(s, rng);
         acted = true;
+      }
+    }
+    if (s.outcome !== 'ongoing') {
+      return { turns: turn, outcome: s.outcome, survivedFirstEnemyTurn };
+    }
+    s = endPlayerTurn(s, rng);
+    if (turn === 1 && s.outcome === 'defeat') {
+      survivedFirstEnemyTurn = false;
+    }
+    if (s.outcome !== 'ongoing') {
+      return { turns: turn, outcome: s.outcome, survivedFirstEnemyTurn };
+    }
+  }
+  return { turns: maxTurns, outcome: s.outcome, survivedFirstEnemyTurn };
+}
+
+function simulateTacticalCombat(
+  initial: CombatState,
+  maxTurns: number,
+): { turns: number; outcome: CombatState['outcome']; survivedFirstEnemyTurn: boolean } {
+  let s = initial;
+  let survivedFirstEnemyTurn = true;
+  const rng = () => 0.5;
+  for (let turn = 1; turn <= maxTurns && s.outcome === 'ongoing'; turn++) {
+    let steps = 0;
+    while (s.outcome === 'ongoing' && steps < 24) {
+      steps += 1;
+      const action = chooseAutoCombatAction(s);
+      if (action.kind === 'switch') {
+        s = switchActiveChibi(s, action.slotIndex, rng);
+      } else if (action.kind === 'skill') {
+        s = castEquippedSkill(s, action.skillIndex, rng);
+      } else if (action.kind === 'basic') {
+        s = useBasicAttack(s, rng);
+      } else {
+        break;
       }
     }
     if (s.outcome !== 'ongoing') {
@@ -209,7 +252,7 @@ describe('RPG Balance Curve (Floors 1 to 120, Checkpoints, Nightmare & Ascension
       expect(inCombat.combat).not.toBeNull();
       expect(inCombat.combat!.difficulty).toBe('nightmare');
       expect(inCombat.combat!.enemy.isBoss).toBe(true);
-      const sim = simulateCombat(inCombat.combat!, 30);
+      const sim = simulateTacticalCombat(inCombat.combat!, 30);
       expect(
         sim.survivedFirstEnemyTurn,
         `NM B${ncp.floor}F Turn-1 survive failed (playerMaxHp=${inCombat.combat!.playerMaxHp}, enemyAtk=${inCombat.combat!.enemy.atk}, enemyHp=${inCombat.combat!.enemy.maxHp})`,

@@ -952,6 +952,10 @@ export function ShibuyaEnemyBar({
   trailPct,
   shownGuard,
   guardPct,
+  phaseThresholds,
+  triggeredThresholds,
+  poise,
+  enragePct = 0,
 }: {
   name: string;
   tierBadge: { label: string; cls: string } | null;
@@ -962,7 +966,20 @@ export function ShibuyaEnemyBar({
   trailPct: number;
   shownGuard: number;
   guardPct: number;
+  phaseThresholds?: readonly number[];
+  triggeredThresholds?: readonly number[];
+  poise?: {
+    current: number;
+    max: number;
+    stunnedTurns: number;
+    ccImmuneTurns: number;
+  } | null;
+  enragePct?: number;
 }) {
+  const showResilienceRow = Boolean(poise && poise.max > 0) || enragePct > 0;
+  const poisePct =
+    poise && poise.max > 0 ? Math.max(0, Math.min(100, (poise.current / poise.max) * 100)) : 0;
+
   return (
     <div
       className="shb-enemy-bar w-full px-2.5 py-2"
@@ -994,7 +1011,7 @@ export function ShibuyaEnemyBar({
         </div>
       </div>
 
-      {/* Skewed Crimson HP Track + Delayed Gold Damage Trail + Cyan Guard */}
+      {/* Skewed Crimson HP Track + Delayed Gold Damage Trail + Phase Break Ticks + Cyan Guard */}
       <div
         className={`ns-battle-hp-track relative mt-1.5 h-[9px] w-full ${
           shownGuard > 0 ? 'border border-sky-300/85' : 'border border-white/70'
@@ -1002,6 +1019,19 @@ export function ShibuyaEnemyBar({
       >
         <div className="ns-battle-hp-trail" style={{ width: `${trailPct}%` }} />
         <div className="ns-battle-hp-fill-enemy" style={{ width: `${hpPct}%` }} />
+        {phaseThresholds?.map((pct) => {
+          const crossed = triggeredThresholds?.includes(pct) ?? false;
+          return (
+            <span
+              key={pct}
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-0 bottom-0 z-[3] w-[1.5px] ${
+                crossed ? 'bg-black/55' : 'bg-[#f3e600] shadow-[0_0_4px_rgba(243,230,0,0.85)]'
+              }`}
+              style={{ left: `${pct}%` }}
+            />
+          );
+        })}
         {shownGuard > 0 && (
           <div
             className="ns-battle-guard-fill absolute bottom-0 left-0 z-[2]"
@@ -1009,6 +1039,57 @@ export function ShibuyaEnemyBar({
           />
         )}
       </div>
+
+      {/* Compact Boss Resilience Strip: Poise / Staggered Stun / CC Immunity + Soft Enrage */}
+      {showResilienceRow && (
+        <div className="relative z-10 mt-1 flex flex-nowrap items-center justify-between gap-1.5">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            {poise && poise.max > 0 && (
+              poise.stunnedTurns > 0 ? (
+                <span className="ctr-font-mono inline-flex shrink-0 items-center gap-1 border border-[#00e5ff] bg-[#00e5ff]/20 px-1.5 py-[2px] text-[7.5px] leading-none font-black text-[#00e5ff] uppercase animate-pulse">
+                  STUNNED {poise.stunnedTurns}T · +25% DMG
+                </span>
+              ) : (
+                <>
+                  <span className="ctr-font-mono shrink-0 text-[7px] leading-none font-black tracking-wider text-amber-300 uppercase">
+                    POISE
+                  </span>
+                  <div
+                    className={`relative h-[5px] min-w-[44px] flex-1 max-w-[138px] overflow-hidden border bg-[#06080f] ${
+                      poise.ccImmuneTurns > 0 ? 'border-slate-500/60 opacity-65' : 'border-amber-400/70'
+                    }`}
+                  >
+                    <div
+                      className="h-full transition-[width] duration-150"
+                      style={{
+                        width: `${poisePct}%`,
+                        background:
+                          poise.ccImmuneTurns > 0
+                            ? '#94a3b8'
+                            : 'linear-gradient(90deg, #f97316 0%, #f3e600 100%)',
+                      }}
+                    />
+                  </div>
+                  <span className="ctr-font-mono shrink-0 text-[7.5px] leading-none font-black text-amber-200 tabular-nums">
+                    {poise.current}/{poise.max}
+                  </span>
+                  {poise.ccImmuneTurns > 0 && (
+                    <span className="ctr-font-mono shrink-0 border border-violet-300/70 bg-violet-950/85 px-1 py-[1.5px] text-[6.8px] leading-none font-black text-violet-200 uppercase">
+                      CC IMM {poise.ccImmuneTurns}T
+                    </span>
+                  )}
+                </>
+              )
+            )}
+          </div>
+
+          {enragePct > 0 && (
+            <span className="ctr-font-mono shrink-0 border border-[#ff1e5a] bg-[#ff1e5a]/25 px-1.5 py-[2px] text-[7.5px] leading-none font-black text-rose-200 uppercase">
+              ENRAGE +{enragePct}%
+            </span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

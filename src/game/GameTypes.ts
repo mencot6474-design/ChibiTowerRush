@@ -558,6 +558,15 @@ export interface EnemyCombatant {
   bossLawIndex?: number;
   bossHitsTakenThisTurn?: number;
   bossTurnDamageTaken?: number;
+  /** Boss Resilience: stagger meter (`0` -> 1T full stun + full reset + 2T CC immunity) */
+  bossPoise?: number;
+  bossMaxPoise?: number;
+  bossStunnedTurns?: number;
+  bossCcImmuneTurns?: number;
+  /** Crossed HP % Phase Break gates (`75`, `50`, `25`) */
+  bossThresholdsTriggered?: number[];
+  /** Soft Enrage stacks starting Turn 6 (`+15%` DMG per stack) */
+  bossEnrageStacks?: number;
   hp: number;
   maxHp: number;
   guard: number;

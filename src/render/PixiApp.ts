@@ -230,6 +230,7 @@ export class TowerPixiStage {
   private playerSprite: Sprite | null = null;
   private enemySprite: Sprite | null = null;
   private playerTargetH = 122;
+  private playerMaxWidth = 185;
   private enemyTargetH = 136;
   private enemyMaxWidth = 185;
   private enemyIsBoss = false;
@@ -260,6 +261,10 @@ export class TowerPixiStage {
   private playerDead = false;
   private playerBaseScale = 1;
   private enemyBaseScale = 1;
+  private playerIdleBaseScale = 1;
+  private enemyIdleBaseScale = 1;
+  private playerIdleTexH = 440;
+  private enemyIdleTexH = 440;
   private playerSquashX = 1;
   private playerSquashY = 1;
   private playerSquashVx = 0;
@@ -365,8 +370,9 @@ export class TowerPixiStage {
 
   private applyCombatSpriteMetrics(): void {
     const desktop = this.isDesktopWidescreen();
-    this.playerTargetH = desktop ? 248 : 148;
     const scaleBoost = desktop ? 1.56 : 1;
+    this.playerTargetH = desktop ? 248 : 148;
+    this.playerMaxWidth = Math.round(185 * scaleBoost);
     this.enemyTargetH = Math.round((this.enemyIsBoss ? 186 : this.enemyIsElite ? 168 : 154) * scaleBoost);
     this.enemyMaxWidth = Math.round((this.enemyIsBoss ? 210 : 185) * scaleBoost);
   }
@@ -686,6 +692,78 @@ export class TowerPixiStage {
     const s = Math.min(scaleH, scaleW);
     sprite.scale.set(flipX ? -s : s, s);
     return s;
+  }
+
+  /** Locks idle scale with maxWidth clamp and caches reference metrics so wide attack textures preserve identical body size. */
+  private setCombatIdleSpriteTexture(role: 'player' | 'enemy', tex: Texture): void {
+    const isEnemy = role === 'enemy';
+    const sprite = isEnemy ? this.enemySprite : this.playerSprite;
+    if (!sprite) return;
+    sprite.texture = tex;
+    const targetH = isEnemy ? this.enemyTargetH : this.playerTargetH;
+    const maxW = isEnemy ? this.enemyMaxWidth : this.playerMaxWidth;
+    const s = this.applyUniformScale(sprite, tex, targetH, isEnemy, maxW);
+    const texH = Math.max(1, tex.height);
+    if (isEnemy) {
+      this.enemyBaseScale = s;
+      this.enemyIdleBaseScale = s;
+      this.enemyIdleTexH = texH;
+    } else {
+      this.playerBaseScale = s;
+      this.playerIdleBaseScale = s;
+      this.playerIdleTexH = texH;
+    }
+  }
+
+  /** Matches attack sprite scale 1:1 to idle body height so horizontal weapon swings never shrink the Chibi. */
+  private setCombatAttackSpriteTexture(role: 'player' | 'enemy', tex: Texture): void {
+    const isEnemy = role === 'enemy';
+    const sprite = isEnemy ? this.enemySprite : this.playerSprite;
+    if (!sprite) return;
+    sprite.texture = tex;
+    const idleScale = isEnemy ? this.enemyIdleBaseScale : this.playerIdleBaseScale;
+    const idleTexH = isEnemy ? this.enemyIdleTexH : this.playerIdleTexH;
+    const s = idleScale > 0
+      ? idleScale * (idleTexH / Math.max(1, tex.height))
+      : this.applyUniformScale(
+          sprite,
+          tex,
+          isEnemy ? this.enemyTargetH : this.playerTargetH,
+          isEnemy,
+          isEnemy ? this.enemyMaxWidth : this.playerMaxWidth,
+        );
+    sprite.scale.set(isEnemy ? -s : s, s);
+    if (isEnemy) {
+      this.enemyBaseScale = s;
+    } else {
+      this.playerBaseScale = s;
+    }
+  }
+
+  private refreshCombatSpriteScaleOnResize(role: 'player' | 'enemy'): void {
+    const isEnemy = role === 'enemy';
+    const sprite = isEnemy ? this.enemySprite : this.playerSprite;
+    if (!sprite || !this.isUsableTexture(sprite.texture)) return;
+    const id = isEnemy ? this.activeEnemyId : this.activePlayerId;
+    const idleCached = id ? this.getCachedTexture(chibiIdleUrl(id)) : null;
+    const idleTex = this.isUsableTexture(idleCached) ? idleCached : sprite.texture;
+    const targetH = isEnemy ? this.enemyTargetH : this.playerTargetH;
+    const maxW = isEnemy ? this.enemyMaxWidth : this.playerMaxWidth;
+    const idleH = Math.max(1, idleTex.height);
+    const idleS = Math.min(targetH / idleH, maxW / Math.max(1, idleTex.width));
+    const activeTimer = isEnemy ? this.enemyAttackTimer : this.playerAttackTimer;
+    if (isEnemy) {
+      this.enemyIdleBaseScale = idleS;
+      this.enemyIdleTexH = idleH;
+    } else {
+      this.playerIdleBaseScale = idleS;
+      this.playerIdleTexH = idleH;
+    }
+    if (activeTimer > 0) {
+      this.setCombatAttackSpriteTexture(role, sprite.texture);
+    } else {
+      this.setCombatIdleSpriteTexture(role, sprite.texture);
+    }
   }
 
   private getShadowTexture(): Texture {
@@ -1123,6 +1201,10 @@ export class TowerPixiStage {
     return this.isUsableTexture(tex) ? tex : null;
   }
 
+  hasBackdropCached(backdropId: string): boolean {
+    return this.getCachedTexture(assetUrl(`worlds/${backdropId}.webp`)) !== null;
+  }
+
   private async loadTextureSafe(url: string, trackLru = true): Promise<Texture | null> {
     try {
       const existing = this.getCachedTexture(url);
@@ -1527,6 +1609,7 @@ export class TowerPixiStage {
     if ((enteringRun || activeChibiId !== this.activePlayerId || !this.playerSprite) && this.isUsableTexture(idleTex)) {
       this.activePlayerId = activeChibiId;
       this.playerTargetH = 132;
+      this.playerMaxWidth = 172;
       this.loadedPlayerUrls.clear();
       this.loadedPlayerUrls.add(idleUrl);
       if (this.playerSprite) {
@@ -1535,7 +1618,8 @@ export class TowerPixiStage {
       }
       const spr = new Sprite(idleTex);
       spr.anchor.set(0.5, 0.92);
-      this.playerBaseScale = this.applyUniformScale(spr, idleTex, this.playerTargetH, false);
+      this.playerSprite = spr;
+      this.setCombatIdleSpriteTexture('player', idleTex);
       this.playerSquashX = 1;
       this.playerSquashY = 1;
       this.playerSquashVx = 0;
@@ -1543,7 +1627,6 @@ export class TowerPixiStage {
       spr.x = this.getRunPlayerX();
       spr.y = this.getRunPlayerY();
       this.entityLayer.addChild(spr);
-      this.playerSprite = spr;
     }
   }
 
@@ -1640,13 +1723,8 @@ export class TowerPixiStage {
         }
         const spr = new Sprite(enemyIdleTex);
         spr.anchor.set(0.5, 0.92);
-        this.enemyBaseScale = this.applyUniformScale(
-          spr,
-          enemyIdleTex,
-          this.enemyTargetH,
-          true,
-          this.enemyMaxWidth,
-        );
+        this.enemySprite = spr;
+        this.setCombatIdleSpriteTexture('enemy', enemyIdleTex);
         this.enemySquashX = 1;
         this.enemySquashY = 1;
         this.enemySquashVx = 0;
@@ -1658,7 +1736,6 @@ export class TowerPixiStage {
         spr.x = this.getCombatEnemyX();
         spr.y = this.getCombatEnemyY();
         this.entityLayer.addChildAt(spr, 0);
-        this.enemySprite = spr;
         this.loadedEnemyUrls = [enemyIdleUrl, enemyAttackUrl];
       }
     }
@@ -1677,7 +1754,8 @@ export class TowerPixiStage {
         }
         const spr = new Sprite(playerIdleTex);
         spr.anchor.set(0.5, 0.92);
-        this.playerBaseScale = this.applyUniformScale(spr, playerIdleTex, this.playerTargetH, false);
+        this.playerSprite = spr;
+        this.setCombatIdleSpriteTexture('player', playerIdleTex);
         this.playerSquashX = 1;
         this.playerSquashY = 1;
         this.playerSquashVx = 0;
@@ -1689,7 +1767,6 @@ export class TowerPixiStage {
         spr.x = this.getCombatPlayerX();
         spr.y = this.getCombatPlayerY();
         this.entityLayer.addChild(spr);
-        this.playerSprite = spr;
       }
     }
 
@@ -2165,14 +2242,12 @@ export class TowerPixiStage {
     const url = chibiAttackUrl(id);
     const cached = this.getCachedTexture(url);
     if (cached) {
-      this.playerSprite.texture = cached;
-      this.playerBaseScale = this.applyUniformScale(this.playerSprite, cached, this.playerTargetH, false);
+      this.setCombatAttackSpriteTexture('player', cached);
       return;
     }
     void this.loadTextureSafe(url).then((tex) => {
       if (this.isUsableTexture(tex) && this.playerSprite && this.activePlayerId === id && this.playerAttackTimer > 0) {
-        this.playerSprite.texture = tex;
-        this.playerBaseScale = this.applyUniformScale(this.playerSprite, tex, this.playerTargetH, false);
+        this.setCombatAttackSpriteTexture('player', tex);
       }
     });
   }
@@ -2186,26 +2261,12 @@ export class TowerPixiStage {
     const url = chibiAttackUrl(id);
     const cached = this.getCachedTexture(url);
     if (cached) {
-      this.enemySprite.texture = cached;
-      this.enemyBaseScale = this.applyUniformScale(
-        this.enemySprite,
-        cached,
-        this.enemyTargetH,
-        true,
-        this.enemyMaxWidth,
-      );
+      this.setCombatAttackSpriteTexture('enemy', cached);
       return;
     }
     void this.loadTextureSafe(url).then((tex) => {
       if (this.isUsableTexture(tex) && this.enemySprite && this.activeEnemyId === id && this.enemyAttackTimer > 0) {
-        this.enemySprite.texture = tex;
-        this.enemyBaseScale = this.applyUniformScale(
-          this.enemySprite,
-          tex,
-          this.enemyTargetH,
-          true,
-          this.enemyMaxWidth,
-        );
+        this.setCombatAttackSpriteTexture('enemy', tex);
       }
     });
   }
@@ -2850,13 +2911,11 @@ export class TowerPixiStage {
           const url = chibiIdleUrl(id);
           const cached = this.getCachedTexture(url);
           if (cached) {
-            this.playerSprite.texture = cached;
-            this.playerBaseScale = this.applyUniformScale(this.playerSprite, cached, this.playerTargetH, false);
+            this.setCombatIdleSpriteTexture('player', cached);
           } else {
             void this.loadTextureSafe(url).then((tex) => {
               if (this.isUsableTexture(tex) && this.playerSprite && this.activePlayerId === id && this.playerAttackTimer <= 0) {
-                this.playerSprite.texture = tex;
-                this.playerBaseScale = this.applyUniformScale(this.playerSprite, tex, this.playerTargetH, false);
+                this.setCombatIdleSpriteTexture('player', tex);
               }
             });
           }
@@ -2956,25 +3015,11 @@ export class TowerPixiStage {
           const url = chibiIdleUrl(id);
           const cached = this.getCachedTexture(url);
           if (cached) {
-            this.enemySprite.texture = cached;
-            this.enemyBaseScale = this.applyUniformScale(
-              this.enemySprite,
-              cached,
-              this.enemyTargetH,
-              true,
-              this.enemyMaxWidth,
-            );
+            this.setCombatIdleSpriteTexture('enemy', cached);
           } else {
             void this.loadTextureSafe(url).then((tex) => {
               if (this.isUsableTexture(tex) && this.enemySprite && this.activeEnemyId === id && this.enemyAttackTimer <= 0) {
-                this.enemySprite.texture = tex;
-                this.enemyBaseScale = this.applyUniformScale(
-                  this.enemySprite,
-                  tex,
-                  this.enemyTargetH,
-                  true,
-                  this.enemyMaxWidth,
-                );
+                this.setCombatIdleSpriteTexture('enemy', tex);
               }
             });
           }
@@ -3223,23 +3268,8 @@ export class TowerPixiStage {
       void this.showLobbyPreview(this.lastLobbyTeamIds, this.lastLobbyBackdropId, 'lobby');
     } else if (this.currentMode === 'combat') {
       this.applyCombatSpriteMetrics();
-      if (this.playerSprite && this.isUsableTexture(this.playerSprite.texture)) {
-        this.playerBaseScale = this.applyUniformScale(
-          this.playerSprite,
-          this.playerSprite.texture,
-          this.playerTargetH,
-          false,
-        );
-      }
-      if (this.enemySprite && this.isUsableTexture(this.enemySprite.texture)) {
-        this.enemyBaseScale = this.applyUniformScale(
-          this.enemySprite,
-          this.enemySprite.texture,
-          this.enemyTargetH,
-          true,
-          this.enemyMaxWidth,
-        );
-      }
+      this.refreshCombatSpriteScaleOnResize('player');
+      this.refreshCombatSpriteScaleOnResize('enemy');
     }
   }
 
