@@ -20,6 +20,92 @@ class AssetPrewarmer {
     return this.decodedCache.has(url);
   }
 
+  /**
+   * Decodes a critical list of visible initial-screen images and resolves once
+   * all are cached or `timeoutMs` elapses so players never see pop-in on boot.
+   */
+  preloadAndWait(
+    urls: readonly string[],
+    onProgress?: (loaded: number, total: number) => void,
+    timeoutMs = 4500,
+  ): Promise<void> {
+    if (typeof Image === 'undefined') {
+      onProgress?.(1, 1);
+      return Promise.resolve();
+    }
+
+    const pending: string[] = [];
+    const seen = new Set<string>();
+    for (let i = 0; i < urls.length; i += 1) {
+      const url = urls[i];
+      if (!url || seen.has(url) || this.decodedCache.has(url)) continue;
+      seen.add(url);
+      pending.push(url);
+    }
+
+    const total = pending.length;
+    if (total === 0) {
+      onProgress?.(1, 1);
+      return Promise.resolve();
+    }
+
+    return new Promise((resolve) => {
+      let settled = false;
+      let done = 0;
+      let cursor = 0;
+      let active = 0;
+      const maxConcurrent = 6;
+
+      const complete = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        resolve();
+      };
+
+      const timer = window.setTimeout(() => complete(), timeoutMs);
+
+      const pumpNext = () => {
+        if (settled) return;
+        while (active < maxConcurrent && cursor < total) {
+          const url = pending[cursor++];
+          active += 1;
+          const img = new Image();
+          img.decoding = 'async';
+
+          const finishOne = (ok: boolean) => {
+            active = Math.max(0, active - 1);
+            if (ok) {
+              this.touchCache(url, img);
+            }
+            done += 1;
+            onProgress?.(done, total);
+            if (done >= total) {
+              complete();
+            } else {
+              pumpNext();
+            }
+          };
+
+          img.onload = () => {
+            if (typeof img.decode === 'function') {
+              void img
+                .decode()
+                .then(() => finishOne(true))
+                .catch(() => finishOne(true));
+            } else {
+              finishOne(true);
+            }
+          };
+          img.onerror = () => finishOne(false);
+          img.src = url;
+        }
+      };
+
+      pumpNext();
+    });
+  }
+
   enqueue(urls: readonly string[], highPriority = false): void {
     if (typeof Image === 'undefined') return;
     let added = false;

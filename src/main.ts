@@ -92,27 +92,72 @@ function installStageViewportScaler(): void {
   window.visualViewport?.addEventListener('resize', sync);
 }
 
+const BOOT_TIPS = [
+  'CHAIN 4-STAT COMBOS TO TRIGGER ×10 COMBO BREAK',
+  'TAG-IN BENCH UNITS TO UNLEASH SWITCH ABILITIES & RECOVER GUARD',
+  'MHP SHIELDS KEEP YOU SAFE AGAINST THORNS & BOSS COUNTERS',
+  'CLEAR B100F NIGHTMARE CHECKPOINTS FOR 2× GEM EXTRACTION',
+] as const;
+
+function initBootTip(): void {
+  const tipEl = document.getElementById('bootTipText');
+  if (!tipEl) return;
+  tipEl.textContent = BOOT_TIPS[Math.floor(Math.random() * BOOT_TIPS.length)];
+}
+
+function updateBootProgress(pct: number, phase?: string): void {
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  const fill = document.getElementById('bootBarFill');
+  const pctEl = document.getElementById('bootPctText');
+  const phaseEl = document.getElementById('bootPhaseText');
+  if (fill) fill.style.width = `${clamped}%`;
+  if (pctEl) pctEl.textContent = `${clamped}%`;
+  if (phase && phaseEl) phaseEl.textContent = phase;
+}
+
+function dismissBootLoader(): void {
+  const loader = document.getElementById('bootLoader');
+  if (!loader) return;
+  loader.classList.add('ctr-boot-done');
+  window.setTimeout(() => {
+    loader.remove();
+  }, 240);
+}
+
+function nextPaintFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => resolve());
+    });
+  });
+}
+
 async function bootstrap(): Promise<void> {
   if (import.meta.env.PROD) {
     installGameInputGuard();
   }
   installStageViewportScaler();
+  initBootTip();
 
+  updateBootProgress(12, 'INITIALIZING SDK...');
   await cgInit();
   cgLoadingStart();
 
   const pixiRoot = document.getElementById('pixiRoot');
   const hudRoot = document.getElementById('hudRoot');
   if (!pixiRoot || !hudRoot) {
+    dismissBootLoader();
     cgLoadingStop();
     return;
   }
 
   try {
+    updateBootProgress(24, 'MOUNTING 2D STAGE...');
     // 1. Mount pure 2D PixiJS v8 canvas layer
     const stage = new TowerPixiStage();
     await stage.mount(pixiRoot);
 
+    updateBootProgress(38, 'LOADING GAME DATA...');
     // 2. Mount dedicated React 19 UI/UX framework layer strictly above canvas
     const controller = new GameController(stage);
     const hudReactRoot = createRoot(hudRoot);
@@ -138,8 +183,11 @@ async function bootstrap(): Promise<void> {
       stage.destroy();
     });
 
-    await controller.init();
+    await controller.init((pct, phase) => updateBootProgress(pct, phase));
+    await nextPaintFrame();
+    updateBootProgress(100, 'READY!');
   } finally {
+    dismissBootLoader();
     cgLoadingStop();
   }
   cgGameplayStart();

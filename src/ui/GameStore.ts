@@ -120,6 +120,7 @@ import {
   type CheckpointFloor,
   type RelicOfferAction,
 } from '../game/TowerRunEngine';
+import { assetPrewarmer } from '../render/AssetPrewarmer';
 import type { TowerPixiStage } from '../render/PixiApp';
 import { hasOpenModalDialog } from './components/Modal';
 import { startGamepadPolling, type PadDirection } from './GamepadSupport';
@@ -607,6 +608,75 @@ export class GameController {
     this.stage.prefetchRunAssets(squadIds, sectorEnemyIds, upcomingBackdrops);
   }
 
+  private getInitialVisibleAssetUrls(): string[] {
+    const urls = new Set<string>([
+      artUrl(ART_MANIFEST.currencies.gold),
+      artUrl(ART_MANIFEST.currencies.gem),
+      artUrl(ART_MANIFEST.currencies.essence),
+      artUrl(ART_MANIFEST.uiKit.iconSettings),
+    ]);
+
+    for (const cid of this.save.teamIds) {
+      urls.add(chibiIdleUrl(cid));
+      const cDef = getChibiById(cid);
+      urls.add(artUrl(ART_MANIFEST.stats[cDef.archetype]));
+    }
+
+    if (!this.run) {
+      for (const path of [
+        ART_MANIFEST.uiKit.iconTower,
+        ART_MANIFEST.uiKit.iconUnits,
+        ART_MANIFEST.uiKit.iconSkills,
+        ART_MANIFEST.uiKit.iconParts,
+        ART_MANIFEST.uiKit.iconGacha,
+        ART_MANIFEST.uiKit.iconForge,
+        ART_MANIFEST.uiKit.towerBtnRank,
+        ART_MANIFEST.uiKit.towerBtnCodex,
+        ART_MANIFEST.uiKit.towerBtnDaily,
+        ART_MANIFEST.uiKit.towerBtnCombo,
+        ART_MANIFEST.uiKit.towerBtnLogin,
+        ART_MANIFEST.uiKit.towerPresetBar,
+        ART_MANIFEST.uiKit.towerMissionTicket,
+        ART_MANIFEST.uiKit.btnDeployBase,
+        ART_MANIFEST.uiKit.accentHazardStripe,
+        ART_MANIFEST.uiKit.iconDeploySword,
+        ART_MANIFEST.uiKit.accentLightningYellow,
+        ART_MANIFEST.uiKit.gachaIconCrystal,
+      ]) {
+        urls.add(artUrl(path));
+      }
+      return Array.from(urls);
+    }
+
+    for (const path of [
+      ART_MANIFEST.uiKit.runBannerHeader,
+      ART_MANIFEST.uiKit.runHeaderGold,
+      ART_MANIFEST.uiKit.battleBtnStrike,
+      ART_MANIFEST.uiKit.battleBtnStrikeV2,
+      ART_MANIFEST.uiKit.battleBtnEndturn,
+      ART_MANIFEST.uiKit.battleSkillCard,
+      ART_MANIFEST.uiKit.popSkillCard,
+      ART_MANIFEST.uiKit.popEnemyBar,
+      ART_MANIFEST.uiKit.battlePartyFrameActive,
+      ART_MANIFEST.uiKit.battlePartyFrameReady,
+      ART_MANIFEST.uiKit.runPathBanner,
+      ART_MANIFEST.uiKit.runGateBattle,
+      ART_MANIFEST.uiKit.runGateSafe,
+      ART_MANIFEST.uiKit.runGateTreasure,
+      ART_MANIFEST.uiKit.runGateMystery,
+      ART_MANIFEST.uiKit.runGateBoss,
+    ]) {
+      urls.add(artUrl(path));
+    }
+    for (const skill of this.run.combat?.skills ?? []) {
+      urls.add(artUrl(customSkillIconPath(skill.skillId)));
+    }
+    if (this.run.combat?.enemy?.chibiId) {
+      urls.add(chibiIdleUrl(this.run.combat.enemy.chibiId));
+    }
+    return Array.from(urls);
+  }
+
   private schedulePostBootPrewarm(): void {
     if (typeof window === 'undefined') return;
     // Start strictly AFTER initial boot & cgGameplayStart so CrazyGames initial load metrics stay lean,
@@ -638,7 +708,7 @@ export class GameController {
     }, 1200);
   }
 
-  async init(): Promise<void> {
+  async init(onBootProgress?: (pct: number, phase: string) => void): Promise<void> {
     if (!this.keyHandlerBound && typeof window !== 'undefined') {
       this.keyHandlerBound = true;
       window.addEventListener('keydown', (e) => this.handleKeyDown(e));
@@ -675,7 +745,20 @@ export class GameController {
         });
       }
     }
+    onBootProgress?.(45, 'SYNCING 2D ARENA & SQUAD...');
     await this.syncStage();
+    onBootProgress?.(62, 'DECODING HUD ARTWORK...');
+    const initialUrls = this.getInitialVisibleAssetUrls();
+    await assetPrewarmer.preloadAndWait(
+      initialUrls,
+      (done, total) => {
+        const frac = total > 0 ? done / total : 1;
+        const pct = Math.round(62 + frac * 33);
+        onBootProgress?.(pct, 'DECODING HUD ARTWORK...');
+      },
+      4500,
+    );
+    onBootProgress?.(98, 'FINALIZING RENDER...');
     this.schedulePostBootPrewarm();
   }
 
