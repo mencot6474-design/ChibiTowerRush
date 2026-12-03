@@ -5,6 +5,7 @@ interface SummonCanvasVfxProps {
   maxRarity: number;
   reducedMotion: boolean;
   onSkip: () => void;
+  onReady?: () => void;
 }
 
 interface SparkSeed {
@@ -106,10 +107,16 @@ function drawTaperedSlash(
   ctx.restore();
 }
 
-export function SummonCanvasVfx({ maxRarity, reducedMotion, onSkip }: SummonCanvasVfxProps) {
+export function SummonCanvasVfx({ maxRarity, reducedMotion, onSkip, onReady }: SummonCanvasVfxProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const readyRef = useRef(onReady);
+  readyRef.current = onReady;
   useModalFocusTrap(dialogRef, true, { onClose: onSkip, closeOnEscape: true });
+
+  useEffect(() => {
+    readyRef.current?.();
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;

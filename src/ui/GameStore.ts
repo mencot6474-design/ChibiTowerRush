@@ -1,5 +1,6 @@
 import { SKILL_CATALOG, getSkillById } from '../game/AbilityCatalog';
 import { ART_MANIFEST, artUrl, chibiIdleUrl, getAllManifestPaths } from '../game/ArtManifest';
+import { assetUrl } from '../game/AssetUrl';
 import { CHIBI_CATALOG, getChibiById } from '../game/ChibiCatalog';
 import { customEquipmentIconPath, customRelicIconPath, customSkillIconPath } from '../game/IconRegistry';
 import { readStoredLang, writeStoredLang, type AppLang } from '../game/I18n';
@@ -245,7 +246,8 @@ export interface SettingsUiState {
 export type ScreenModuleKey =
   | LobbyTab
   | 'runPhases'
-  | 'battleHud';
+  | 'battleHud'
+  | 'endingCutscene';
 
 export interface TowerLoadingState {
   active: boolean;
@@ -308,6 +310,9 @@ export class GameController {
   private endingCutsceneStep = 0;
   private towerLoading: TowerLoadingState | null = null;
   private towerEntrySeq = 0;
+  private summonGateSeq = 0;
+  private summonReadyWaiter: (() => void) | null = null;
+  private cutsceneReadyFired = false;
   private lastSyncPromise: Promise<void> = Promise.resolve();
   private lastPreparedLobbyTab: LobbyTab = 'tower';
   private readonly visitedLobbyTabs = new Set<LobbyTab>(['tower']);
@@ -315,6 +320,7 @@ export class GameController {
   private visitedRaidSortie = false;
   private lastPreparedRunFloor = -1;
   private lastPreparedRunPhase: string | null = null;
+  private lastPreparedRunDifficulty: TowerDifficulty | null = null;
   private readonly loadedScreenModules = new Set<ScreenModuleKey>(['tower']);
   private readonly inflightModuleLoads = new Map<ScreenModuleKey, Promise<unknown>>();
 
@@ -556,33 +562,59 @@ export class GameController {
       case 'battleHud':
         promise = import('./screens/BattleHudScreen');
         break;
+      case 'endingCutscene':
+        promise = import('./components/EndingCutsceneModal');
+        break;
     }
 
-    const wrapped = promise.then((mod) => {
-      this.loadedScreenModules.add(key);
-      this.inflightModuleLoads.delete(key);
-      return mod;
-    });
+    const wrapped = promise
+      .then((mod) => {
+        this.loadedScreenModules.add(key);
+        this.inflightModuleLoads.delete(key);
+        return mod;
+      })
+      .catch((err) => {
+        this.inflightModuleLoads.delete(key);
+        throw err;
+      });
     this.inflightModuleLoads.set(key, wrapped);
     return wrapped;
+  }
+
+  private waitNextPaint(capMs = 120): Promise<void> {
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(capTimer);
+        resolve();
+      };
+      const capTimer = window.setTimeout(done, capMs);
+      window.requestAnimationFrame(() => window.requestAnimationFrame(done));
+    });
   }
 
   private isLobbyTabReady(tab: LobbyTab): boolean {
     return (
       this.loadedScreenModules.has(tab) &&
-      this.stage.hasBackdropCached(LOBBY_TAB_BACKDROP[tab]) &&
-      assetPrewarmer.areAllReady(this.getLobbyTabAssetUrls(tab))
+      this.stage.hasBackdropCached(LOBBY_TAB_BACKDROP[tab])
     );
   }
 
   private emit(): void {
     let pendingLobbyTabPrep: LobbyTab | null = null;
     let pendingRaidSortiePrep = false;
+    let pendingAscensionPrep: { difficulty: TowerDifficulty } | null = null;
     let pendingTowerPhasePrep: { title: string; modules: ScreenModuleKey[] } | null = null;
 
     if (!this.run) {
       this.lastPreparedRunFloor = -1;
       this.lastPreparedRunPhase = null;
+      this.lastPreparedRunDifficulty = null;
       if (this.towerLoading?.scope === 'tower') {
         this.towerLoading = null;
         this.towerEntrySeq += 1;
@@ -593,7 +625,7 @@ export class GameController {
         this.lastPreparedLobbyTab = tab;
         const firstVisit = !this.visitedLobbyTabs.has(tab);
         this.visitedLobbyTabs.add(tab);
-        if (firstVisit || !this.isLobbyTabReady(tab)) {
+        if ((firstVisit || !this.isLobbyTabReady(tab)) && !this.towerLoading) {
           this.towerLoading = {
             active: true,
             fading: false,
@@ -611,7 +643,7 @@ export class GameController {
           this.lastPreparedRaidSortie = true;
           const firstSortie = !this.visitedRaidSortie;
           this.visitedRaidSortie = true;
-          if (firstSortie || !assetPrewarmer.areAllReady(this.getRaidSortieAssetUrls())) {
+          if (firstSortie && !this.towerLoading) {
             this.towerLoading = {
               active: true,
               fading: false,
@@ -628,12 +660,32 @@ export class GameController {
       }
     } else {
       const prevRunPhase = this.lastPreparedRunPhase;
+      const prevDifficulty = this.lastPreparedRunDifficulty;
       const floorChanged =
         this.run.floor !== this.lastPreparedRunFloor || this.run.phase !== prevRunPhase;
+      const difficultyChanged = (this.run.difficulty ?? 'normal') !== prevDifficulty;
       const enteringBattle = prevRunPhase !== 'combat' && this.run.phase === 'combat';
+      const enteringAscensionCutscene =
+        this.run.phase === 'ascension' &&
+        !this.run.endingCutsceneSeen &&
+        this.endingCutsceneStep < 3 &&
+        (floorChanged || difficultyChanged);
       this.lastPreparedRunFloor = this.run.floor;
       this.lastPreparedRunPhase = this.run.phase;
-      if (floorChanged && !this.towerLoading) {
+      this.lastPreparedRunDifficulty = this.run.difficulty ?? 'normal';
+      if (enteringAscensionCutscene) {
+        this.cutsceneReadyFired = false;
+        const diff = this.run.difficulty ?? 'normal';
+        this.towerLoading = {
+          active: true,
+          fading: false,
+          scope: 'tower',
+          title: diff === 'nightmare' ? 'NIGHTMARE B120F · SUMMIT' : 'MEGATOWER B120F · SUMMIT',
+          phase: 'BUFFERING ENDING CUTSCENE...',
+          progress: 20,
+        };
+        pendingAscensionPrep = { difficulty: diff };
+      } else if (floorChanged && !this.towerLoading) {
         const modKey: ScreenModuleKey = this.run.phase === 'combat' ? 'battleHud' : 'runPhases';
         const needsPrep =
           enteringBattle ||
@@ -687,6 +739,8 @@ export class GameController {
       void this.prepareLobbyTabEntry(pendingLobbyTabPrep);
     } else if (pendingRaidSortiePrep) {
       void this.prepareRaidSortie();
+    } else if (pendingAscensionPrep) {
+      void this.prepareAscensionCutscene(pendingAscensionPrep.difficulty);
     } else if (pendingTowerPhasePrep) {
       void this.prepareTowerEntry(pendingTowerPhasePrep.title, pendingTowerPhasePrep.modules);
     }
@@ -724,7 +778,14 @@ export class GameController {
       }
 
       setLoader(48, 'RENDERING 2D STAGE...');
-      await this.lastSyncPromise;
+      if (typeof window !== 'undefined') {
+        await Promise.race([
+          this.lastSyncPromise,
+          new Promise<void>((resolve) => window.setTimeout(resolve, 2400)),
+        ]);
+      } else {
+        await this.lastSyncPromise;
+      }
       if (seq !== this.towerEntrySeq || !opts.stillValid()) return;
 
       setLoader(68, 'DECODING SCREEN ARTWORK...');
@@ -734,7 +795,7 @@ export class GameController {
           const frac = total > 0 ? done / total : 1;
           setLoader(Math.round(68 + frac * 28), 'DECODING SCREEN ARTWORK...');
         },
-        4000,
+        2400,
       );
       if (seq !== this.towerEntrySeq || !opts.stillValid()) return;
 
@@ -748,11 +809,7 @@ export class GameController {
       }
 
       setLoader(100, 'READY!');
-      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-        await new Promise<void>((resolve) => {
-          window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve()));
-        });
-      }
+      await this.waitNextPaint(120);
       if (seq !== this.towerEntrySeq || !opts.stillValid()) return;
 
       this.towerLoading = {
@@ -814,6 +871,94 @@ export class GameController {
       minDisplayMs: 260,
       stillValid: () => Boolean(this.run),
     });
+  }
+
+  private async prepareAscensionCutscene(difficulty: TowerDifficulty): Promise<void> {
+    if (!this.run || this.run.phase !== 'ascension') return;
+    const seq = ++this.towerEntrySeq;
+    const gateSeq = ++this.summonGateSeq;
+    const isNightmare = difficulty === 'nightmare';
+    const title = isNightmare ? 'NIGHTMARE B120F · SUMMIT' : 'MEGATOWER B120F · SUMMIT';
+    const videoUrl = assetUrl(
+      isNightmare ? 'cutscenes/tower-ending-nightmare.mp4' : 'cutscenes/tower-ending-b120.mp4',
+    );
+    const setLoader = (progress: number, phase: string, fading = false) => {
+      if (seq !== this.towerEntrySeq || gateSeq !== this.summonGateSeq) return;
+      if (!this.run || this.run.phase !== 'ascension') return;
+      this.towerLoading = {
+        active: true,
+        fading,
+        scope: 'tower',
+        title,
+        phase,
+        progress,
+      };
+      this.emitSnapshotOnly();
+    };
+
+    try {
+      setLoader(28, 'LOADING ENDING MODULE...');
+      await Promise.all([
+        this.loadScreenModule('runPhases'),
+        this.loadScreenModule('endingCutscene'),
+      ]);
+      if (seq !== this.towerEntrySeq || !this.run || this.run.phase !== 'ascension') return;
+
+      setLoader(46, 'SYNCING TOWER STAGE...');
+      await this.lastSyncPromise;
+      if (seq !== this.towerEntrySeq || !this.run || this.run.phase !== 'ascension') return;
+
+      let videoDone = false;
+      let artDone = false;
+      const syncProgress = () => {
+        const pct = 46 + (videoDone ? 28 : 10) + (artDone ? 12 : 4);
+        setLoader(Math.min(86, pct), 'BUFFERING ENDING CUTSCENE...');
+      };
+      setLoader(50, 'BUFFERING ENDING CUTSCENE...');
+      await Promise.all([
+        assetPrewarmer.preloadVideoUrl(videoUrl, 6000).then(() => {
+          videoDone = true;
+          syncProgress();
+        }),
+        assetPrewarmer.preloadAndWait(this.getInitialVisibleAssetUrls(), undefined, 3500).then(() => {
+          artDone = true;
+          syncProgress();
+        }),
+      ]);
+      if (seq !== this.towerEntrySeq || !this.run || this.run.phase !== 'ascension') return;
+
+      setLoader(90, 'PRIMING VIDEO FRAME...');
+      if (!this.cutsceneReadyFired && typeof window !== 'undefined') {
+        await new Promise<void>((resolve) => {
+          let settled = false;
+          const done = () => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(capTimer);
+            if (this.summonReadyWaiter === done) {
+              this.summonReadyWaiter = null;
+            }
+            resolve();
+          };
+          const capTimer = window.setTimeout(done, this.battleUi.reducedMotion ? 80 : 1500);
+          this.summonReadyWaiter = done;
+        });
+      }
+      if (seq !== this.towerEntrySeq || !this.run || this.run.phase !== 'ascension') return;
+
+      setLoader(100, 'READY!');
+      await this.waitNextPaint(120);
+      if (seq !== this.towerEntrySeq || !this.run || this.run.phase !== 'ascension') return;
+      setLoader(100, 'READY!', true);
+      if (typeof window !== 'undefined') {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 180));
+      }
+    } finally {
+      if (seq === this.towerEntrySeq) {
+        this.towerLoading = null;
+        this.emitSnapshotOnly();
+      }
+    }
   }
 
   private async syncStage(): Promise<void> {
@@ -1056,8 +1201,11 @@ export class GameController {
         urls.add(artUrl(path));
       }
       for (const c of CHIBI_CATALOG) {
-        urls.add(chibiIdleUrl(c.id));
+        if (this.save.owned[c.id] || urls.size < 28) {
+          urls.add(chibiIdleUrl(c.id));
+        }
       }
+      assetPrewarmer.enqueue(CHIBI_CATALOG.map((c) => chibiIdleUrl(c.id)));
       return Array.from(urls);
     }
 
@@ -1071,8 +1219,11 @@ export class GameController {
         urls.add(artUrl(path));
       }
       for (const sk of SKILL_CATALOG) {
-        urls.add(artUrl(customSkillIconPath(sk.id)));
+        if (this.save.ownedSkills[sk.id] || urls.size < 28) {
+          urls.add(artUrl(customSkillIconPath(sk.id)));
+        }
       }
+      assetPrewarmer.enqueue(SKILL_CATALOG.map((sk) => artUrl(customSkillIconPath(sk.id))));
       return Array.from(urls);
     }
 
@@ -1097,8 +1248,13 @@ export class GameController {
       }
       urls.add(chibiIdleUrl(this.save.teamIds[0]));
       for (const item of this.save.equipmentInventory ?? []) {
-        urls.add(artUrl(customEquipmentIconPath(item.defId)));
+        if (urls.size < 28) {
+          urls.add(artUrl(customEquipmentIconPath(item.defId)));
+        }
       }
+      assetPrewarmer.enqueue(
+        (this.save.equipmentInventory ?? []).map((item) => artUrl(customEquipmentIconPath(item.defId))),
+      );
       return Array.from(urls);
     }
 
@@ -1127,11 +1283,14 @@ export class GameController {
       urls.add(artUrl(path));
     }
     for (const c of CHIBI_CATALOG) {
-      if (c.rarity >= 6) urls.add(chibiIdleUrl(c.id));
+      if (c.rarity >= 6 && urls.size < 28) urls.add(chibiIdleUrl(c.id));
     }
     for (const mat of MATERIAL_CATALOG) {
       urls.add(artUrl(mat.icon));
     }
+    assetPrewarmer.enqueue(
+      CHIBI_CATALOG.filter((c) => c.rarity >= 6).map((c) => chibiIdleUrl(c.id)),
+    );
     return Array.from(urls);
   }
 
@@ -1170,7 +1329,16 @@ export class GameController {
     // while all Lobby lazy chunks, backdrops, & core icons decode silently in RAM.
     window.setTimeout(() => {
       this.stage.prewarmLobbyBackdrops();
-      for (const mod of ['units', 'skills', 'parts', 'gacha', 'forge', 'runPhases', 'battleHud'] as const) {
+      for (const mod of [
+        'units',
+        'skills',
+        'parts',
+        'gacha',
+        'forge',
+        'runPhases',
+        'battleHud',
+        'endingCutscene',
+      ] as const) {
         void this.loadScreenModule(mod);
       }
 
@@ -1195,6 +1363,10 @@ export class GameController {
         ...ownedEquipUrls,
         ...relicUrls,
       ]);
+      void assetPrewarmer.preloadVideoUrl(assetUrl('cutscenes/summon-standard.mp4'));
+      void assetPrewarmer.preloadVideoUrl(assetUrl('cutscenes/summon-mythic.mp4'));
+      void assetPrewarmer.preloadVideoUrl(assetUrl('cutscenes/tower-ending-b120.mp4'));
+      void assetPrewarmer.preloadVideoUrl(assetUrl('cutscenes/tower-ending-nightmare.mp4'));
     }, 1200);
   }
 
@@ -1243,10 +1415,10 @@ export class GameController {
       initialUrls,
       (done, total) => {
         const frac = total > 0 ? done / total : 1;
-        const pct = Math.round(62 + frac * 33);
+        const pct = Math.round(62 + frac * 35);
         onBootProgress?.(pct, 'DECODING HUD ARTWORK...');
       },
-      4500,
+      2800,
     );
     onBootProgress?.(98, 'FINALIZING RENDER...');
     this.schedulePostBootPrewarm();
@@ -1280,6 +1452,8 @@ export class GameController {
       earnedArtifactShards: 30,
     };
     this.endingCutsceneStep = 0;
+    this.lastPreparedRunPhase = null;
+    this.lastPreparedRunDifficulty = null;
     this.emit();
   }
 
@@ -2125,6 +2299,7 @@ export class GameController {
 
   // === LOBBY NAVIGATION & RUN LAUNCH ===
   changeTab = (tab: LobbyTab): void => {
+    if (this.towerLoading?.active) return;
     const prevTab = this.lobbyUi.tab;
     if (prevTab !== tab) {
       const order: readonly LobbyTab[] = ['tower', 'units', 'skills', 'parts', 'gacha', 'forge'];
@@ -2187,23 +2362,24 @@ export class GameController {
       newRunModalOpen: false,
     };
     this.launchTowerRun(undefined, true);
+    this.save = { ...this.save, tutorialStage: 'combat_skill' };
+    this.persistSave();
     if (this.run && this.run.phase === 'picker' && this.run.roomChoices.length > 0) {
       const combatIdx = this.run.roomChoices.findIndex((r) => r.kind === 'combat');
       this.selectRoom(combatIdx >= 0 ? combatIdx : 0);
+    } else if (!this.towerLoading) {
+      const title = `DEPLOYING FLOOR B${this.run?.floor ?? 1}F`;
+      this.towerLoading = {
+        active: true,
+        fading: false,
+        scope: 'tower',
+        title,
+        phase: 'ENTERING TOWER...',
+        progress: 14,
+      };
+      this.emit();
+      void this.prepareTowerEntry(title);
     }
-    this.save = { ...this.save, tutorialStage: 'combat_skill' };
-    this.persistSave();
-    const title = `DEPLOYING FLOOR B${this.run?.floor ?? 1}F`;
-    this.towerLoading = {
-      active: true,
-      fading: false,
-      scope: 'tower',
-      title,
-      phase: 'ENTERING TOWER...',
-      progress: 14,
-    };
-    this.emit();
-    void this.prepareTowerEntry(title);
   };
 
   completeTutorialTraining = (): void => {
@@ -2338,6 +2514,7 @@ export class GameController {
   };
 
   openNewRunModal = (open: boolean, tab?: NewRunPopupTab): void => {
+    if (open && this.towerLoading?.active) return;
     this.lobbyUi = {
       ...this.lobbyUi,
       newRunModalOpen: open,
@@ -2763,26 +2940,136 @@ export class GameController {
   };
 
   // === GACHA ACTIONS ===
-  private triggerGachaPortal(maxRarity: number): void {
-    soundFx.playGachaSummon(maxRarity);
+  markSummonCutsceneReady = (): void => {
+    this.cutsceneReadyFired = true;
+    const waiter = this.summonReadyWaiter;
+    this.summonReadyWaiter = null;
+    waiter?.();
+  };
+
+  private cancelSummonGateLoader(): void {
+    this.summonGateSeq += 1;
+    this.cutsceneReadyFired = false;
+    const waiter = this.summonReadyWaiter;
+    this.summonReadyWaiter = null;
+    waiter?.();
+    if (
+      this.towerLoading &&
+      (this.towerLoading.title === 'MYTHIC SUMMON SIGNAL' ||
+        this.towerLoading.title === 'OPENING SUMMON GATE')
+    ) {
+      this.towerLoading = null;
+      this.towerEntrySeq += 1;
+    }
+  }
+
+  private triggerGachaPortal(maxRarity: number, resultArtUrls: readonly string[] = []): void {
     if (this.gachaTimeoutId !== null && typeof window !== 'undefined') {
       window.clearTimeout(this.gachaTimeoutId);
+      this.gachaTimeoutId = null;
     }
-    this.lobbyUi = { ...this.lobbyUi, gachaSummoning: true };
+    this.cancelSummonGateLoader();
+
+    if (typeof window === 'undefined') {
+      soundFx.playGachaSummon(maxRarity);
+      this.lobbyUi = { ...this.lobbyUi, gachaSummoning: true };
+      this.emit();
+      return;
+    }
+
+    const gateSeq = ++this.summonGateSeq;
+    const seq = ++this.towerEntrySeq;
+    const title = maxRarity >= 5 ? 'MYTHIC SUMMON SIGNAL' : 'OPENING SUMMON GATE';
+    const videoUrl = assetUrl(
+      maxRarity >= 5 ? 'cutscenes/summon-mythic.mp4' : 'cutscenes/summon-standard.mp4',
+    );
+    const setLoader = (progress: number, phase: string, fading = false) => {
+      if (gateSeq !== this.summonGateSeq || seq !== this.towerEntrySeq) return;
+      this.towerLoading = {
+        active: true,
+        fading,
+        scope: 'lobby',
+        title,
+        phase,
+        progress,
+      };
+      this.emitSnapshotOnly();
+    };
+
+    this.lobbyUi = { ...this.lobbyUi, gachaSummoning: false };
     this.emit();
-    // Video overlay finishes cleanly via onEnded; keep a generous safety watchdog
-    // (or instant short delay when reducedMotion is active).
-    const delayMs = this.battleUi.reducedMotion ? 160 : 7500;
-    if (typeof window !== 'undefined') {
+    setLoader(20, 'BUFFERING SUMMON PORTAL...');
+
+    void (async () => {
+      const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      let videoDone = false;
+      let artDone = resultArtUrls.length === 0;
+      const syncBufferProgress = () => {
+        const pct = 20 + (videoDone ? 38 : 16) + (artDone ? 24 : 8);
+        setLoader(Math.min(82, pct), 'BUFFERING SUMMON PORTAL...');
+      };
+
+      await Promise.all([
+        assetPrewarmer.preloadVideoUrl(videoUrl, 6000).then(() => {
+          videoDone = true;
+          syncBufferProgress();
+        }),
+        assetPrewarmer.preloadAndWait(resultArtUrls, undefined, 3500).then(() => {
+          artDone = true;
+          syncBufferProgress();
+        }),
+      ]);
+      if (gateSeq !== this.summonGateSeq || seq !== this.towerEntrySeq) return;
+
+      setLoader(86, 'PRIMING VIDEO FRAME...');
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(capTimer);
+          if (this.summonReadyWaiter === done) {
+            this.summonReadyWaiter = null;
+          }
+          resolve();
+        };
+        const capTimer = window.setTimeout(done, this.battleUi.reducedMotion ? 80 : 1400);
+        this.summonReadyWaiter = done;
+        this.lobbyUi = { ...this.lobbyUi, gachaSummoning: true };
+        this.emit();
+      });
+      if (gateSeq !== this.summonGateSeq || seq !== this.towerEntrySeq) return;
+
+      const minDisplayMs = this.battleUi.reducedMotion ? 100 : 320;
+      const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt;
+      if (elapsed < minDisplayMs) {
+        await new Promise<void>((resolve) => window.setTimeout(resolve, Math.ceil(minDisplayMs - elapsed)));
+        if (gateSeq !== this.summonGateSeq || seq !== this.towerEntrySeq) return;
+      }
+
+      await this.waitNextPaint(120);
+      if (gateSeq !== this.summonGateSeq || seq !== this.towerEntrySeq) return;
+
+      soundFx.playGachaSummon(maxRarity);
+      const delayMs = this.battleUi.reducedMotion ? 160 : 7500;
       this.gachaTimeoutId = window.setTimeout(() => {
         this.gachaTimeoutId = null;
         this.lobbyUi = { ...this.lobbyUi, gachaSummoning: false };
         this.emit();
       }, delayMs);
-    }
+
+      setLoader(100, 'SUMMON READY!');
+      setLoader(100, 'SUMMON READY!', true);
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 160));
+      if (gateSeq === this.summonGateSeq && seq === this.towerEntrySeq) {
+        this.towerLoading = null;
+        this.emitSnapshotOnly();
+      }
+    })();
   }
 
   selectGachaCategory = (gachaCategory: GachaCategory): void => {
+    this.cancelSummonGateLoader();
     if (this.lobbyUi.gachaCategory !== gachaCategory) {
       soundFx.playCardCycle();
     }
@@ -2808,6 +3095,7 @@ export class GameController {
   };
 
   selectGachaBanner = (activeGachaBanner: GachaBannerKind): void => {
+    this.cancelSummonGateLoader();
     if (this.gachaTimeoutId !== null && typeof window !== 'undefined') {
       window.clearTimeout(this.gachaTimeoutId);
       this.gachaTimeoutId = null;
@@ -2822,7 +3110,11 @@ export class GameController {
     this.save = recordDailyMissionProgress(res.save, 'upgrade_or_summon', 1);
     this.persistSave();
     this.lobbyUi = { ...this.lobbyUi, lastPullResults: res.results };
-    this.triggerGachaPortal(res.results.reduce((m, r) => Math.max(m, r.rarity), 1));
+    const resultUrls = Array.from(new Set(res.results.map((r) => chibiIdleUrl(r.chibiId))));
+    this.triggerGachaPortal(
+      res.results.reduce((m, r) => Math.max(m, r.rarity), 1),
+      resultUrls,
+    );
   };
 
   pullEquipGacha = (currency: 'gold' | 'gems', count: 1 | 10): void => {
@@ -2831,7 +3123,11 @@ export class GameController {
     this.save = recordDailyMissionProgress(res.save, 'upgrade_or_summon', 1);
     this.persistSave();
     this.lobbyUi = { ...this.lobbyUi, lastEquipPullResults: res.results };
-    this.triggerGachaPortal(res.results.reduce((m, r) => Math.max(m, r.rarity), 1));
+    const resultUrls = Array.from(new Set(res.results.map((r) => artUrl(customEquipmentIconPath(r.defId)))));
+    this.triggerGachaPortal(
+      res.results.reduce((m, r) => Math.max(m, r.rarity), 1),
+      resultUrls,
+    );
   };
 
   pullSkillGacha = (currency: 'gold' | 'gems', count: 1 | 10): void => {
@@ -2840,10 +3136,15 @@ export class GameController {
     this.save = recordDailyMissionProgress(res.save, 'upgrade_or_summon', 1);
     this.persistSave();
     this.lobbyUi = { ...this.lobbyUi, lastSkillPullResults: res.results };
-    this.triggerGachaPortal(res.results.reduce((m, r) => Math.max(m, r.rarity), 1));
+    const resultUrls = Array.from(new Set(res.results.map((r) => artUrl(customSkillIconPath(r.skillId)))));
+    this.triggerGachaPortal(
+      res.results.reduce((m, r) => Math.max(m, r.rarity), 1),
+      resultUrls,
+    );
   };
 
   skipGachaAnim = (): void => {
+    this.cancelSummonGateLoader();
     if (this.gachaTimeoutId !== null && typeof window !== 'undefined') {
       window.clearTimeout(this.gachaTimeoutId);
       this.gachaTimeoutId = null;
@@ -2858,6 +3159,7 @@ export class GameController {
   };
 
   inspectFromGacha = (chibiId: string): void => {
+    this.cancelSummonGateLoader();
     this.lobbyUi = {
       ...this.lobbyUi,
       tab: 'units',
@@ -2869,6 +3171,7 @@ export class GameController {
   };
 
   clearPullResults = (): void => {
+    this.cancelSummonGateLoader();
     this.lobbyUi = {
       ...this.lobbyUi,
       lastPullResults: [],
@@ -2880,6 +3183,7 @@ export class GameController {
   };
 
   autoEquipAfterGacha = (category: GachaCategory, goTower = true): void => {
+    this.cancelSummonGateLoader();
     if (category === 'unit') {
       this.save = autoEquipBestTeam(this.save);
     } else if (category === 'equip') {

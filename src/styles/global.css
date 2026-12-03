@@ -202,6 +202,13 @@ canvas {
   transform-origin: center center;
 }
 
+.ctr-stage-shell.ctr-stage-shell-desktop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+}
+
 .ctr-pixi-root {
   position: fixed;
   inset: 0;
@@ -3598,9 +3605,10 @@ canvas {
 .tower-top-scrim {
   background: linear-gradient(
     180deg,
-    rgba(7, 8, 14, 0.88) 0%,
-    rgba(7, 8, 14, 0.42) 72%,
-    transparent 100%
+    rgba(7, 8, 14, 0.76) 0%,
+    rgba(7, 8, 14, 0.46) 32%,
+    rgba(7, 8, 14, 0.16) 68%,
+    rgba(7, 8, 14, 0) 100%
   );
 }
 
@@ -3747,7 +3755,13 @@ canvas {
    LIVE-STAGE SORTIE OVERLAY (NIKKE × ZZZ × ARKNIGHTS)
    ================================================================ */
 .sortie-stage-top-scrim {
-  background: linear-gradient(180deg, rgba(6, 8, 14, 0.88) 0%, rgba(6, 8, 14, 0.48) 65%, rgba(6, 8, 14, 0) 100%);
+  background: linear-gradient(
+    180deg,
+    rgba(6, 8, 14, 0.78) 0%,
+    rgba(6, 8, 14, 0.48) 38%,
+    rgba(6, 8, 14, 0.16) 74%,
+    rgba(6, 8, 14, 0) 100%
+  );
 }
 
 .sortie-deck-9slice {
@@ -4174,8 +4188,9 @@ canvas {
 .shb-top-scrim {
   background: linear-gradient(
     180deg,
-    rgba(6, 8, 14, 0.92) 0%,
-    rgba(6, 8, 14, 0.68) 62%,
+    rgba(6, 8, 14, 0.78) 0%,
+    rgba(6, 8, 14, 0.48) 38%,
+    rgba(6, 8, 14, 0.16) 74%,
     rgba(6, 8, 14, 0) 100%
   );
 }

@@ -47,27 +47,29 @@ function installStageViewportScaler(): void {
   if (!shell) return;
 
   const sync = () => {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const rect = (appEl ?? document.documentElement).getBoundingClientRect();
+    const vw = rect.width > 0 ? rect.width : window.innerWidth;
+    const vh = rect.height > 0 ? rect.height : window.innerHeight;
     const isDesktopLandscape = vw >= 900 && vw > vh;
 
     if (isDesktopLandscape) {
-      const scale = vh / DESKTOP_DESIGN_H;
-      const designW = Math.round(vw / Math.max(0.01, scale));
-      shell.classList.add('ctr-stage-shell-scaled');
-      shell.style.width = `${designW}px`;
+      const scale = (vh + 0.5) / DESKTOP_DESIGN_H;
+      const designW = (vw + 0.5) / Math.max(0.01, scale);
+      shell.classList.add('ctr-stage-shell-scaled', 'ctr-stage-shell-desktop');
+      shell.style.width = `${designW.toFixed(2)}px`;
       shell.style.height = `${DESKTOP_DESIGN_H}px`;
-      shell.style.transform = `scale(${scale.toFixed(5)})`;
+      shell.style.transform = `scale(${scale.toFixed(6)})`;
       appEl?.style.removeProperty('--ctr-shell-w');
       return;
     }
 
+    shell.classList.remove('ctr-stage-shell-desktop');
     if (vh > 0 && vh < COMPACT_DESIGN_H) {
       const scale = Math.min(1, vw / COMPACT_DESIGN_W, vh / COMPACT_DESIGN_H);
       shell.classList.add('ctr-stage-shell-scaled');
       shell.style.width = `${COMPACT_DESIGN_W}px`;
       shell.style.height = `${COMPACT_DESIGN_H}px`;
-      shell.style.transform = `scale(${scale.toFixed(5)})`;
+      shell.style.transform = `scale(${scale.toFixed(6)})`;
       appEl?.style.removeProperty('--ctr-shell-w');
     } else if (vh >= vw && vh > PORTRAIT_MAX_H) {
       // Tall portrait displays (e.g. 1080x2340, portrait tablets): keep canonical <=450x936 layout and scale up cleanly
@@ -76,7 +78,7 @@ function installStageViewportScaler(): void {
       shell.classList.add('ctr-stage-shell-scaled');
       shell.style.width = `${tallDesignW}px`;
       shell.style.height = `${PORTRAIT_MAX_H}px`;
-      shell.style.transform = `scale(${scale.toFixed(5)})`;
+      shell.style.transform = `scale(${scale.toFixed(6)})`;
       appEl?.style.removeProperty('--ctr-shell-w');
     } else {
       shell.classList.remove('ctr-stage-shell-scaled');
@@ -126,8 +128,16 @@ function dismissBootLoader(): void {
 
 function nextPaintFrame(): Promise<void> {
   return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(fallbackTimer);
+      resolve();
+    };
+    const fallbackTimer = window.setTimeout(finish, 120);
     window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => resolve());
+      window.requestAnimationFrame(finish);
     });
   });
 }

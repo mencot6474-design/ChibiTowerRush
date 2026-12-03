@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { assetUrl } from '../../game/AssetUrl';
+import { assetPrewarmer } from '../../render/AssetPrewarmer';
 import { useModalFocusTrap } from './Modal';
 
 export type CutsceneVideoId =
@@ -16,6 +17,7 @@ interface CutsceneVideoOverlayProps {
   watchdogMs?: number;
   onComplete: () => void;
   onFallback?: () => void;
+  onReady?: () => void;
 }
 
 export function CutsceneVideoOverlay({
@@ -26,17 +28,37 @@ export function CutsceneVideoOverlay({
   watchdogMs = 7200,
   onComplete,
   onFallback,
+  onReady,
 }: CutsceneVideoOverlayProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const finishedRef = useRef(false);
+  const readyRef = useRef(false);
   const mountedRef = useRef(true);
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
   const [failed, setFailed] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
+
+  const rawVideoUrl = assetUrl(`cutscenes/${videoId}.mp4`);
+  const cachedBlobUrl = assetPrewarmer.getCachedVideoUrl(rawVideoUrl);
+  const videoSrc = cachedBlobUrl ?? rawVideoUrl;
 
   const finishOnce = () => {
     if (finishedRef.current) return;
     finishedRef.current = true;
+    if (!readyRef.current) {
+      readyRef.current = true;
+      onReadyRef.current?.();
+    }
     onComplete();
+  };
+
+  const markReadyOnce = () => {
+    if (readyRef.current || !mountedRef.current) return;
+    readyRef.current = true;
+    setVideoReady(true);
+    onReadyRef.current?.();
   };
 
   useModalFocusTrap(dialogRef, !failed, { onClose: finishOnce, closeOnEscape: true });
@@ -45,9 +67,12 @@ export function CutsceneVideoOverlay({
     mountedRef.current = true;
     let cancelled = false;
     finishedRef.current = false;
+    readyRef.current = false;
     setFailed(false);
+    setVideoReady(false);
 
     if (reducedMotion) {
+      markReadyOnce();
       const id = window.setTimeout(finishOnce, 120);
       return () => {
         cancelled = true;
@@ -56,9 +81,59 @@ export function CutsceneVideoOverlay({
       };
     }
 
-    const vid = videoRef.current;
+    // Also warm the RAM Blob cache for future plays if not yet prebuffered
+    void assetPrewarmer.preloadVideoUrl(rawVideoUrl);
+
+    let playbackWatchdog: number | null = null;
+    const armPlaybackWatchdog = () => {
+      if (playbackWatchdog !== null || cancelled) return;
+      playbackWatchdog = window.setTimeout(() => {
+        if (!cancelled && mountedRef.current) finishOnce();
+      }, watchdogMs);
+    };
+
+    const bufferStallTimer = window.setTimeout(() => {
+      if (cancelled || !mountedRef.current || readyRef.current) return;
+      if (onFallback) {
+        setFailed(true);
+        readyRef.current = true;
+        onReadyRef.current?.();
+        onFallback();
+      } else {
+        finishOnce();
+      }
+    }, Math.min(5500, watchdogMs));
+
+    const vid = videoRef.current as (HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: () => void) => number;
+    }) | null;
     if (vid) {
       vid.currentTime = 0;
+      const notifyPainted = () => {
+        if (cancelled || !mountedRef.current) return;
+        const finishReady = () => {
+          if (cancelled || !mountedRef.current) return;
+          markReadyOnce();
+          armPlaybackWatchdog();
+        };
+        if (typeof vid.requestVideoFrameCallback === 'function') {
+          vid.requestVideoFrameCallback(() => {
+            window.requestAnimationFrame(finishReady);
+          });
+        } else {
+          window.requestAnimationFrame(() => window.requestAnimationFrame(finishReady));
+        }
+      };
+
+      const handlePlaying = () => notifyPainted();
+      const handleLoadedData = () => {
+        if (!vid.paused && vid.readyState >= 2) {
+          notifyPainted();
+        }
+      };
+      vid.addEventListener('playing', handlePlaying);
+      vid.addEventListener('loadeddata', handleLoadedData);
+
       const playPromise = vid.play();
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch((err: unknown) => {
@@ -69,24 +144,32 @@ export function CutsceneVideoOverlay({
           // If autoplay is blocked or decode fails, fall back or reveal cleanly
           if (onFallback) {
             setFailed(true);
+            readyRef.current = true;
+            onReadyRef.current?.();
             onFallback();
           } else {
             finishOnce();
           }
         });
       }
+
+      return () => {
+        cancelled = true;
+        mountedRef.current = false;
+        vid.removeEventListener('playing', handlePlaying);
+        vid.removeEventListener('loadeddata', handleLoadedData);
+        if (playbackWatchdog !== null) window.clearTimeout(playbackWatchdog);
+        window.clearTimeout(bufferStallTimer);
+      };
     }
 
-    // Safety watchdog so slow devices never stall indefinitely
-    const watchdog = window.setTimeout(() => {
-      if (!cancelled && mountedRef.current) finishOnce();
-    }, watchdogMs);
     return () => {
       cancelled = true;
       mountedRef.current = false;
-      window.clearTimeout(watchdog);
+      if (playbackWatchdog !== null) window.clearTimeout(playbackWatchdog);
+      window.clearTimeout(bufferStallTimer);
     };
-  }, [videoId, reducedMotion, watchdogMs]);
+  }, [videoId, reducedMotion, watchdogMs, rawVideoUrl]);
 
   if (failed) return null;
 
@@ -102,7 +185,7 @@ export function CutsceneVideoOverlay({
     >
       <video
         ref={videoRef}
-        src={assetUrl(`cutscenes/${videoId}.mp4`)}
+        src={videoSrc}
         autoPlay
         muted
         playsInline
@@ -112,13 +195,29 @@ export function CutsceneVideoOverlay({
           if (!mountedRef.current) return;
           if (onFallback) {
             setFailed(true);
+            readyRef.current = true;
+            onReadyRef.current?.();
             onFallback();
           } else {
             finishOnce();
           }
         }}
-        className="absolute inset-0 h-full w-full object-cover"
+        className={`absolute inset-0 h-full w-full object-cover ${
+          videoReady ? 'opacity-100' : 'opacity-0'
+        }`}
       />
+
+      {!videoReady && !reducedMotion && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#070910]"
+        >
+          <div className="mb-2 h-8 w-8 animate-spin rounded-full border-2 border-[#00e5ff]/25 border-t-[#f3e600]" />
+          <span className="ctr-font-mono text-[9px] font-black tracking-[0.18em] text-[#00e5ff] uppercase">
+            LOADING CUTSCENE...
+          </span>
+        </div>
+      )}
 
       {/* Subtle Persona 5 Top-Left Tag (if provided) */}
       {label && (

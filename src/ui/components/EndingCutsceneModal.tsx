@@ -189,17 +189,25 @@ function EndingCinematicCanvas({
   reducedMotion,
   reduceFlashes = false,
   onComplete,
+  onReady,
 }: {
   run: TowerRunState;
   reducedMotion: boolean;
   reduceFlashes?: boolean;
   onComplete: () => void;
+  onReady?: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
   useModalFocusTrap(dialogRef, true, { onClose: () => onCompleteRef.current(), closeOnEscape: true });
+
+  useEffect(() => {
+    onReadyRef.current?.();
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -757,21 +765,25 @@ export function EndingCutsceneModal({
   const [movieKey, setMovieKey] = useState(0);
   const [useCanvasFallback, setUseCanvasFallback] = useState(false);
   const prevDifficultyRef = useRef(run.difficulty);
+  const victoryPlayedRef = useRef(false);
 
   const isNightmare = run.difficulty === 'nightmare';
 
   useEffect(() => {
     if (prevDifficultyRef.current === run.difficulty) return;
     prevDifficultyRef.current = run.difficulty;
+    victoryPlayedRef.current = false;
     setPlayingMovie(true);
     setUseCanvasFallback(false);
   }, [run.difficulty]);
 
-  useEffect(() => {
-    if (playingMovie && !reducedMotion && !useCanvasFallback) {
+  const handleMovieReady = () => {
+    controller.markSummonCutsceneReady();
+    if (!victoryPlayedRef.current && !reducedMotion && !useCanvasFallback) {
+      victoryPlayedRef.current = true;
       soundFx.playVictory(0.15);
     }
-  }, [playingMovie, movieKey, run.difficulty, reducedMotion, useCanvasFallback]);
+  };
 
   if (playingMovie) {
     if (!useCanvasFallback && !reducedMotion) {
@@ -783,6 +795,7 @@ export function EndingCutsceneModal({
           reducedMotion={reducedMotion}
           zClass="z-50"
           watchdogMs={14000}
+          onReady={handleMovieReady}
           onComplete={() => setPlayingMovie(false)}
           onFallback={() => setUseCanvasFallback(true)}
         />
@@ -795,6 +808,7 @@ export function EndingCutsceneModal({
         run={run}
         reducedMotion={reducedMotion}
         reduceFlashes={reduceFlashes}
+        onReady={handleMovieReady}
         onComplete={() => setPlayingMovie(false)}
       />
     );

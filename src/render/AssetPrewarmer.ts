@@ -8,13 +8,84 @@
  * - Throttles concurrency so 60fps PixiJS rendering & user input never hitch
  */
 class AssetPrewarmer {
-  private readonly maxEntries = 520;
+  private readonly maxEntries = 900;
+  private readonly maxVideoEntries = 6;
   private readonly concurrency = 4;
   private readonly decodedCache = new Map<string, HTMLImageElement>();
+  private readonly videoBlobCache = new Map<string, string>();
+  private readonly videoPromises = new Map<string, Promise<string>>();
   private readonly queuedSet = new Set<string>();
   private readonly inFlight = new Set<string>();
   private readonly queue: string[] = [];
   private activeCount = 0;
+
+  getCachedVideoUrl(url: string): string | undefined {
+    return this.videoBlobCache.get(url);
+  }
+
+  /**
+   * Fetches and caches a small cutscene MP4 into a RAM Blob ObjectURL so playback starts
+   * directly on Frame 0 with zero network streaming hiccups or black/broken initial frames.
+   */
+  preloadVideoUrl(url: string, timeoutMs = 6000): Promise<string> {
+    if (!url) return Promise.resolve(url);
+    const cached = this.videoBlobCache.get(url);
+    if (cached) return Promise.resolve(cached);
+    const inflight = this.videoPromises.get(url);
+    if (inflight) return inflight;
+    if (
+      typeof fetch !== 'function' ||
+      typeof URL === 'undefined' ||
+      typeof URL.createObjectURL !== 'function'
+    ) {
+      return Promise.resolve(url);
+    }
+
+    const promise = new Promise<string>((resolve) => {
+      let settled = false;
+      const done = (outUrl: string) => {
+        if (settled) return;
+        settled = true;
+        if (typeof window !== 'undefined') window.clearTimeout(timer);
+        resolve(outUrl);
+      };
+
+      const timer =
+        typeof window !== 'undefined' ? window.setTimeout(() => done(url), timeoutMs) : 0;
+
+      fetch(url, { credentials: 'same-origin' })
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.blob();
+        })
+        .then((blob) => {
+          if (blob.size <= 0) {
+            done(url);
+            return;
+          }
+          const objectUrl = URL.createObjectURL(blob);
+          this.videoBlobCache.delete(url);
+          this.videoBlobCache.set(url, objectUrl);
+          while (this.videoBlobCache.size > this.maxVideoEntries) {
+            const oldestKey = this.videoBlobCache.keys().next().value;
+            if (!oldestKey) break;
+            const oldestObj = this.videoBlobCache.get(oldestKey);
+            this.videoBlobCache.delete(oldestKey);
+            if (oldestObj && typeof URL.revokeObjectURL === 'function') {
+              URL.revokeObjectURL(oldestObj);
+            }
+          }
+          done(objectUrl);
+        })
+        .catch(() => {
+          this.videoPromises.delete(url);
+          done(url);
+        });
+    });
+
+    this.videoPromises.set(url, promise);
+    return promise;
+  }
 
   isReady(url: string): boolean {
     return this.decodedCache.has(url);
@@ -62,7 +133,9 @@ class AssetPrewarmer {
       let done = 0;
       let cursor = 0;
       let active = 0;
+      let lastReportedPct = -1;
       const maxConcurrent = 6;
+      const perItemTimeoutMs = Math.min(1400, Math.max(400, Math.floor(timeoutMs * 0.55)));
 
       const complete = () => {
         if (settled) return;
@@ -80,14 +153,24 @@ class AssetPrewarmer {
           active += 1;
           const img = new Image();
           img.decoding = 'async';
+          let itemDone = false;
 
           const finishOne = (ok: boolean) => {
+            if (itemDone || settled) return;
+            itemDone = true;
+            window.clearTimeout(itemTimer);
+            img.onload = null;
+            img.onerror = null;
             active = Math.max(0, active - 1);
             if (ok) {
               this.touchCache(url, img);
             }
             done += 1;
-            onProgress?.(done, total);
+            const pct = Math.floor((done / total) * 100);
+            if (pct !== lastReportedPct || done >= total) {
+              lastReportedPct = pct;
+              onProgress?.(done, total);
+            }
             if (done >= total) {
               complete();
             } else {
@@ -95,12 +178,21 @@ class AssetPrewarmer {
             }
           };
 
+          const itemTimer = window.setTimeout(() => finishOne(false), perItemTimeoutMs);
+
           img.onload = () => {
             if (typeof img.decode === 'function') {
+              const decodeCap = window.setTimeout(() => finishOne(true), 450);
               void img
                 .decode()
-                .then(() => finishOne(true))
-                .catch(() => finishOne(true));
+                .then(() => {
+                  window.clearTimeout(decodeCap);
+                  finishOne(true);
+                })
+                .catch(() => {
+                  window.clearTimeout(decodeCap);
+                  finishOne(true);
+                });
             } else {
               finishOne(true);
             }
@@ -188,6 +280,13 @@ class AssetPrewarmer {
     this.queue.length = 0;
     this.queuedSet.clear();
     this.decodedCache.clear();
+    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      for (const objUrl of this.videoBlobCache.values()) {
+        URL.revokeObjectURL(objUrl);
+      }
+    }
+    this.videoBlobCache.clear();
+    this.videoPromises.clear();
   }
 }
 

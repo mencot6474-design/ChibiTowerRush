@@ -798,7 +798,8 @@ export function TowerLobbyScreen({
           )}
 
           {/* TOP FLOATING GAME HUD (No Web Form Boxes!) */}
-          <div className="sortie-stage-top-scrim relative z-20 flex shrink-0 flex-col gap-1.5 px-2 pt-2 pb-1.5 desktop:mx-auto desktop:w-full desktop:max-w-[1160px] desktop:px-4">
+          <div className="sortie-stage-top-scrim relative z-20 w-full shrink-0 px-2 pt-2 pb-1.5 desktop:px-4">
+            <div className="flex flex-col gap-1.5 desktop:mx-auto desktop:w-full desktop:max-w-[1160px]">
             {/* Row 1: Illustrated Close/Back + Title Slash + CP | 1-Tap P1/P2/P3 Presets */}
             <div className="flex items-center justify-between gap-1.5">
               <div className="relative flex min-w-0 items-center gap-1.5">
@@ -1063,6 +1064,7 @@ export function TowerLobbyScreen({
                   </div>
                 </div>
               )}
+            </div>
             </div>
           </div>
 

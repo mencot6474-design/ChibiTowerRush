@@ -1045,6 +1045,7 @@ export function GachaScreen({ save, lobbyUi, lang = 'en', controller }: GachaScr
           maxRarity={highestRarity}
           reducedMotion={controller.getSnapshot().battleUi.reducedMotion}
           onComplete={controller.skipGachaAnim}
+          onReady={controller.markSummonCutsceneReady}
         />
       )}
     </div>
@@ -1055,10 +1056,12 @@ function SummonCutsceneLayer({
   maxRarity,
   reducedMotion,
   onComplete,
+  onReady,
 }: {
   maxRarity: number;
   reducedMotion: boolean;
   onComplete: () => void;
+  onReady: () => void;
 }) {
   const [useCanvasFallback, setUseCanvasFallback] = useState(false);
 
@@ -1068,6 +1071,7 @@ function SummonCutsceneLayer({
         maxRarity={maxRarity}
         reducedMotion={reducedMotion}
         onSkip={onComplete}
+        onReady={onReady}
       />
     );
   }
@@ -1079,6 +1083,7 @@ function SummonCutsceneLayer({
       reducedMotion={reducedMotion}
       onComplete={onComplete}
       onFallback={() => setUseCanvasFallback(true)}
+      onReady={onReady}
     />
   );
 }
