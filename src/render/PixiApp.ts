@@ -872,10 +872,11 @@ export class TowerPixiStage {
     if (mode === 'lobby' || mode === 'sortie') {
       // Render illustrated Neo-Shibuya 3-Hero Rooftop Launch Stage (tower-squad-stage.webp) under the 3 chibis
       const isSortie = mode === 'sortie';
+      const isDesktopSortie = isSortie && this.isDesktopWidescreen();
       const isDesktopLobby = !isSortie && this.isDesktopWidescreen();
-      const stageX = isSortie ? 230 : LOGICAL_WIDTH / 2;
-      const stageY = isSortie ? 280 : isDesktopLobby ? 396 : 456;
-      const targetW = isSortie ? 280 : isDesktopLobby ? 480 : 358;
+      const stageX = isDesktopSortie ? LOGICAL_WIDTH / 2 : isSortie ? 230 : LOGICAL_WIDTH / 2;
+      const stageY = isDesktopSortie ? 278 : isSortie ? 280 : isDesktopLobby ? 396 : 456;
+      const targetW = isDesktopSortie ? 500 : isSortie ? 280 : isDesktopLobby ? 480 : 358;
       const expectedMode = mode;
 
       const stageContainer = new Container();
@@ -906,13 +907,19 @@ export class TowerPixiStage {
       }
 
       // Grounded smooth radial AO contact shadows right on top of the 3 dark stage pads
-      const shadowSpecs = isSortie
+      const shadowSpecs = isDesktopSortie
         ? [
-            { x: 144, y: 272, w: 52, h: 12, a: 0.88 },
-            { x: 316, y: 272, w: 52, h: 12, a: 0.88 },
-            { x: 230, y: 284, w: 72, h: 15, a: 0.94 },
+            { x: 50, y: 267, w: 88, h: 19, a: 0.88 },
+            { x: 340, y: 267, w: 88, h: 19, a: 0.88 },
+            { x: 195, y: 285, w: 116, h: 24, a: 0.94 },
           ]
-        : isDesktopLobby
+        : isSortie
+          ? [
+              { x: 144, y: 272, w: 52, h: 12, a: 0.88 },
+              { x: 316, y: 272, w: 52, h: 12, a: 0.88 },
+              { x: 230, y: 284, w: 72, h: 15, a: 0.94 },
+            ]
+          : isDesktopLobby
           ? [
               { x: 56, y: 385, w: 90, h: 20, a: 0.88 },
               { x: 334, y: 385, w: 90, h: 20, a: 0.88 },
@@ -1399,17 +1406,26 @@ export class TowerPixiStage {
     this.scheduledImpacts = [];
     this.lastPlayedEventsRef = null;
 
+    const isDesktopSortie = formation === 'sortie' && this.isDesktopWidescreen();
     const isDesktopLobby = formation !== 'sortie' && this.isDesktopWidescreen();
     const layout =
-      formation === 'sortie'
+      isDesktopSortie
         ? teamIds.length === 1
-          ? [{ x: 230, y: 284, targetH: 110, flipX: false }]
+          ? [{ x: 195, y: 285, targetH: 162, flipX: false }]
           : [
-              { x: 144, y: 272, targetH: 86, flipX: false },
-              { x: 230, y: 284, targetH: 110, flipX: false },
-              { x: 316, y: 272, targetH: 86, flipX: true },
+              { x: 50, y: 267, targetH: 128, flipX: false },
+              { x: 195, y: 285, targetH: 162, flipX: false },
+              { x: 340, y: 267, targetH: 128, flipX: true },
             ]
-        : isDesktopLobby
+        : formation === 'sortie'
+          ? teamIds.length === 1
+            ? [{ x: 230, y: 284, targetH: 110, flipX: false }]
+            : [
+                { x: 144, y: 272, targetH: 86, flipX: false },
+                { x: 230, y: 284, targetH: 110, flipX: false },
+                { x: 316, y: 272, targetH: 86, flipX: true },
+              ]
+          : isDesktopLobby
           ? teamIds.length === 1
             ? [{ x: 195, y: 404, targetH: 200, flipX: false }]
             : [

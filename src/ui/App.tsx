@@ -8,14 +8,28 @@ import { TutorialOverlay } from './components/TutorialOverlay';
 const SettingsModal = lazy(() =>
   import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal })),
 );
-import { BattleHudScreen } from './screens/BattleHudScreen';
-import { ForgeScreen } from './screens/ForgeScreen';
-import { GachaScreen } from './screens/GachaScreen';
-import { RunPhasesScreen } from './screens/RunPhasesScreen';
-import { SkillsScreen } from './screens/SkillsScreen';
-import { SoulPartsScreen } from './screens/SoulPartsScreen';
+const BattleHudScreen = lazy(() =>
+  import('./screens/BattleHudScreen').then((m) => ({ default: m.BattleHudScreen })),
+);
+const ForgeScreen = lazy(() =>
+  import('./screens/ForgeScreen').then((m) => ({ default: m.ForgeScreen })),
+);
+const GachaScreen = lazy(() =>
+  import('./screens/GachaScreen').then((m) => ({ default: m.GachaScreen })),
+);
+const RunPhasesScreen = lazy(() =>
+  import('./screens/RunPhasesScreen').then((m) => ({ default: m.RunPhasesScreen })),
+);
+const SkillsScreen = lazy(() =>
+  import('./screens/SkillsScreen').then((m) => ({ default: m.SkillsScreen })),
+);
+const SoulPartsScreen = lazy(() =>
+  import('./screens/SoulPartsScreen').then((m) => ({ default: m.SoulPartsScreen })),
+);
+const UnitsScreen = lazy(() =>
+  import('./screens/UnitsScreen').then((m) => ({ default: m.UnitsScreen })),
+);
 import { TowerLobbyScreen } from './screens/TowerLobbyScreen';
-import { UnitsScreen } from './screens/UnitsScreen';
 
 const PHASE_WIPE_THEME: Record<string, { label: string; primary: string; secondary: string; text: string }> = {
   combat: { label: 'ENGAGE', primary: '#ff1e5a', secondary: '#f3e600', text: '#ffffff' },
@@ -212,7 +226,7 @@ export function App({ controller }: { controller: GameController }) {
 
   return (
     <>
-      {content}
+      <Suspense fallback={null}>{content}</Suspense>
       {phaseWipe.key > 0 && !snap.settings.reducedMotion && (
         <div
           key={`phase-wipe-${phaseWipe.key}`}

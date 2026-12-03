@@ -46,8 +46,8 @@ export function getChibiCardTheme(rarity: RarityTier, trait: ChibiTrait): ChibiC
 
   if (rarity >= 7) {
     return {
-      innerBg: `radial-gradient(ellipse 95% 70% at 50% 24%, ${t.hi}58 0%, rgba(139,92,246,0.34) 44%, rgba(14,10,28,0.96) 86%), linear-gradient(150deg, #2b1d0a 0%, #1c1038 52%, #071926 100%)`,
-      glowBg: `radial-gradient(circle, rgba(243,230,0,0.42) 0%, ${t.hi}38 45%, transparent 74%)`,
+      innerBg: `radial-gradient(ellipse 88% 66% at 50% 34%, rgba(255,212,38,0.44) 0%, rgba(0,229,255,0.28) 38%, rgba(168,85,247,0.34) 66%, #090c14 95%)`,
+      glowBg: `radial-gradient(circle, rgba(243,230,0,0.48) 0%, ${t.hi}44 45%, transparent 74%)`,
       accentHex: '#ffd426',
       foilClass: 'ns-foil-apex',
       signatureBadge: {
@@ -62,8 +62,8 @@ export function getChibiCardTheme(rarity: RarityTier, trait: ChibiTrait): ChibiC
 
   if (rarity === 6) {
     return {
-      innerBg: `radial-gradient(ellipse 90% 68% at 50% 28%, rgba(255,30,110,0.44) 0%, ${t.mid}cc 52%, #0e0710 92%), linear-gradient(155deg, #3c0b1e 0%, #1a0b15 62%, #0b0810 100%)`,
-      glowBg: `radial-gradient(circle, rgba(255,30,110,0.44) 0%, rgba(245,158,11,0.22) 48%, transparent 74%)`,
+      innerBg: `radial-gradient(ellipse 88% 66% at 50% 36%, rgba(255,30,110,0.48) 0%, rgba(249,115,22,0.26) 38%, ${t.mid}bb 66%, #0c070b 95%)`,
+      glowBg: `radial-gradient(circle, rgba(255,30,110,0.48) 0%, rgba(245,158,11,0.26) 48%, transparent 74%)`,
       accentHex: '#ff1e6e',
       foilClass: 'ns-foil-overlord',
       signatureBadge: {

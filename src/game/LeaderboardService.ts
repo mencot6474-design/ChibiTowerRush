@@ -213,12 +213,22 @@ export async function submitLeaderboardScore(
   const cfg = getSupabaseConfig();
   if (!cfg) return { ok: false, error: 'Supabase not configured' };
 
-  const floor = Math.floor(payload.bestFloor);
-  if (floor < 1) return { ok: false, error: 'Floor must be >= 1' };
-  const clears = Math.max(0, Math.floor(payload.floorsCleared ?? 1));
+  const rawFloor = Math.floor(payload.bestFloor);
+  if (!Number.isFinite(rawFloor) || rawFloor < 1) {
+    return { ok: false, error: 'Floor must be >= 1' };
+  }
+  const floor = Math.min(2000, rawFloor);
+  const clears = Math.max(0, Math.min(2000, Math.floor(payload.floorsCleared ?? 1)));
   if (floor > 1 && clears < 1) {
     return { ok: false, error: 'At least 1 cleared floor required' };
   }
+  const combatPower = Math.max(0, Math.min(50_000_000, Math.floor(payload.combatPower ?? 0)));
+  if (floor >= 50 && payload.combatPower !== undefined && combatPower < 100) {
+    return { ok: false, error: 'Combat power below minimum threshold for floor' };
+  }
+  const squadChibiIds = (payload.squadChibiIds ?? [])
+    .filter((id) => typeof id === 'string' && /^[a-z0-9-]{2,48}$/.test(id))
+    .slice(0, 3);
 
   const playerId = getOrCreateLeaderboardPlayerId();
   const nickname = payload.nickname
@@ -239,8 +249,8 @@ export async function submitLeaderboardScore(
         p_nickname: nickname,
         p_best_floor: floor,
         p_floors_cleared: clears,
-        p_squad_chibi_ids: (payload.squadChibiIds ?? []).slice(0, 3),
-        p_combat_power: Math.max(0, Math.floor(payload.combatPower ?? 0)),
+        p_squad_chibi_ids: squadChibiIds,
+        p_combat_power: combatPower,
       }),
     });
     if (!res.ok) {

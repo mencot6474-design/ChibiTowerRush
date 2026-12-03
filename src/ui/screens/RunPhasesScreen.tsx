@@ -11,6 +11,7 @@ import { MAX_ACTIVE_RELICS, getRelicById } from '../../game/RelicCatalog';
 import {
   formatRunSeed,
   getAscensionModifierById,
+  getChapterEnemyPool,
   getChapterModifier,
   getExtractionRetention,
   getSectorPriceScale,
@@ -20,6 +21,7 @@ import {
 } from '../../game/TowerRunEngine';
 import {
   getBossPassiveById,
+  getBossPassiveForChibi,
   getPortalByColor,
   getTowerAnomalyById,
 } from '../../game/TowerSystemsCatalog';
@@ -270,6 +272,7 @@ export function RunPhasesScreen({
   const [selectedRouteIdx, setSelectedRouteIdx] = useState(1);
   const [showEventLore, setShowEventLore] = useState(false);
   const [showShopDetails, setShowShopDetails] = useState(false);
+  const [bossIntelOpen, setBossIntelOpen] = useState(false);
 
   const overlays = (
     <>
@@ -295,6 +298,10 @@ export function RunPhasesScreen({
     const isBossFloor = run.floor % 10 === 0;
     const chapterMod = getChapterModifier(run.backdropId);
     const nextBossFloor = Math.ceil(run.floor / 10) * 10;
+    const sectorBossId = getChapterEnemyPool(run.backdropId).bossId;
+    const sectorBoss = getChibiById(sectorBossId);
+    const sectorBossPassive = getBossPassiveForChibi(sectorBossId);
+    const showBossIntel = !isBossFloor && ((run.floor - 1) % 10) + 1 >= 7 && Boolean(sectorBossPassive);
 
     const kindMeta: Record<
       TowerRunState['roomChoices'][number]['kind'],
@@ -595,21 +602,71 @@ export function RunPhasesScreen({
               );
             })}
           </div>
+
+          {isBossFloor && sectorBossPassive && (
+            <div className="pointer-events-auto mt-2.5 w-full max-w-[360px] border-2 border-[#ff1e5a]/85 bg-[#090c14]/94 px-3 py-2 text-left shadow-[3px_3px_0_#050608]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="ctr-font-mono text-[8px] font-black tracking-wider text-[#ff5d94] uppercase">
+                  {sectorBossPassive.name}
+                </span>
+                <span className="ctr-font-mono bg-[#ff1e5a] px-1.5 py-[1px] text-[7px] font-black text-white uppercase">
+                  {sectorBossPassive.counterTag}
+                </span>
+              </div>
+              <p className="mt-1 text-[8px] leading-snug text-slate-200">{sectorBossPassive.description}</p>
+              <p className="mt-1 border-t border-white/15 pt-1 text-[8px] leading-snug text-[#00e5ff]">
+                <b>COUNTER:</b> {sectorBossPassive.counterplay}
+              </p>
+            </div>
+          )}
         </section>
 
         {/* Open Lower Crossroads Stage — Painted PixiJS Tactical Sigil + Living Hero (omitted on centered Boss Chamber) */}
         {!isSingleGate && <div className="pointer-events-none min-h-0 flex-1" aria-hidden="true" />}
 
-        {/* Slim Bottom Chapter Caption Pill */}
-        <footer className="pointer-events-none flex shrink-0 items-center justify-center px-2.5 pb-2">
+        {/* Slim Bottom Chapter Caption Pill + Pre-Boss Intel Preview (x7F–x9F) */}
+        <footer className="pointer-events-none relative flex shrink-0 flex-col items-center justify-center gap-1 px-2.5 pb-2">
+          {showBossIntel && sectorBossPassive && bossIntelOpen && (
+            <div className="jm-pop-in pointer-events-auto mb-0.5 w-full max-w-[360px] border-2 border-[#ff1e5a] bg-[#080c15]/96 px-3 py-2 text-left shadow-[4px_4px_0_#050608]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="ctr-font-mono text-[8px] font-black text-[#f3e600] uppercase">
+                  B{nextBossFloor}F · {sectorBoss.name}
+                </span>
+                <span className="ctr-font-mono bg-[#ff1e5a] px-1.5 py-[1px] text-[6.8px] font-black text-white uppercase">
+                  {sectorBossPassive.counterTag}
+                </span>
+              </div>
+              <div className="ctr-font-mono mt-0.5 text-[7.5px] font-black text-[#ff5d94] uppercase">
+                {sectorBossPassive.name}
+              </div>
+              <p className="mt-0.5 text-[8px] leading-snug text-slate-200">{sectorBossPassive.description}</p>
+              <p className="mt-1 border-t border-white/15 pt-1 text-[8px] leading-snug text-[#00e5ff]">
+                <b>COUNTER:</b> {sectorBossPassive.counterplay}
+              </p>
+            </div>
+          )}
           <div className="ctr-font-mono inline-flex max-w-full items-center gap-1.5 border border-white/20 bg-[#070910]/90 px-2.5 py-1 text-[8.5px] leading-none font-black tracking-wide text-slate-200 uppercase shadow-[2px_2px_0_#050608]">
             <span className="text-[#f3e600]">CH.{run.chapter}</span>
             <span className="text-white/35">·</span>
             <span className="truncate text-[#00e5ff]">{chapterMod.name}</span>
             <span className="text-white/35">·</span>
-            <span className="shrink-0 text-rose-300">
-              {isBossFloor ? 'BOSS FLOOR' : `BOSS B${nextBossFloor}F`}
-            </span>
+            {showBossIntel && sectorBossPassive ? (
+              <button
+                type="button"
+                aria-expanded={bossIntelOpen}
+                onClick={() => setBossIntelOpen((v) => !v)}
+                className="pointer-events-auto inline-flex shrink-0 items-center gap-1 bg-[#ff1e5a]/20 px-1.5 py-[2px] text-rose-200 transition hover:bg-[#ff1e5a]/35 active:scale-95"
+              >
+                <span>
+                  B{nextBossFloor}F {sectorBossPassive.counterTag}
+                </span>
+                <span className="text-[#f3e600]">{bossIntelOpen ? '▼' : '▲'}</span>
+              </button>
+            ) : (
+              <span className="shrink-0 text-rose-300">
+                {isBossFloor ? 'BOSS FLOOR' : `BOSS B${nextBossFloor}F`}
+              </span>
+            )}
           </div>
         </footer>
         {overlays}

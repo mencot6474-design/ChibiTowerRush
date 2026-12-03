@@ -81,6 +81,16 @@ describe('LeaderboardService (Normal & Nightmare)', () => {
     expect(blocked.ok).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
 
+    // Rejects forged B120F with near-zero combat power locally
+    const spoofBlocked = await submitLeaderboardScore({
+      difficulty: 'normal',
+      bestFloor: 120,
+      floorsCleared: 120,
+      combatPower: 10,
+    });
+    expect(spoofBlocked.ok).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+
     const okSubmit = await submitLeaderboardScore({
       difficulty: 'normal',
       bestFloor: 50,

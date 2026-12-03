@@ -10,7 +10,7 @@ create table if not exists public.leaderboard_scores (
   best_floor integer not null check (best_floor between 1 and 2000),
   floors_cleared integer not null default 0 check (floors_cleared between 0 and 2000),
   squad_chibi_ids text[] not null default '{}'::text[],
-  combat_power integer not null default 0 check (combat_power >= 0),
+  combat_power integer not null default 0 check (combat_power between 0 and 50000000),
   updated_at timestamptz not null default now(),
   primary key (player_id, difficulty)
 );
@@ -56,10 +56,17 @@ as $$
 declare
   v_player_id text := btrim(coalesce(p_player_id, ''));
   v_nickname text := regexp_replace(btrim(coalesce(p_nickname, '')), '\s+', ' ', 'g');
-  v_squad text[] := coalesce(p_squad_chibi_ids[1:3], '{}'::text[]);
+  v_squad text[] := coalesce(
+    (
+      select array_agg(s)
+      from unnest(coalesce(p_squad_chibi_ids[1:3], '{}'::text[])) as s
+      where s ~ '^[a-z0-9-]{2,48}$'
+    ),
+    '{}'::text[]
+  );
   v_floor integer := greatest(1, least(2000, coalesce(p_best_floor, 0)));
   v_clears integer := greatest(0, least(2000, coalesce(p_floors_cleared, 0)));
-  v_cp integer := greatest(0, coalesce(p_combat_power, 0));
+  v_cp integer := greatest(0, least(50000000, coalesce(p_combat_power, 0)));
 begin
   if char_length(v_player_id) < 8 or char_length(v_player_id) > 64 then
     raise exception 'Invalid player_id';
@@ -78,6 +85,15 @@ begin
   -- Prevent instant checkpoint-entry submissions past B1F without clearing at least 1 floor
   if v_floor > 1 and v_clears < 1 then
     raise exception 'Minimum 1 cleared floor required';
+  end if;
+
+  -- Sanity bounds against forged high-floor zero-CP / empty-squad RPC payloads
+  if (v_floor >= 50 and v_cp < 100) or (v_floor >= 120 and v_cp < 250) then
+    raise exception 'Combat power below minimum threshold for floor';
+  end if;
+
+  if array_length(v_squad, 1) is null or array_length(v_squad, 1) < 1 then
+    raise exception 'Valid squad required';
   end if;
 
   insert into public.leaderboard_scores as ls (
@@ -115,7 +131,7 @@ begin
     combat_power = greatest(ls.combat_power, excluded.combat_power),
     updated_at = now()
   where excluded.best_floor > ls.best_floor
-     or ls.updated_at <= now() - interval '5 seconds';
+     or ls.updated_at <= now() - interval '15 seconds';
 
   return query
     select ls.player_id, ls.difficulty, ls.nickname, ls.best_floor, ls.updated_at

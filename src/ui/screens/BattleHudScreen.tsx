@@ -300,6 +300,8 @@ function ComboCoachStrip({
   const nextIsBreak = distToBreak < distToMinor && distToBreak < distToMajor;
   const nextIsMajor = !nextIsBreak && distToMajor <= distToMinor;
   const nextDist = nextIsBreak ? distToBreak : nextIsMajor ? distToMajor : distToMinor;
+  const cycleSpan = nextIsBreak ? 10 : nextIsMajor ? major : minor;
+  const cycleProgress = cycleSpan > 0 ? Math.max(1, cycleSpan - nextDist) : 1;
   const bonusLabel = nextIsBreak
     ? 'BREAK! -1 CD'
     : nextIsMajor
@@ -323,6 +325,31 @@ function ComboCoachStrip({
             +{multPct}%
           </span>
         )}
+      </div>
+
+      {/* Segmented Combo Milestone Progress Track (fills dead air on wide Desktop bar) */}
+      <div
+        className="hidden min-w-[44px] max-w-[140px] flex-1 items-center gap-0.5 desktop:grid"
+        style={{ gridTemplateColumns: `repeat(${Math.min(10, Math.max(2, cycleSpan))}, minmax(0, 1fr))` }}
+        aria-hidden="true"
+      >
+        {Array.from({ length: Math.min(10, Math.max(2, cycleSpan)) }).map((_, segIdx) => {
+          const lit = segIdx < cycleProgress;
+          return (
+            <span
+              key={segIdx}
+              className="h-[5px] -skew-x-12 transition-colors"
+              style={{
+                backgroundColor: lit
+                  ? crossSwapReady
+                    ? '#00e5ff'
+                    : statColor
+                  : 'rgba(255,255,255,0.14)',
+                boxShadow: lit ? `0 0 6px ${crossSwapReady ? '#00e5ff' : statColor}` : 'none',
+              }}
+            />
+          );
+        })}
       </div>
 
       <span
@@ -428,8 +455,8 @@ function BenchSwapCards({
             <StatusRow
               statuses={combat.playerStatuses}
               compact
-              maxItems={compact ? 1 : 2}
-              maxWidthPx={compact ? 96 : 156}
+              maxItems={compact ? 2 : 2}
+              maxWidthPx={compact ? 148 : 156}
               overflowOpen={playerStatusesOpen}
               onToggleOverflow={onTogglePlayerStatuses}
             />
@@ -459,7 +486,7 @@ function BenchSwapCards({
               }${shatter.stacks > 0 ? ` · Shatter ×${shatter.stacks}` : ''}`}
               onClick={() => onSwitchSlot(slotIdx)}
               className={`group relative flex w-full items-center gap-1 overflow-visible border-2 pr-1.5 pl-1 text-left shadow-[3px_3px_0_#06070b] transition ${
-                compact ? 'h-[48px]' : 'h-[56px]'
+                compact ? 'h-[52px]' : 'h-[56px]'
               } ${disabled ? 'cursor-not-allowed' : 'active:scale-96'} ${
                 isSwipeTarget
                   ? 'border-[#f3e600] brightness-110'
@@ -522,52 +549,49 @@ function BenchSwapCards({
 
                 <div className="flex items-center justify-between gap-1">
                   <div className="flex min-w-0 items-center gap-1">
-                  <span
-                    className={`ctr-font-mono inline-flex shrink-0 items-center px-1 py-[2.5px] text-[6.5px] leading-none font-black uppercase ${
-                      disabled ? 'bg-slate-700 text-slate-300' : 'text-[#06070b]'
-                    }`}
-                    style={disabled ? undefined : { backgroundColor: STAT_HEX[def.archetype] }}
-                  >
-                    {def.archetype}
-                  </span>
-                  <span
-                    className={`ctr-font-mono inline-flex min-w-0 items-center gap-0.5 truncate -skew-x-8 border border-[#06070b] px-1.5 py-[2.5px] text-[7px] leading-none font-black uppercase shadow-[1.5px_1.5px_0_#06070b] ${
-                      disabled
-                        ? 'bg-[#1a2030] text-slate-400'
-                        : isCross
-                          ? 'bg-[#00e5ff] text-[#06070b]'
-                          : combat.switchCost === 0
-                            ? 'bg-[#f3e600] text-[#06070b]'
-                            : 'bg-[#1a2238] text-slate-100'
-                    }`}
-                  >
-                    <span className="inline-flex skew-x-8 items-center gap-0.5 truncate">
-                      {disabled ? (
-                        <>
-                          <ShibuyaBoltIcon className="h-2.5 w-2.5 text-slate-500" />
-                          <span>{combat.switchCost} AP</span>
-                        </>
-                      ) : isCross ? (
-                        <>
-                          <ShibuyaBoltIcon className="h-2.5 w-2.5 text-[#06070b]" />
-                          <span>CROSS!</span>
-                        </>
-                      ) : combat.switchCost === 0 ? (
-                        <>
-                          <ShibuyaSwapIcon className="h-2.5 w-2.5 text-[#06070b]" />
-                          <span>{tr(lang, 'FREE', 'GRATIS')}</span>
-                        </>
-                      ) : (
-                        <>
-                          <ShibuyaBoltIcon className="h-2.5 w-2.5 text-[#f3e600]" />
-                          <span>{combat.switchCost} AP</span>
-                        </>
-                      )}
+                    <span
+                      className={`ctr-font-mono inline-flex shrink-0 items-center px-1 py-[2.5px] text-[6.5px] leading-none font-black uppercase ${
+                        disabled ? 'bg-slate-700 text-slate-300' : 'text-[#06070b]'
+                      }`}
+                      style={disabled ? undefined : { backgroundColor: STAT_HEX[def.archetype] }}
+                    >
+                      {def.archetype}
                     </span>
-                  </span>
+                    <span
+                      className={`ctr-font-mono inline-flex shrink-0 items-center gap-0.5 -skew-x-8 border border-[#06070b] px-1.5 py-[2.5px] text-[7px] leading-none font-black uppercase shadow-[1.5px_1.5px_0_#06070b] ${
+                        disabled
+                          ? 'bg-[#1a2030] text-slate-300'
+                          : isCross
+                            ? 'bg-[#00e5ff] text-[#06070b]'
+                            : combat.switchCost === 0
+                              ? 'bg-[#f3e600] text-[#06070b]'
+                              : 'bg-[#1a2238] text-slate-100'
+                      }`}
+                    >
+                      <span className="inline-flex skew-x-8 items-center gap-0.5 whitespace-nowrap">
+                        {disabled ? (
+                          <span>{compact ? `${combat.switchCost}AP` : `${combat.switchCost} AP`}</span>
+                        ) : isCross ? (
+                          <>
+                            <ShibuyaBoltIcon className="h-2.5 w-2.5 text-[#06070b]" />
+                            <span>{compact ? 'CROSS' : 'CROSS!'}</span>
+                          </>
+                        ) : combat.switchCost === 0 ? (
+                          <>
+                            {!compact && <ShibuyaSwapIcon className="h-2.5 w-2.5 text-[#06070b]" />}
+                            <span>{tr(lang, 'FREE', 'GRATIS')}</span>
+                          </>
+                        ) : (
+                          <>
+                            <ShibuyaBoltIcon className="h-2.5 w-2.5 text-[#f3e600]" />
+                            <span>{compact ? `${combat.switchCost}AP` : `${combat.switchCost} AP`}</span>
+                          </>
+                        )}
+                      </span>
+                    </span>
                   </div>
                   {compact && (
-                    <kbd className="ctr-keycap !h-[15px] !min-w-[15px] !px-1 !text-[7px]">
+                    <kbd className="ctr-keycap shrink-0 !h-[15px] !min-w-[15px] !px-1 !text-[7px]">
                       {lastInputDevice === 'gamepad'
                         ? bIdx === 0
                           ? 'LB'
@@ -1697,19 +1721,76 @@ export function BattleHudScreen({
         <ShibuyaDeck
           accentColor={lowHp ? '#ff1e5a' : turnSpent ? '#ff1e5a' : '#f3e600'}
           className="!overflow-x-clip !overflow-y-visible desktop:!mx-0 desktop:!mb-0 desktop:!border-x-0 desktop:!border-b-0 desktop:!border-t-2 desktop:!border-t-white/80 desktop:!bg-[#070910]/94 desktop:!shadow-[0_-10px_28px_rgba(0,0,0,0.88)]"
-          innerClassName="gap-1.5 !pt-1.5 !pb-2 desktop:mx-auto desktop:grid desktop:w-full desktop:max-w-[1160px] desktop:grid-cols-[242px_minmax(0,1fr)_212px] desktop:items-stretch desktop:gap-x-3 desktop:gap-y-1.5 desktop:!px-4 desktop:!py-2"
+          innerClassName="gap-1.5 !pt-1.5 !pb-2 desktop:mx-auto desktop:grid desktop:w-full desktop:max-w-[1200px] desktop:grid-cols-[284px_minmax(0,1fr)_216px] desktop:items-stretch desktop:gap-x-3 desktop:gap-y-1.5 desktop:!px-4 desktop:!py-2"
         >
-          {/* Left Wing Row 1 (Desktop) / Layer 0 (Mobile): Hero Vitals + Utilities Strip */}
-          <div className="shb-hero-vitals-inline flex items-center gap-1.5 desktop:col-start-1 desktop:row-start-1">
-            <span
-              className="ns-font-comic max-w-[116px] shrink-0 truncate text-[10.5px] leading-none tracking-wide text-white uppercase"
-              data-active-hero-name="true"
-            >
-              {activeDef.name}
-            </span>
+          {/* Left Wing Row 1 (Desktop) / Layer 0 (Mobile): Clean Armored Hero Vitals Card (zero overflow!) */}
+          <div
+            className="shb-hero-vitals-inline flex min-w-0 flex-col justify-center gap-1 overflow-hidden border border-white/20 bg-[#0b101d]/92 px-2 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] desktop:col-start-1 desktop:row-start-1"
+            style={{ borderLeftWidth: '3px', borderLeftColor: STAT_HEX[activeDef.archetype] }}
+          >
+            <div className="flex min-w-0 items-center justify-between gap-1.5">
+              <span
+                className="ns-font-comic min-w-0 flex-1 truncate text-[10px] leading-none tracking-wide text-white uppercase desktop:text-[10.5px]"
+                data-active-hero-name="true"
+              >
+                {activeDef.name}
+              </span>
 
-            {/* Inline Skewed HP + Trail + Guard Bar */}
-            <div className="ns-battle-hp-track relative h-[8px] min-w-[60px] flex-1 border border-white/75">
+              <div className="flex shrink-0 items-baseline gap-1 leading-none">
+                {shownPlayerGuard > 0 && (
+                  <span className="ctr-font-mono text-[8px] font-black text-[#00e5ff]">
+                    +{shownPlayerGuard.toLocaleString('en-US')}
+                  </span>
+                )}
+                <span
+                  className={`ctr-font-mono text-[9.5px] font-black ${
+                    lowHp ? 'text-rose-300' : 'text-white'
+                  }`}
+                >
+                  {shownPlayerHp.toLocaleString('en-US')}
+                  <span className="text-[7.5px] font-semibold text-white/50">
+                    /{combat.playerMaxHp.toLocaleString('en-US')}
+                  </span>
+                </span>
+              </div>
+
+              {/* Mobile-only inline utility strip; on Desktop this sits cleanly in Right Wing Row 1 */}
+              <div className="flex shrink-0 items-center gap-1 desktop:hidden">
+                {fleePreview.allowed && (
+                  <button
+                    type="button"
+                    aria-label="Tactical Flee"
+                    onClick={() => setFleeConfirmOpen((cur) => !cur)}
+                    className={`ctr-touch-expand ctr-font-mono inline-flex h-[18px] -skew-x-10 items-center justify-center border px-1.5 text-[7px] leading-none font-black uppercase transition ${
+                      fleeConfirmOpen
+                        ? 'border-white bg-[#ff1e5a] text-white'
+                        : 'border-rose-400/60 bg-[#1a0b14] text-rose-300 hover:border-rose-300 hover:text-white'
+                    }`}
+                  >
+                    <span className="skew-x-10">{tr(battleUi.lang, 'FLEE', 'KABUR')}</span>
+                  </button>
+                )}
+                <span className="ctr-font-mono inline-flex h-[18px] -skew-x-10 items-center justify-center border border-white/30 bg-[#101624] px-1.5 text-[7.5px] leading-none font-black text-slate-200">
+                  <span className="skew-x-10">T{combat.turn}</span>
+                </span>
+                <button
+                  type="button"
+                  aria-label="Skill details"
+                  aria-pressed={inspectIdx !== null}
+                  onClick={() => setInspectIdx((cur) => (cur !== null ? null : safeFocusedIdx))}
+                  className={`ctr-touch-expand ctr-font-mono inline-flex h-[18px] w-[19px] -skew-x-10 items-center justify-center border text-[8.5px] leading-none font-black italic transition ${
+                    inspectIdx !== null
+                      ? 'border-black bg-[#f3e600] text-[#06070b]'
+                      : 'border-[#00e5ff]/60 bg-[#091826] text-[#00e5ff] hover:border-[#f3e600] hover:text-[#f3e600]'
+                  }`}
+                >
+                  <span className="skew-x-10">i</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Full-width Skewed HP + Trail + Guard Bar */}
+            <div className="ns-battle-hp-track relative h-[6px] w-full border border-white/75">
               <div className="ns-battle-hp-trail" style={{ width: `${playerTrailPct}%` }} />
               <div
                 className={lowHp ? 'ns-battle-hp-fill-low' : 'ns-battle-hp-fill-player'}
@@ -1718,60 +1799,9 @@ export function BattleHudScreen({
               {shownPlayerGuard > 0 && (
                 <div
                   className="ns-battle-guard-fill absolute bottom-0 left-0 z-[2]"
-                  style={{ width: `${playerGuardPct}%`, height: '3px' }}
+                  style={{ width: `${playerGuardPct}%`, height: '2.5px' }}
                 />
               )}
-            </div>
-
-            <div className="flex shrink-0 items-baseline gap-1 leading-none">
-              {shownPlayerGuard > 0 && (
-                <span className="ctr-font-mono text-[8px] font-black text-[#00e5ff]">
-                  +{shownPlayerGuard.toLocaleString('en-US')}
-                </span>
-              )}
-              <span
-                className={`ctr-font-mono text-[9.5px] font-black ${
-                  lowHp ? 'text-rose-300' : 'text-white'
-                }`}
-              >
-                {shownPlayerHp.toLocaleString('en-US')}
-                <span className="text-[7.5px] font-semibold text-white/50">
-                  /{combat.playerMaxHp.toLocaleString('en-US')}
-                </span>
-              </span>
-            </div>
-
-            <div className="flex shrink-0 items-center gap-1">
-              {fleePreview.allowed && (
-                <button
-                  type="button"
-                  aria-label="Tactical Flee"
-                  onClick={() => setFleeConfirmOpen((cur) => !cur)}
-                  className={`ctr-touch-expand ctr-font-mono inline-flex h-[18px] -skew-x-10 items-center justify-center border px-1.5 text-[7px] leading-none font-black uppercase transition desktop:h-[22px] desktop:px-2 desktop:text-[8px] ${
-                    fleeConfirmOpen
-                      ? 'border-white bg-[#ff1e5a] text-white'
-                      : 'border-rose-400/60 bg-[#1a0b14] text-rose-300 hover:border-rose-300 hover:text-white'
-                  }`}
-                >
-                  <span className="skew-x-10">{tr(battleUi.lang, 'FLEE', 'KABUR')}</span>
-                </button>
-              )}
-              <span className="ctr-font-mono inline-flex h-[18px] -skew-x-10 items-center justify-center border border-white/30 bg-[#101624] px-1.5 text-[7.5px] leading-none font-black text-slate-200 desktop:h-[22px] desktop:text-[8.5px]">
-                <span className="skew-x-10">T{combat.turn}</span>
-              </span>
-              <button
-                type="button"
-                aria-label="Skill details"
-                aria-pressed={inspectIdx !== null}
-                onClick={() => setInspectIdx((cur) => (cur !== null ? null : safeFocusedIdx))}
-                className={`ctr-touch-expand ctr-font-mono inline-flex h-[18px] w-[19px] -skew-x-10 items-center justify-center border text-[8.5px] leading-none font-black italic transition desktop:h-[22px] desktop:w-[22px] desktop:text-[9.5px] ${
-                  inspectIdx !== null
-                    ? 'border-black bg-[#f3e600] text-[#06070b]'
-                    : 'border-[#00e5ff]/60 bg-[#091826] text-[#00e5ff] hover:border-[#f3e600] hover:text-[#f3e600]'
-                }`}
-              >
-                <span className="skew-x-10">i</span>
-              </button>
             </div>
           </div>
 
@@ -1797,7 +1827,7 @@ export function BattleHudScreen({
           </div>
 
           {/* Center Wing Row 1 (Desktop) / Layer 1 (Mobile): AP Pips + Combo Coach Strip */}
-          <div className="flex items-center gap-1.5 desktop:col-start-2 desktop:row-start-1">
+          <div className="flex items-center gap-1.5 desktop:col-start-2 desktop:row-start-1 desktop:self-center">
             <ShibuyaApPips ap={combat.ap} />
 
             <div data-tutorial-target="combo-plate" className="min-w-0 flex-1">
@@ -1977,13 +2007,47 @@ export function BattleHudScreen({
             </div>
           </div>
 
-          {/* Right Wing (Desktop) / Layer 3 (Mobile): Live-Damage STRIKE + Smart-Pulse END TURN */}
-          <div className="grid grid-cols-[1.35fr_1fr] gap-2 px-0.5 pt-0.5 desktop:col-start-3 desktop:row-start-1 desktop:row-span-2 desktop:flex desktop:flex-col desktop:justify-end desktop:gap-2 desktop:px-0 desktop:pt-0">
+          {/* Right Wing Row 1 (Desktop Only): Tactical Utility Strip (FLEE · TURN · SKILL INTEL) */}
+          <div className="hidden desktop:col-start-3 desktop:row-start-1 desktop:flex desktop:items-center desktop:justify-end desktop:gap-1.5 desktop:self-center">
+            {fleePreview.allowed && (
+              <button
+                type="button"
+                aria-label="Tactical Flee"
+                onClick={() => setFleeConfirmOpen((cur) => !cur)}
+                className={`ctr-font-mono inline-flex h-[24px] -skew-x-10 items-center justify-center border px-2.5 text-[8px] leading-none font-black uppercase transition ${
+                  fleeConfirmOpen
+                    ? 'border-white bg-[#ff1e5a] text-white'
+                    : 'border-rose-400/65 bg-[#1a0b14] text-rose-300 hover:border-rose-300 hover:text-white'
+                }`}
+              >
+                <span className="skew-x-10">{tr(battleUi.lang, 'FLEE', 'KABUR')}</span>
+              </button>
+            )}
+            <span className="ctr-font-mono inline-flex h-[24px] -skew-x-10 items-center justify-center border border-white/30 bg-[#101624] px-2.5 text-[8.5px] leading-none font-black text-slate-200">
+              <span className="skew-x-10">TURN {combat.turn}</span>
+            </span>
+            <button
+              type="button"
+              aria-label="Skill details"
+              aria-pressed={inspectIdx !== null}
+              onClick={() => setInspectIdx((cur) => (cur !== null ? null : safeFocusedIdx))}
+              className={`ctr-font-mono inline-flex h-[24px] w-[26px] -skew-x-10 items-center justify-center border text-[9.5px] leading-none font-black italic transition ${
+                inspectIdx !== null
+                  ? 'border-black bg-[#f3e600] text-[#06070b]'
+                  : 'border-[#00e5ff]/65 bg-[#091826] text-[#00e5ff] hover:border-[#f3e600] hover:text-[#f3e600]'
+              }`}
+            >
+              <span className="skew-x-10">i</span>
+            </button>
+          </div>
+
+          {/* Right Wing Row 2 (Desktop) / Layer 3 (Mobile): Live-Damage STRIKE + Smart-Pulse END TURN */}
+          <div className="grid grid-cols-[1.35fr_1fr] gap-2 px-0.5 pt-0.5 desktop:col-start-3 desktop:row-start-2 desktop:flex desktop:flex-col desktop:justify-end desktop:gap-2 desktop:px-0 desktop:pt-0">
             <ShibuyaCtaButton
               variant="yellow"
               disabled={!canBasic || battleUi.actionLocked}
               onClick={controller.basicAttack}
-              className="h-[36px] px-2.5 desktop:h-[56px]"
+              className="h-[36px] px-2.5 desktop:h-[50px]"
             >
               <span className="flex w-full items-center justify-between gap-1.5">
                 <span className="flex min-w-0 items-center gap-1.5">
@@ -2016,7 +2080,7 @@ export function BattleHudScreen({
               data-tutorial-target="end-turn"
               disabled={battleUi.actionLocked}
               onClick={controller.endTurn}
-              className={`h-[36px] px-3 desktop:h-[44px] ${turnSpent && !battleUi.actionLocked ? 'shb-endturn-pulse' : ''}`}
+              className={`h-[36px] px-3 desktop:h-[38px] ${turnSpent && !battleUi.actionLocked ? 'shb-endturn-pulse' : ''}`}
             >
               <span className="flex w-full items-center justify-between gap-1.5 desktop:justify-center">
                 <span

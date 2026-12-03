@@ -2651,8 +2651,12 @@ canvas {
 
 .ns-foil-apex,
 .ns-foil-overlord {
-  position: relative;
   overflow: hidden;
+}
+
+.ns-foil-apex:not(.absolute),
+.ns-foil-overlord:not(.absolute) {
+  position: relative;
 }
 
 .ns-foil-apex::after {
@@ -3764,6 +3768,202 @@ canvas {
 
 .sortie-chip-active-cyan {
   filter: drop-shadow(0 0 7px rgba(0, 229, 255, 0.72)) brightness(1.14);
+}
+
+.sortie-tactical-card {
+  position: relative;
+  overflow: hidden;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px) 0 0 / 6px 6px,
+    linear-gradient(155deg, #131a2b 0%, #0b0f19 60%, #080b12 100%);
+  box-shadow:
+    2px 2px 0 #050608,
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease, transform 0.08s ease;
+}
+
+.sortie-tactical-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--sortie-card-stripe, rgba(148, 163, 184, 0.45));
+  pointer-events: none;
+}
+
+.sortie-tactical-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 10px;
+  height: 10px;
+  background: #070a12;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  pointer-events: none;
+}
+
+.sortie-tactical-card:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.52);
+  filter: brightness(1.08);
+}
+
+.sortie-tactical-card:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.sortie-tactical-card-cyan {
+  --sortie-card-stripe: linear-gradient(180deg, #00e5ff 0%, #0ea5e9 100%);
+  border-color: #00e5ff;
+  background:
+    radial-gradient(rgba(0, 229, 255, 0.08) 1px, transparent 1px) 0 0 / 6px 6px,
+    linear-gradient(155deg, rgba(0, 229, 255, 0.16) 0%, #0d1626 55%, #080d16 100%);
+  box-shadow:
+    2.5px 2.5px 0 #050608,
+    0 0 12px rgba(0, 229, 255, 0.32),
+    inset 0 1px 0 rgba(0, 229, 255, 0.32);
+}
+
+.sortie-tactical-card-wild {
+  border-color: #f3e600;
+  background:
+    radial-gradient(rgba(243, 230, 0, 0.08) 1px, transparent 1px) 0 0 / 6px 6px,
+    linear-gradient(155deg, rgba(243, 230, 0, 0.15) 0%, #15140c 55%, #090b12 100%);
+  box-shadow:
+    2.5px 2.5px 0 #050608,
+    0 0 12px rgba(243, 230, 0, 0.3),
+    inset 0 1px 0 rgba(243, 230, 0, 0.28);
+}
+
+.sortie-tactical-card-red {
+  border-color: #ff1e5a;
+  background:
+    radial-gradient(rgba(255, 30, 90, 0.08) 1px, transparent 1px) 0 0 / 6px 6px,
+    linear-gradient(155deg, rgba(255, 30, 90, 0.18) 0%, #1a0b14 55%, #090b12 100%);
+  box-shadow:
+    2.5px 2.5px 0 #050608,
+    0 0 12px rgba(255, 30, 90, 0.36),
+    inset 0 1px 0 rgba(255, 30, 90, 0.3);
+}
+
+/* Crisp Vector Neo-Shibuya Difficulty Plates & Deploy CTA (zero raster stretch blur) */
+.sortie-diff-plate {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  overflow: hidden;
+  transform: skewX(-11deg);
+  border: 2px solid #050608;
+  transition: transform 0.1s ease, filter 0.12s ease, opacity 0.12s ease, box-shadow 0.12s ease;
+  outline: 1px solid transparent;
+}
+
+.sortie-diff-plate > * {
+  transform: skewX(11deg);
+}
+
+.sortie-diff-plate:active:not(:disabled) {
+  transform: skewX(-11deg) scale(0.97);
+}
+
+.sortie-diff-normal {
+  background:
+    radial-gradient(rgba(0, 229, 255, 0.08) 1px, transparent 1px) 0 0 / 5px 5px,
+    linear-gradient(135deg, #0b1929 0%, #060912 58%, #0a1422 100%);
+  box-shadow:
+    inset 0 0 0 2px #00e5ff,
+    2.5px 2.5px 0 #050608;
+}
+
+.sortie-diff-normal-active {
+  box-shadow:
+    inset 0 0 0 2px #00e5ff,
+    2.5px 2.5px 0 #050608,
+    0 0 14px rgba(0, 229, 255, 0.55);
+}
+
+.sortie-diff-nightmare {
+  background:
+    radial-gradient(rgba(255, 30, 90, 0.12) 1px, transparent 1px) 0 0 / 5px 5px,
+    linear-gradient(135deg, #320816 0%, #16040b 55%, #2a0612 100%);
+  box-shadow:
+    inset 0 0 0 2px #ff1e5a,
+    2.5px 2.5px 0 #050608;
+}
+
+.sortie-diff-nightmare::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(135deg, rgba(255, 30, 90, 0.35) 0 10px, transparent 10px),
+    linear-gradient(315deg, rgba(255, 30, 90, 0.35) 0 10px, transparent 10px);
+  pointer-events: none;
+}
+
+.sortie-diff-nightmare-active {
+  box-shadow:
+    inset 0 0 0 2px #ff2e6b,
+    2.5px 2.5px 0 #050608,
+    0 0 16px rgba(255, 30, 90, 0.65);
+}
+
+.sortie-deploy-cta {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: skewX(-9deg);
+  border: 2.5px solid #050608;
+  background:
+    radial-gradient(rgba(0, 0, 0, 0.22) 1.25px, transparent 1.25px) 0 0 / 6px 6px,
+    linear-gradient(100deg, #ff1754 0%, #f50045 48%, #ff2b68 100%);
+  box-shadow:
+    3px 3px 0 #f3e600,
+    5.5px 5.5px 0 #050608,
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.32);
+  transition: transform 0.1s ease, filter 0.12s ease, box-shadow 0.1s ease;
+  outline: 1px solid transparent;
+}
+
+.sortie-deploy-cta::before,
+.sortie-deploy-cta::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: repeating-linear-gradient(
+    -52deg,
+    #f3e600 0 8px,
+    #070709 8px 15px
+  );
+  pointer-events: none;
+}
+
+.sortie-deploy-cta::before {
+  top: 0;
+  border-bottom: 1.5px solid #050608;
+}
+
+.sortie-deploy-cta::after {
+  bottom: 0;
+  border-top: 1.5px solid #050608;
+}
+
+.sortie-deploy-cta:hover:not(:disabled) {
+  filter: brightness(1.09);
+  transform: skewX(-9deg) translateY(-1px);
+}
+
+.sortie-deploy-cta:active:not(:disabled) {
+  transform: skewX(-9deg) translate(1.5px, 1.5px);
+  box-shadow:
+    1.5px 1.5px 0 #f3e600,
+    3px 3px 0 #050608;
 }
 
 @keyframes sortieFloatBob {

@@ -29,7 +29,14 @@ export default defineConfig({
             id.includes('ComboBookData') ||
             id.includes('EndingCutsceneModal') ||
             id.includes('SettingsModal') ||
-            id.includes('GuideModal')
+            id.includes('GuideModal') ||
+            id.includes('UnitsScreen') ||
+            id.includes('SkillsScreen') ||
+            id.includes('SoulPartsScreen') ||
+            id.includes('GachaScreen') ||
+            id.includes('ForgeScreen') ||
+            id.includes('BattleHudScreen') ||
+            id.includes('RunPhasesScreen')
           ) {
             return undefined;
           }

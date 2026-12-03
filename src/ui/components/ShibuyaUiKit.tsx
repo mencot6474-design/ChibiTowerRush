@@ -1195,18 +1195,25 @@ export function ShibuyaSpotlightSkillCard({
       aria-label={ariaLabel}
       onClick={onClick}
       className={`shb-spotlight-card relative flex h-[96px] w-full flex-col justify-between overflow-hidden text-left select-none desktop:h-[94px] ${
-        actionLocked ? 'cursor-wait brightness-90' : ''
-      } ${swipeCastReady ? 'shb-swipe-cast-ready' : ''}`}
+        canCast && !actionLocked ? 'hover:-translate-y-0.5 hover:brightness-110' : ''
+      } ${actionLocked ? 'cursor-wait brightness-90' : ''} ${swipeCastReady ? 'shb-swipe-cast-ready' : ''}`}
       style={glowStyle}
     >
       {/* Top Row: Skill Name + Crisp AP Cost Pill (hotkey moves to bottom-right on desktop so title never clips!) */}
       <div className="relative z-10 flex w-full items-center justify-between gap-1 border-b border-white/12 bg-[#0a0d17] px-2 py-1 desktop:px-2">
-        <span
-          className={`ns-font-comic min-w-0 truncate text-[10.5px] leading-none tracking-wide uppercase desktop:text-[10px] ${
-            dimmed ? 'text-slate-400' : 'text-white'
-          }`}
-        >
-          {name}
+        <span className="flex min-w-0 items-center gap-1">
+          <span
+            aria-hidden="true"
+            className="h-2 w-[3px] shrink-0"
+            style={{ backgroundColor: dimmed ? '#64748b' : accentHex }}
+          />
+          <span
+            className={`ns-font-comic min-w-0 truncate text-[10.5px] leading-none tracking-wide uppercase desktop:text-[10px] ${
+              dimmed ? 'text-slate-400' : 'text-white'
+            }`}
+          >
+            {name}
+          </span>
         </span>
         <span className="flex shrink-0 items-center gap-1">
           <span

@@ -459,7 +459,11 @@ function getRelicBadges(relic: RelicDef): Array<{ label: string; icon?: string; 
     case 'bonusMhpAndGuard':
       return [
         { label: `MAX HP +${ef.mhpPct}%`, icon: ART_MANIFEST.stats.MHP, color: '#34d399' },
-        { label: `SHIELD +${ef.guardPct ?? ef.startGuard}`, icon: ART_MANIFEST.stats.MHP, color: '#f3e600' },
+        {
+          label: ef.guardPct ? `SHIELD +${ef.guardPct}%` : `SHIELD +${ef.startGuard}`,
+          icon: ART_MANIFEST.stats.MHP,
+          color: '#f3e600',
+        },
       ];
     case 'bonusAllStatsPct':
       return [{ label: `ALL STATS +${ef.pct}%`, icon: ART_MANIFEST.stats.SKILL, color: '#00e5ff' }];
@@ -470,7 +474,13 @@ function getRelicBadges(relic: RelicDef): Array<{ label: string; icon?: string; 
     case 'bonusIntPct':
       return [{ label: `INT +${ef.pct}%`, icon: ART_MANIFEST.stats.INT, color: '#00e5ff' }];
     case 'onSwitchGuard':
-      return [{ label: `SWAP SHIELD +${ef.guardPct ?? ef.amount}`, icon: ART_MANIFEST.stats.MHP, color: '#f3e600' }];
+      return [
+        {
+          label: ef.guardPct ? `SWAP SHIELD +${ef.guardPct}%` : `SWAP SHIELD +${ef.amount}`,
+          icon: ART_MANIFEST.stats.MHP,
+          color: '#f3e600',
+        },
+      ];
     case 'onSwitchHaste':
       return [{ label: `SWAP SPEED +${ef.amount}`, icon: ART_MANIFEST.statuses.agiUp, color: '#22c55e' }];
     case 'goldBonusPct':
@@ -482,7 +492,13 @@ function getRelicBadges(relic: RelicDef): Array<{ label: string; icon?: string; 
     case 'curseAmp':
       return [{ label: `CURSE +${ef.bonus}`, icon: ART_MANIFEST.statuses.curse, color: '#c084fc' }];
     case 'turnStartGuard':
-      return [{ label: `TURN SHIELD +${ef.guardPct ?? ef.amount}`, icon: ART_MANIFEST.stats.MHP, color: '#f3e600' }];
+      return [
+        {
+          label: ef.guardPct ? `TURN SHIELD +${ef.guardPct}%` : `TURN SHIELD +${ef.amount}`,
+          icon: ART_MANIFEST.stats.MHP,
+          color: '#f3e600',
+        },
+      ];
     case 'turnStartSigil':
       return [{ label: `SIGIL +${ef.amount}`, icon: ART_MANIFEST.stats[ef.stats[0] ?? 'STR'], color: '#00e5ff' }];
     case 'sigilMastery':

@@ -1,13 +1,19 @@
-import { Suspense, lazy, useState } from 'react';
+import { type CSSProperties, Suspense, lazy, useState } from 'react';
 import { getPassiveById } from '../../game/AbilityCatalog';
 import { ART_MANIFEST, artUrl, chibiIdleUrl } from '../../game/ArtManifest';
 import { computeSquadResonance, getChibiById } from '../../game/ChibiCatalog';
-import { formatPowerNumber } from '../../game/EquipmentCatalog';
-import type { MetaSaveState, TowerDifficulty, TowerRunState } from '../../game/GameTypes';
+import {
+  computeSynergyBonuses,
+  formatPowerNumber,
+  getTowerGearSyncMultiplier,
+} from '../../game/EquipmentCatalog';
+import type { MetaSaveState, RelicDef, TowerDifficulty, TowerRunState } from '../../game/GameTypes';
 import { type AppLang, tr } from '../../game/I18n';
 import {
   computeMetaCombatPower,
+  computeMetaTeamStats,
   getArtifactForgeCost,
+  getEquippedGearItems,
   getSevenDayLoginStatus,
   hasClaimableCodexMilestone,
   hasClaimableDailyMission,
@@ -19,6 +25,7 @@ import {
   TOWER_PACT_CATALOG,
   computePactLootBonusPct,
   getThreatRank,
+  getTowerPactById,
 } from '../../game/TowerSystemsCatalog';
 import type { GameController, LobbyUiState, RosterStatFilter } from '../GameStore';
 import { BottomNav } from '../components/BottomNav';
@@ -46,6 +53,44 @@ const MissionsModal = lazy(() =>
 
 const LOADOUT_STAT_FILTERS: readonly RosterStatFilter[] = ['ALL', 'STR', 'AGI', 'INT', 'MHP'];
 
+type RelicVaultFilter = 'ALL' | 'COMBO' | 'GUARD' | 'SIGIL' | 'HEAL';
+const RELIC_VAULT_FILTERS: readonly RelicVaultFilter[] = ['ALL', 'COMBO', 'GUARD', 'SIGIL', 'HEAL'];
+
+function matchesRelicFilter(relic: RelicDef, filter: RelicVaultFilter): boolean {
+  if (filter === 'ALL') return true;
+  const k = relic.effect.kind;
+  if (filter === 'COMBO') {
+    return (
+      k === 'bonusStartAp' ||
+      k === 'bonusStrPct' ||
+      k === 'bonusAgiPct' ||
+      k === 'bonusIntPct' ||
+      k === 'bonusAllStatsPct' ||
+      k === 'onSwitchHaste' ||
+      k === 'buffMastery' ||
+      k === 'eotBuffEcho' ||
+      k === 'bleedAmp' ||
+      k === 'curseAmp' ||
+      (relic.effect.kind === 'bonusMhpPct' && Boolean(relic.effect.extraCombo)) ||
+      (relic.effect.kind === 'onSwitchGuard' && Boolean(relic.effect.extraSwitchCombo))
+    );
+  }
+  if (filter === 'GUARD') {
+    return (
+      k === 'bonusStartGuard' ||
+      k === 'bonusMhpPct' ||
+      k === 'bonusMhpAndGuard' ||
+      k === 'onSwitchGuard' ||
+      k === 'turnStartGuard' ||
+      k === 'protectiveHeal'
+    );
+  }
+  if (filter === 'SIGIL') {
+    return k === 'turnStartSigil' || k === 'sigilMastery';
+  }
+  return k === 'onKillHealPct' || k === 'offensiveHeal' || k === 'protectiveHeal';
+}
+
 /** Measured exact inner recessed cavity bounds (top/height %) for the 4 slots in sortie-floor-rail.webp (86×360). */
 const FLOOR_RAIL_SLOT_BOUNDS: readonly { top: string; height: string }[] = [
   { top: '10.2%', height: '16.2%' },
@@ -70,8 +115,9 @@ export function TowerLobbyScreen({
   controller,
 }: TowerLobbyScreenProps) {
   const [statFilter, setStatFilter] = useState<RosterStatFilter>('ALL');
+  const [relicFilter, setRelicFilter] = useState<RelicVaultFilter>('ALL');
+  const [sortieSummaryOpen, setSortieSummaryOpen] = useState(false);
   const [stageMenuSlot, setStageMenuSlot] = useState<0 | 1 | 2 | null>(null);
-  const [showPactDetails, setShowPactDetails] = useState(false);
   const [leadPassiveExpanded, setLeadPassiveExpanded] = useState(false);
   const [presetCodeOpen, setPresetCodeOpen] = useState(false);
   const [presetCodeInput, setPresetCodeInput] = useState('');
@@ -114,6 +160,14 @@ export function TowerLobbyScreen({
   const activePacts = lobbyUi.selectedPacts ?? [];
   const pactLootBonus = computePactLootBonusPct(activePacts);
   const threatRank = getThreatRank(activePacts.length);
+  const teamStats = computeMetaTeamStats(save);
+  const gearSynergies = computeSynergyBonuses(getEquippedGearItems(save));
+  const activeGearSynergies = gearSynergies.filter((s) => s.tier > 0);
+  const gearSyncPct =
+    activeDiff === 'nightmare' ? 100 : Math.round(getTowerGearSyncMultiplier(activeCp, activeDiff) * 100);
+  const filteredArtifactIds = save.unlockedArtifactIds.filter((rid) =>
+    matchesRelicFilter(getRelicById(rid), relicFilter),
+  );
   const loginStatus = getSevenDayLoginStatus(save);
 
   const deploySubLabel =
@@ -744,7 +798,7 @@ export function TowerLobbyScreen({
           )}
 
           {/* TOP FLOATING GAME HUD (No Web Form Boxes!) */}
-          <div className="sortie-stage-top-scrim relative z-20 flex shrink-0 flex-col gap-1.5 px-2 pt-2 pb-2 desktop:mx-auto desktop:w-full desktop:max-w-[720px] desktop:px-4">
+          <div className="sortie-stage-top-scrim relative z-20 flex shrink-0 flex-col gap-1.5 px-2 pt-2 pb-1.5 desktop:mx-auto desktop:w-full desktop:max-w-[1160px] desktop:px-4">
             {/* Row 1: Illustrated Close/Back + Title Slash + CP | 1-Tap P1/P2/P3 Presets */}
             <div className="flex items-center justify-between gap-1.5">
               <div className="relative flex min-w-0 items-center gap-1.5">
@@ -863,28 +917,22 @@ export function TowerLobbyScreen({
               </div>
             )}
 
-            {/* Row 2: Illustrated Difficulty Plates (NORMAL / NIGHTMARE) + Live Threat Status Pill */}
-            <div className="flex items-center gap-1.5">
+            {/* Row 2: Crisp Vector Difficulty Plates (NORMAL / NIGHTMARE) + Live Threat Status Pill */}
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 aria-pressed={activeDiff === 'normal'}
                 onClick={() => controller.selectDifficulty('normal')}
-                className={`relative flex h-[28px] flex-1 items-center justify-center gap-1 px-2 transition active:scale-95 ${
+                className={`sortie-diff-plate sortie-diff-normal h-[28px] flex-1 px-3 ${
                   activeDiff === 'normal'
-                    ? 'brightness-110 drop-shadow-[0_0_8px_rgba(0,229,255,0.6)]'
-                    : 'opacity-50 grayscale-[35%] hover:opacity-85'
+                    ? 'sortie-diff-normal-active opacity-100'
+                    : 'opacity-72 hover:opacity-95'
                 }`}
               >
-                <img
-                  src={artUrl(ART_MANIFEST.uiKit.loadoutDiffNormal)}
-                  alt=""
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 h-full w-full object-fill"
-                />
-                <span className="ns-font-comic relative z-10 text-[10px] leading-none text-white uppercase">
+                <span className="ns-font-comic relative z-10 text-[10.5px] leading-none tracking-wide text-white uppercase drop-shadow-[0_1.5px_0_#050608]">
                   NORMAL
                 </span>
-                <span className="ctr-font-mono relative z-10 text-[7.5px] font-black leading-none text-[#00e5ff]">
+                <span className="ctr-font-mono relative z-10 border border-[#00e5ff]/45 bg-[#00e5ff]/15 px-1.5 py-[2px] text-[7.8px] font-black leading-none text-[#00e5ff]">
                   B{save.bestFloor}F
                 </span>
               </button>
@@ -899,24 +947,18 @@ export function TowerLobbyScreen({
                     : 'Clear B120F to unlock Nightmare'
                 }
                 onClick={() => controller.selectDifficulty('nightmare')}
-                className={`relative flex h-[28px] flex-1 items-center justify-center gap-1 px-2 transition active:scale-95 ${
+                className={`sortie-diff-plate sortie-diff-nightmare h-[28px] flex-1 px-3 ${
                   !nmUnlocked
-                    ? 'opacity-45 grayscale-[45%]'
+                    ? 'cursor-not-allowed opacity-55'
                     : activeDiff === 'nightmare'
-                      ? 'brightness-115 drop-shadow-[0_0_9px_rgba(255,30,90,0.7)]'
-                      : 'opacity-65 hover:opacity-95'
+                      ? 'sortie-diff-nightmare-active opacity-100'
+                      : 'opacity-72 hover:opacity-95'
                 }`}
               >
-                <img
-                  src={artUrl(ART_MANIFEST.uiKit.loadoutDiffNightmare)}
-                  alt=""
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 h-full w-full object-fill"
-                />
-                <span className="ns-font-comic relative z-10 text-[9.5px] leading-none text-[#ff4d7d] uppercase">
+                <span className="ns-font-comic relative z-10 text-[10.5px] leading-none tracking-wide text-[#ff5d8f] uppercase drop-shadow-[0_1.5px_0_#050608]">
                   NIGHTMARE
                 </span>
-                <span className="ctr-font-mono relative z-10 text-[7.5px] font-black leading-none text-rose-100">
+                <span className="ctr-font-mono relative z-10 border border-[#ff1e5a]/50 bg-[#ff1e5a]/20 px-1.5 py-[2px] text-[7.8px] font-black leading-none text-rose-100">
                   {nmUnlocked
                     ? (save.nightmareBestFloor ?? 0) > 0
                       ? `B${save.nightmareBestFloor}F`
@@ -941,62 +983,172 @@ export function TowerLobbyScreen({
                 </span>
               </button>
             </div>
+
+            {/* Row 3 (Mobile Only — Desktop docks full Loadout Intel directly on Upper Stage Right Wing!) */}
+            <div className="relative desktop:hidden">
+              <button
+                type="button"
+                aria-expanded={sortieSummaryOpen}
+                onClick={() => setSortieSummaryOpen((v) => !v)}
+                className="flex w-full items-center justify-between gap-1.5 border border-white/25 bg-[#080c15]/88 px-2 py-[3px] text-left shadow-[2px_2px_0_#050608] transition hover:border-[#00e5ff]"
+              >
+                <div className="ctr-font-mono flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-[7.2px] font-black uppercase">
+                  <span className="text-emerald-300">HP {teamStats.maxHp.toLocaleString()}</span>
+                  <span className="text-[#ff4d7d]">STR {teamStats.str}</span>
+                  <span className="text-emerald-400">AGI {teamStats.agi}</span>
+                  <span className="text-[#00e5ff]">INT {teamStats.int}</span>
+                  {activeGearSynergies.length > 0 && (
+                    <span className="hidden truncate border border-[#f3e600]/45 bg-[#f3e600]/12 px-1 text-[#f3e600] desktop:inline-block">
+                      {activeGearSynergies.map((s) => `${s.tier}pc ${s.trait.toUpperCase()}`).join(' · ')}
+                    </span>
+                  )}
+                </div>
+                <span className="ctr-font-mono shrink-0 text-[7px] font-black text-[#f3e600] uppercase">
+                  {tr(lang, 'BUILD', 'RAKITAN')} {sortieSummaryOpen ? '▲' : '▼'}
+                </span>
+              </button>
+
+              {sortieSummaryOpen && (
+                <div className="jm-pop-in absolute inset-x-0 top-full z-40 mt-1 space-y-1.5 border-2 border-[#00e5ff] bg-[#080c15]/96 p-2.5 text-[8px] shadow-[4px_4px_0_#050608]">
+                  <div className="flex items-center justify-between border-b border-white/15 pb-1">
+                    <span className="ctr-font-mono text-[8px] font-black tracking-wider text-[#00e5ff] uppercase">
+                      {tr(lang, 'PRE-SORTIE LOADOUT INTEL', 'INTEL LOADOUT PRA-TERJUN')}
+                    </span>
+                    <span className="ctr-font-mono text-[7.5px] font-black text-[#f3e600]">
+                      GEAR SYNC {gearSyncPct}% · {activeDiff.toUpperCase()} B{activeCp}F
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1 text-center">
+                    <div className="border border-white/15 bg-black/45 px-1.5 py-1">
+                      <div className="ctr-font-mono text-[6.5px] text-slate-400">MAX HP</div>
+                      <div className="ctr-font-mono text-[8.5px] font-black text-emerald-300">
+                        {teamStats.maxHp.toLocaleString()}
+                      </div>
+                    </div>
+                    <div className="border border-white/15 bg-black/45 px-1.5 py-1">
+                      <div className="ctr-font-mono text-[6.5px] text-slate-400">STR</div>
+                      <div className="ctr-font-mono text-[8.5px] font-black text-[#ff4d7d]">{teamStats.str}</div>
+                    </div>
+                    <div className="border border-white/15 bg-black/45 px-1.5 py-1">
+                      <div className="ctr-font-mono text-[6.5px] text-slate-400">AGI</div>
+                      <div className="ctr-font-mono text-[8.5px] font-black text-emerald-400">{teamStats.agi}</div>
+                    </div>
+                    <div className="border border-white/15 bg-black/45 px-1.5 py-1">
+                      <div className="ctr-font-mono text-[6.5px] text-slate-400">INT</div>
+                      <div className="ctr-font-mono text-[8.5px] font-black text-[#00e5ff]">{teamStats.int}</div>
+                    </div>
+                  </div>
+                  <div className="space-y-0.5 text-[7.8px] leading-snug text-slate-200">
+                    <div>
+                      <span className="ctr-font-mono font-black text-[#f3e600]">RESONANCE:</span>{' '}
+                      {squadResonance.archetypeLabel}
+                      {squadResonance.traitResonance ? ` · ${squadResonance.traitResonance.label}` : ''}
+                    </div>
+                    <div>
+                      <span className="ctr-font-mono font-black text-[#00e5ff]">GEAR SETS:</span>{' '}
+                      {activeGearSynergies.length > 0
+                        ? activeGearSynergies.map((s) => s.label).join(' | ')
+                        : 'No active 2pc/4pc/6pc set'}
+                    </div>
+                    <div>
+                      <span className="ctr-font-mono font-black text-emerald-300">ARTIFACT:</span>{' '}
+                      {equippedArtifact ? `${equippedArtifact.name} (${equippedArtifact.description})` : 'None'}
+                    </div>
+                    <div>
+                      <span className="ctr-font-mono font-black text-rose-300">PACTS ({activePacts.length}):</span>{' '}
+                      {activePacts.length > 0
+                        ? `${activePacts.map((pid) => getTowerPactById(pid).name).join(', ')} (+${pactLootBonus}% Loot)`
+                        : 'None (Standard +0% Loot)'}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* UPPER LIVE STAGE AREA (~45% height — Megatower Rooftop + 3 Chibis / Hologram / Threat Radar!) */}
-          <div className="relative z-10 flex min-h-0 flex-1 flex-col justify-end desktop:mx-auto desktop:w-full desktop:max-w-[440px]">
-            {/* LEFT FLOATING ILLUSTRATED TOWER FLOOR ELEVATOR RAIL (sortie-floor-rail.webp) */}
-            <div
-              role="group"
-              aria-label="Tower Drop Floor Selector"
-              className="pointer-events-auto absolute top-[41%] left-1 z-30 h-[204px] w-[68px] -translate-y-1/2"
-            >
-              <img
-                src={artUrl(ART_MANIFEST.uiKit.sortieFloorRail)}
-                alt=""
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 h-full w-full object-fill drop-shadow-[0_4px_10px_rgba(0,0,0,0.92)]"
-              />
-              {/* 4 Floor Slots Top->Bottom: B100, B50, B10, B1 — pixel-locked inside each metallic cavity (x: 35.5%..78.5%) */}
-              {[...CHECKPOINT_FLOORS].reverse().map((cp, idx) => {
-                const unlocked = cp === 1 || activeDiffBestFloor >= cp;
-                const selected = activeCp === cp;
-                const bounds = FLOOR_RAIL_SLOT_BOUNDS[idx];
-                return (
-                  <button
-                    key={cp}
-                    type="button"
-                    disabled={!unlocked}
-                    aria-pressed={selected}
-                    aria-label={
-                      unlocked
-                        ? `Start ${activeDiff === 'nightmare' ? 'Nightmare' : 'Normal'} Tower at B${cp}F`
-                        : `Reach ${activeDiff === 'nightmare' ? 'Nightmare ' : ''}B${cp}F to unlock checkpoint`
-                    }
-                    onClick={() => controller.selectCheckpoint(cp)}
-                    style={{ top: bounds.top, height: bounds.height }}
-                    className={`ctr-font-mono absolute right-[21.5%] left-[35.5%] flex flex-col items-center justify-center rounded-[2px] text-[8.5px] font-black leading-none tracking-tight transition active:scale-92 ${
-                      selected
-                        ? activeDiff === 'nightmare'
-                          ? 'bg-[#ff1e5a] text-white shadow-[0_0_8px_rgba(255,30,90,0.85)]'
-                          : 'bg-[#f3e600] text-[#070709] shadow-[0_0_8px_rgba(243,230,0,0.8)]'
-                        : unlocked
-                          ? 'border border-[#00e5ff]/35 bg-[#122036]/85 text-slate-100 hover:border-[#00e5ff]/80 hover:bg-[#1a2d4c]'
-                          : 'cursor-not-allowed bg-transparent text-slate-500/85'
-                    }`}
-                  >
-                    <span>B{cp}</span>
-                    {!unlocked && <span className="mt-0.5 text-[6px] opacity-85">🔒</span>}
-                  </button>
-                );
-              })}
+          {/* UPPER LIVE STAGE AREA — Mobile Stacked | Desktop 3-Zone Widescreen (Floor Intel | Wide 3-Chibi Stage | Loadout Intel) */}
+          <div className="relative z-10 flex min-h-0 flex-1 flex-col justify-end desktop:mx-auto desktop:grid desktop:w-full desktop:max-w-[1160px] desktop:grid-cols-[204px_minmax(0,1fr)_236px] desktop:items-center desktop:gap-3 desktop:px-4">
+            {/* LEFT WING (Desktop): Floor Elevator Rail + Checkpoint Rules Card | Mobile: Floating Rail */}
+            <div className="pointer-events-none desktop:pointer-events-auto desktop:col-start-1 desktop:flex desktop:items-center desktop:gap-2">
+              <div
+                role="group"
+                aria-label="Tower Drop Floor Selector"
+                className="pointer-events-auto absolute top-[41%] left-1 z-30 h-[204px] w-[68px] -translate-y-1/2 desktop:static desktop:h-[214px] desktop:w-[70px] desktop:shrink-0 desktop:translate-y-0"
+              >
+                <img
+                  src={artUrl(ART_MANIFEST.uiKit.sortieFloorRail)}
+                  alt=""
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full object-fill drop-shadow-[0_4px_10px_rgba(0,0,0,0.92)]"
+                />
+                {/* 4 Floor Slots Top->Bottom: B100, B50, B10, B1 — pixel-locked inside each metallic cavity (x: 35.5%..78.5%) */}
+                {[...CHECKPOINT_FLOORS].reverse().map((cp, idx) => {
+                  const unlocked = cp === 1 || activeDiffBestFloor >= cp;
+                  const selected = activeCp === cp;
+                  const bounds = FLOOR_RAIL_SLOT_BOUNDS[idx];
+                  return (
+                    <button
+                      key={cp}
+                      type="button"
+                      disabled={!unlocked}
+                      aria-pressed={selected}
+                      aria-label={
+                        unlocked
+                          ? `Start ${activeDiff === 'nightmare' ? 'Nightmare' : 'Normal'} Tower at B${cp}F`
+                          : `Reach ${activeDiff === 'nightmare' ? 'Nightmare ' : ''}B${cp}F to unlock checkpoint`
+                      }
+                      onClick={() => controller.selectCheckpoint(cp)}
+                      style={{ top: bounds.top, height: bounds.height }}
+                      className={`ctr-font-mono absolute right-[21.5%] left-[35.5%] flex flex-col items-center justify-center rounded-[2px] text-[8.5px] font-black leading-none tracking-tight transition active:scale-92 ${
+                        selected
+                          ? activeDiff === 'nightmare'
+                            ? 'bg-[#ff1e5a] text-white shadow-[0_0_8px_rgba(255,30,90,0.85)]'
+                            : 'bg-[#f3e600] text-[#070709] shadow-[0_0_8px_rgba(243,230,0,0.8)]'
+                          : unlocked
+                            ? 'border border-[#00e5ff]/35 bg-[#122036]/85 text-slate-100 hover:border-[#00e5ff]/80 hover:bg-[#1a2d4c]'
+                            : 'cursor-not-allowed bg-transparent text-slate-500/85'
+                      }`}
+                    >
+                      <span>B{cp}</span>
+                      {!unlocked && <span className="mt-0.5 text-[6px] opacity-85">🔒</span>}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Left Checkpoint & Sector Modifiers Intel Card */}
+              <div
+                className={`hidden min-w-0 flex-1 flex-col gap-1.5 border bg-[#080c15]/88 p-2 shadow-[3px_3px_0_#050608] desktop:flex ${
+                  activeDiff === 'nightmare' ? 'border-[#ff1e5a]/70' : 'border-[#00e5ff]/55'
+                }`}
+              >
+                <div className="ctr-font-mono text-[7.2px] font-black tracking-wider text-slate-400 uppercase">
+                  DROP SECTOR
+                </div>
+                <div
+                  className={`ns-font-comic text-[15px] leading-none uppercase ${
+                    activeDiff === 'nightmare' ? 'text-[#ff4d7d]' : 'text-[#00e5ff]'
+                  }`}
+                >
+                  {activeDiff === 'nightmare' ? `NM B${activeCp}F` : `B${activeCp}F`}
+                </div>
+                <div className="ctr-font-mono border-t border-white/15 pt-1 text-[7px] leading-snug font-bold text-slate-200">
+                  <div>SYNC: <span className="text-[#f3e600]">{gearSyncPct}%</span></div>
+                  <div>
+                    {activeDiff === 'nightmare'
+                      ? '5.5× HP · 1.9× ATK · 2× LOOT'
+                      : '1.0× SCALE · STANDARD'}
+                  </div>
+                </div>
+              </div>
             </div>
 
-            {/* DYNAMIC STAGE SHOWCASE */}
+            {/* CENTER STAGE SHOWCASE (Wide 440px Chibi Hitboxes / Hologram / Threat Radar) */}
+            <div className="relative flex min-h-0 flex-1 flex-col justify-end desktop:col-start-2 desktop:h-full">
             {lobbyUi.newRunTab === 'roster' ? (
               <div className="relative flex min-h-0 flex-1 flex-col justify-end">
                 {/* 3 Direct Interactive Live-Stage Chibi Tap Hitboxes — Badges strictly ABOVE tallest Chibi heads/halos */}
-                <div className="mt-auto ml-[70px] mr-1 grid h-[206px] shrink-0 grid-cols-[1fr_1.18fr_1fr] items-end gap-0.5 px-0.5">
+                <div className="mt-auto ml-[70px] mr-1 grid h-[206px] shrink-0 grid-cols-[1fr_1.18fr_1fr] items-end gap-0.5 px-0.5 desktop:mx-auto desktop:h-[220px] desktop:w-[440px]">
                   {([1, 0, 2] as const).map((slotIdx) => {
                     const cid = save.teamIds[slotIdx];
                     const cDef = getChibiById(cid);
@@ -1010,7 +1162,7 @@ export function TowerLobbyScreen({
                         aria-label={`Select Slot ${slotIdx + 1} (${isLead ? 'Lead' : 'Sub'}): ${cDef.name}`}
                         onClick={() => controller.selectSlot(slotIdx)}
                         className={`group relative flex h-full w-full flex-col items-center justify-between pb-0.5 focus-visible:outline-2 focus-visible:outline-[#f3e600] ${
-                          isLead ? 'pt-0' : 'pt-5'
+                          isLead ? 'pt-0 desktop:pt-1' : 'pt-5 desktop:pt-6'
                         }`}
                       >
                         {/* Floating Slot Tag & Bouncing Yellow Target Pointer cleanly above Head/Halo */}
@@ -1051,7 +1203,7 @@ export function TowerLobbyScreen({
                 </div>
 
                 {/* Full-Width Centered Lead Passive & Resonance Ribbon (clean separation above Deck Tabs!) */}
-                <div className="relative mx-2 mt-1.5 mb-2">
+                <div className="relative mx-2 mt-1.5 mb-2 desktop:mx-auto desktop:w-full desktop:max-w-[560px]">
                   <button
                     type="button"
                     aria-expanded={leadPassiveExpanded}
@@ -1099,7 +1251,7 @@ export function TowerLobbyScreen({
               </div>
             ) : lobbyUi.newRunTab === 'artifact' ? (
               /* LIVE STAGE ARTIFACT SHOWCASE */
-              <div className="relative ml-[66px] mr-2 flex min-h-0 flex-1 flex-col items-center justify-center gap-2 pb-2">
+              <div className="relative ml-[66px] mr-2 flex min-h-0 flex-1 flex-col items-center justify-center gap-2 pb-2 desktop:mx-auto">
                 <div className="relative flex h-[74px] w-[140px] shrink-0 items-center justify-center">
                   <div className="sortie-holo-float flex h-[60px] w-[60px] items-center justify-center">
                     {equippedArtifact ? (
@@ -1173,7 +1325,7 @@ export function TowerLobbyScreen({
               </div>
             ) : (
               /* LIVE STAGE ARKNIGHTS CC HAZARD THREAT RADAR SHOWCASE */
-              <div className="relative ml-[66px] mr-2 flex min-h-0 flex-1 flex-col items-center justify-center gap-2 pb-2">
+              <div className="relative ml-[66px] mr-2 flex min-h-0 flex-1 flex-col items-center justify-center gap-2 pb-2 desktop:mx-auto">
                 <div className="flex flex-col items-center">
                   <span
                     className="ctr-font-mono -skew-x-12 border-2 border-black px-3 py-0.5 text-[10px] font-black tracking-[0.16em] text-[#070709] uppercase shadow-[3px_3px_0_#000]"
@@ -1230,24 +1382,9 @@ export function TowerLobbyScreen({
                     })}
                   </div>
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                      <span className="ctr-font-mono text-[8px] font-black text-slate-200 uppercase drop-shadow-[0_1px_2px_#000]">
-                        PACTS {activePacts.length}/{TOWER_PACT_CATALOG.length}
-                      </span>
-                      <button
-                        type="button"
-                        aria-expanded={showPactDetails}
-                        aria-label="Toggle Pact Descriptions"
-                        onClick={() => setShowPactDetails((v) => !v)}
-                        className={`ctr-font-mono inline-flex h-[16px] w-[17px] items-center justify-center border text-[8px] leading-none font-black transition active:scale-95 ${
-                          showPactDetails
-                            ? 'border-[#070709] bg-[#f3e600] text-[#070709]'
-                            : 'border-white/45 bg-[#090c14]/90 text-[#00e5ff] hover:border-[#00e5ff]'
-                        }`}
-                      >
-                        i
-                      </button>
-                    </div>
+                    <span className="ctr-font-mono text-[8px] font-black text-slate-200 uppercase drop-shadow-[0_1px_2px_#000]">
+                      PACTS {activePacts.length}/{TOWER_PACT_CATALOG.length}
+                    </span>
                     {activePacts.length > 0 && (
                       <button
                         type="button"
@@ -1261,15 +1398,68 @@ export function TowerLobbyScreen({
                 </div>
               </div>
             )}
+            </div>
+
+            {/* RIGHT WING (Desktop Only): Always-Visible Pre-Sortie Loadout Intel Card */}
+            <aside
+              aria-label="Loadout Intel"
+              className="hidden flex-col gap-1.5 border border-[#00e5ff]/60 bg-[#080c15]/90 p-2.5 shadow-[3px_3px_0_#050608] desktop:col-start-3 desktop:flex"
+            >
+              <div className="flex items-center justify-between border-b border-white/15 pb-1">
+                <span className="ctr-font-mono text-[7.8px] font-black tracking-wider text-[#00e5ff] uppercase">
+                  LOADOUT INTEL
+                </span>
+                <span className="ctr-font-mono text-[7px] font-black text-[#f3e600]">
+                  {activePacts.length > 0 ? `+${pactLootBonus}% LOOT` : 'STANDARD'}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1 text-center">
+                <div className="border border-white/15 bg-black/45 px-1 py-1">
+                  <div className="ctr-font-mono text-[6px] text-slate-400">HP</div>
+                  <div className="ctr-font-mono text-[8px] font-black text-emerald-300">
+                    {teamStats.maxHp.toLocaleString()}
+                  </div>
+                </div>
+                <div className="border border-white/15 bg-black/45 px-1 py-1">
+                  <div className="ctr-font-mono text-[6px] text-slate-400">STR</div>
+                  <div className="ctr-font-mono text-[8px] font-black text-[#ff4d7d]">{teamStats.str}</div>
+                </div>
+                <div className="border border-white/15 bg-black/45 px-1 py-1">
+                  <div className="ctr-font-mono text-[6px] text-slate-400">AGI</div>
+                  <div className="ctr-font-mono text-[8px] font-black text-emerald-400">{teamStats.agi}</div>
+                </div>
+                <div className="border border-white/15 bg-black/45 px-1 py-1">
+                  <div className="ctr-font-mono text-[6px] text-slate-400">INT</div>
+                  <div className="ctr-font-mono text-[8px] font-black text-[#00e5ff]">{teamStats.int}</div>
+                </div>
+              </div>
+              <div className="space-y-0.5 text-[7.3px] leading-[1.32] text-slate-200">
+                <div className="truncate">
+                  <span className="ctr-font-mono font-black text-[#f3e600]">RES:</span>{' '}
+                  {squadResonance.archetypeLabel}
+                  {squadResonance.traitResonance ? ` · ${squadResonance.traitResonance.label}` : ''}
+                </div>
+                <div className="truncate">
+                  <span className="ctr-font-mono font-black text-[#00e5ff]">SET:</span>{' '}
+                  {activeGearSynergies.length > 0
+                    ? activeGearSynergies.map((s) => `${s.tier}pc ${s.trait.toUpperCase()}`).join(' · ')
+                    : 'None'}
+                </div>
+                <div className="truncate">
+                  <span className="ctr-font-mono font-black text-emerald-300">RELIC:</span>{' '}
+                  {equippedArtifact ? equippedArtifact.name : 'None'}
+                </div>
+              </div>
+            </aside>
           </div>
 
           {/* LOWER HALF: COMPACT ILLUSTRATED ARMORED CONSOLE DECK (sortie-deck-frame.webp) */}
-          <div className="relative z-20 flex h-[48%] min-h-[322px] max-h-[416px] shrink-0 flex-col px-1 pb-1 desktop:mx-auto desktop:w-full desktop:max-w-[780px] desktop:px-4 desktop:pb-2">
+          <div className="relative z-20 flex h-[48%] min-h-[322px] max-h-[416px] shrink-0 flex-col px-1 pb-1 desktop:mx-auto desktop:h-[50%] desktop:max-h-[364px] desktop:w-full desktop:max-w-[1160px] desktop:px-4 desktop:pb-2">
             {/* Overlapping 3 Illustrated Comic Tabs protruding above the Console Deck */}
             <div
               role="tablist"
               aria-label="Loadout Sections"
-              className="relative z-30 -mb-[12px] grid shrink-0 grid-cols-3 gap-1.5 px-3"
+              className="relative z-30 -mb-[12px] grid shrink-0 grid-cols-3 gap-1.5 px-3 desktop:mx-auto desktop:w-full desktop:max-w-[740px]"
             >
               <button
                 type="button"
@@ -1361,7 +1551,7 @@ export function TowerLobbyScreen({
             </div>
 
             {/* 9-Sliced Illustrated Armored Console Frame (sortie-deck-frame.webp) */}
-            <div className="relative flex min-h-0 flex-1 flex-col px-4 pt-[26px] pb-2.5">
+            <div className="relative flex min-h-0 flex-1 flex-col px-4 pt-[26px] pb-2.5 desktop:pt-[22px] desktop:pb-2">
               <div
                 aria-hidden="true"
                 className="sortie-deck-9slice pointer-events-none absolute inset-0"
@@ -1411,8 +1601,8 @@ export function TowerLobbyScreen({
                       </span>
                     </div>
 
-                    {/* 4-Column Mobile / 5-Column Desktop Illustrated Comic Roster Cards */}
-                    <div className="ctr-scroll-region grid min-h-0 flex-1 auto-rows-max content-start grid-cols-4 gap-1.5 overflow-y-auto pr-0.5 desktop:grid-cols-5 desktop:gap-2">
+                    {/* 4-Column Mobile / 8-Column Desktop Illustrated Comic Roster Cards */}
+                    <div className="ctr-scroll-region grid min-h-0 flex-1 auto-rows-max content-start grid-cols-4 gap-1.5 overflow-y-auto pr-0.5 desktop:grid-cols-8 desktop:gap-2">
                       {filteredRosterIds.length > 0 ? (
                         filteredRosterIds.map((id) => {
                           const cDef = getChibiById(id);
@@ -1451,7 +1641,13 @@ export function TowerLobbyScreen({
                               <div
                                 aria-hidden="true"
                                 className={`pointer-events-none absolute inset-x-[6%] top-[5.5%] bottom-[17.5%] z-[5] ${theme.foilClass}`}
-                                style={{ background: theme.innerBg }}
+                                style={{
+                                  background: theme.innerBg,
+                                  maskImage:
+                                    'linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%)',
+                                  WebkitMaskImage:
+                                    'linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%)',
+                                }}
                               />
 
                               <div className="pointer-events-none relative z-10 flex w-full items-center justify-between px-[8%] pt-[7%]">
@@ -1514,7 +1710,7 @@ export function TowerLobbyScreen({
                           );
                         })
                       ) : (
-                        <div className="ctr-font-mono col-span-4 py-6 text-center text-[9px] text-slate-400">
+                        <div className="ctr-font-mono col-span-4 py-6 text-center text-[9px] text-slate-400 desktop:col-span-8">
                           NO OWNED {statFilter} AGENTS
                         </div>
                       )}
@@ -1522,30 +1718,59 @@ export function TowerLobbyScreen({
                   </>
                 ) : lobbyUi.newRunTab === 'artifact' ? (
                   <>
-                    {/* Vault Header Strip cleanly inset inside angled deck shoulders */}
-                    <div className="flex shrink-0 items-center justify-between gap-2 px-2.5">
-                      <span className="ctr-font-mono text-[8px] font-black tracking-wider text-[#00e5ff] uppercase">
-                        RELIC VAULT ({save.unlockedArtifactIds.length}/{RELIC_CATALOG.length})
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => controller.equipArtifact(null)}
-                        className={`ctr-font-mono -skew-x-10 border px-2 py-[2px] text-[7.2px] font-black uppercase transition active:scale-95 ${
-                          save.equippedArtifactId === null
-                            ? 'border-black bg-[#f3e600] text-[#070709]'
-                            : 'border-white/35 bg-[#121826] text-slate-200 hover:border-white/75'
-                        }`}
-                      >
-                        <span className="inline-block skew-x-10">
-                          {save.equippedArtifactId === null ? 'NONE ACTIVE' : 'UNEQUIP'}
-                        </span>
-                      </button>
+                    {/* Vault Header + Filter Strip cleanly inset inside angled deck shoulders */}
+                    <div className="flex shrink-0 flex-col gap-1 px-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="ctr-font-mono text-[8px] font-black tracking-wider text-[#00e5ff] uppercase">
+                            RELIC VAULT ({filteredArtifactIds.length}/{RELIC_CATALOG.length})
+                          </span>
+                          {equippedArtifact && (
+                            <span className="ctr-font-mono hidden truncate border border-[#00e5ff]/45 bg-[#00e5ff]/12 px-1.5 py-[2px] text-[7px] font-black text-[#00e5ff] uppercase desktop:inline-block">
+                              {equippedArtifact.name}
+                            </span>
+                          )}
+                        </div>
+                        {save.equippedArtifactId !== null ? (
+                          <button
+                            type="button"
+                            onClick={() => controller.equipArtifact(null)}
+                            className="ctr-font-mono -skew-x-10 border border-white/45 bg-[#121826] px-2 py-[3px] text-[7.2px] font-black text-slate-100 uppercase transition hover:border-[#f3e600] hover:text-[#f3e600] active:scale-95"
+                          >
+                            <span className="inline-block skew-x-10">UNEQUIP</span>
+                          </button>
+                        ) : (
+                          <span className="ctr-font-mono -skew-x-10 border border-white/20 bg-[#0b101b]/80 px-2 py-[3px] text-[7px] font-black text-slate-400 uppercase">
+                            <span className="inline-block skew-x-10">NONE ACTIVE</span>
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-5 gap-1">
+                        {RELIC_VAULT_FILTERS.map((rf) => {
+                          const active = relicFilter === rf;
+                          return (
+                            <button
+                              key={rf}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => setRelicFilter(rf)}
+                              className={`ctr-font-mono inline-flex h-[20px] -skew-x-10 items-center justify-center border text-[7px] font-black leading-none transition active:scale-95 ${
+                                active
+                                  ? 'border-black bg-[#00e5ff] text-[#070709] shadow-[1.5px_1.5px_0_#000]'
+                                  : 'border-white/25 bg-[#101624]/90 text-slate-200 hover:border-white/65'
+                              }`}
+                            >
+                              <span className="skew-x-10">{rf}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
 
-                    {/* 2-Column Illustrated Relic Chips (sortie-pact-chip.webp) */}
-                    <div className="ctr-scroll-region grid min-h-0 flex-1 auto-rows-max content-start grid-cols-2 gap-1.5 overflow-y-auto pr-0.5">
-                      {save.unlockedArtifactIds.length > 0 ? (
-                        save.unlockedArtifactIds.map((rid) => {
+                    {/* Responsive Neo-Shibuya Tactical Relic Cards (2-col mobile / 4-col desktop) */}
+                    <div className="ctr-scroll-region grid min-h-0 flex-1 auto-rows-max content-start grid-cols-2 gap-1.5 overflow-y-auto pr-0.5 desktop:grid-cols-4 desktop:gap-2">
+                      {filteredArtifactIds.length > 0 ? (
+                        filteredArtifactIds.map((rid) => {
                           const r = getRelicById(rid);
                           const isEq = save.equippedArtifactId === rid;
                           const rCls = rarityTileClasses(r.rarity);
@@ -1553,29 +1778,26 @@ export function TowerLobbyScreen({
                             <button
                               key={rid}
                               type="button"
-                              onClick={() => controller.equipArtifact(rid)}
-                              className={`relative flex min-h-[88px] flex-col justify-between gap-1 pt-[12px] pr-[12px] pb-[12px] pl-[22px] text-left transition active:scale-[0.97] ${
-                                isEq ? 'sortie-chip-active-cyan' : 'opacity-92 hover:brightness-110'
+                              aria-pressed={isEq}
+                              onClick={() => controller.equipArtifact(isEq ? null : rid)}
+                              className={`sortie-tactical-card flex flex-col justify-start gap-1.5 p-2 pl-2.5 text-left ${
+                                isEq ? 'sortie-tactical-card-cyan' : 'opacity-92 hover:opacity-100'
                               }`}
+                              style={
+                                !isEq
+                                  ? ({
+                                      '--sortie-card-stripe': r.bossOnly
+                                        ? '#ff1e5a'
+                                        : r.rarity >= 3
+                                          ? '#00e5ff'
+                                          : '#94a3b8',
+                                    } as CSSProperties)
+                                  : undefined
+                              }
                             >
-                              <img
-                                src={artUrl(ART_MANIFEST.uiKit.sortiePactChip)}
-                                alt=""
-                                aria-hidden="true"
-                                className="pointer-events-none absolute inset-0 h-full w-full object-fill"
-                              />
-                              {isEq && (
+                              <div className="relative z-10 flex items-center gap-1.5 pr-1">
                                 <div
-                                  aria-hidden="true"
-                                  className="pointer-events-none absolute inset-y-[10%] right-[5.5%] left-[10%] z-[2] bg-[#00e5ff]/12"
-                                  style={{
-                                    clipPath: 'polygon(0 0, 88% 0, 100% 24%, 100% 100%, 0 100%)',
-                                  }}
-                                />
-                              )}
-                              <div className="relative z-10 flex items-center gap-1.5 pr-[12px]">
-                                <div
-                                  className={`flex h-7 w-7 shrink-0 items-center justify-center border ${rCls.border} bg-black/75`}
+                                  className={`flex h-7 w-7 shrink-0 items-center justify-center border ${rCls.border} bg-[#060911]`}
                                 >
                                   <RelicIcon relicId={rid} className="h-5 w-5 object-contain" />
                                 </div>
@@ -1584,162 +1806,179 @@ export function TowerLobbyScreen({
                                     <span className={`ctr-font-mono text-[6.8px] font-black leading-none ${rCls.star}`}>
                                       {'★'.repeat(r.rarity)}
                                     </span>
-                                    {isEq && (
-                                      <span className="ctr-font-mono bg-[#00e5ff] px-1 py-[1px] text-[6px] font-black leading-none text-[#070709] uppercase">
-                                        ACTIVE
-                                      </span>
-                                    )}
+                                    <div className="flex items-center gap-1">
+                                      {r.bossOnly && (
+                                        <span className="ctr-font-mono bg-[#ff1e5a]/90 px-1 py-[1px] text-[5.8px] font-black leading-none text-white uppercase">
+                                          BOSS
+                                        </span>
+                                      )}
+                                      {isEq && (
+                                        <span className="ctr-font-mono bg-[#00e5ff] px-1 py-[1px] text-[6px] font-black leading-none text-[#070709] uppercase">
+                                          ACTIVE
+                                        </span>
+                                      )}
+                                    </div>
                                   </div>
-                                  <div className="ctr-font-display mt-0.5 truncate text-[8.2px] font-black leading-tight text-white uppercase">
+                                  <div className="ctr-font-display mt-0.5 truncate text-[8.5px] font-black leading-tight text-white uppercase">
                                     {r.name}
                                   </div>
                                 </div>
                               </div>
-                              <div className="relative z-10 mt-0.5">
+                              <div className="relative z-10 flex flex-col gap-1">
                                 <RelicEffectPill relic={r} />
+                                <p className="line-clamp-2 text-[7.2px] leading-[1.25] text-slate-300/90">
+                                  {r.description}
+                                </p>
                               </div>
                             </button>
                           );
                         })
                       ) : (
-                        <div className="col-span-2 flex flex-col items-center justify-center py-8 text-center">
+                        <div className="col-span-2 flex flex-col items-center justify-center py-8 text-center desktop:col-span-4">
                           <div className="ctr-font-mono text-[9.5px] font-black text-slate-200 uppercase">
-                            VAULT EMPTY
+                            {save.unlockedArtifactIds.length > 0 ? `NO ${relicFilter} RELICS` : 'VAULT EMPTY'}
                           </div>
                           <div className="mt-1 max-w-[240px] text-[8.5px] leading-snug text-slate-400">
-                            Defeat B10F+ Bosses for Shards.
+                            {save.unlockedArtifactIds.length > 0
+                              ? 'Switch filter to ALL to view unlocked Relics.'
+                              : 'Defeat B10F+ Bosses for Shards.'}
                           </div>
                         </div>
                       )}
                     </div>
                   </>
                 ) : (
-                  /* 2-Column Illustrated Risk Contract Chips (sortie-pact-chip.webp) */
-                  <div className="ctr-scroll-region grid min-h-0 flex-1 auto-rows-max content-start grid-cols-2 gap-1.5 overflow-y-auto pr-0.5">
-                    {TOWER_PACT_CATALOG.map((pact) => {
-                      const isOn = activePacts.includes(pact.id);
-                      const isRed = pact.tier === 'red';
-                      return (
-                        <button
-                          key={pact.id}
-                          type="button"
-                          aria-pressed={isOn}
-                          onClick={() => controller.togglePact(pact.id)}
-                          className={`sortie-pact-card relative flex min-h-[88px] flex-col justify-between gap-1 pt-[12px] pr-[12px] pb-[12px] pl-[22px] text-left transition active:scale-[0.97] ${
-                            isOn
-                              ? isRed
-                                ? 'sortie-chip-active-red'
-                                : 'sortie-chip-active-wild'
-                              : 'opacity-90 hover:opacity-100 hover:brightness-110'
-                          }`}
-                        >
-                          <img
-                            src={artUrl(ART_MANIFEST.uiKit.sortiePactChip)}
-                            alt=""
-                            aria-hidden="true"
-                            className="pointer-events-none absolute inset-0 h-full w-full object-fill"
-                          />
-                          {isOn && (
-                            <div
-                              aria-hidden="true"
-                              className={`pointer-events-none absolute inset-y-[10%] right-[5.5%] left-[10%] z-[2] ${
-                                isRed ? 'bg-[#ff1e5a]/16' : 'bg-[#f3e600]/13'
-                              }`}
-                              style={{
-                                clipPath: 'polygon(0 0, 88% 0, 100% 24%, 100% 100%, 0 100%)',
-                              }}
-                            />
-                          )}
-                          <div className="relative z-10 flex items-center gap-1.5 pr-[12px]">
-                            <div
-                              className={`flex h-7 w-7 shrink-0 items-center justify-center border ${
-                                isOn
-                                  ? isRed
-                                    ? 'border-[#ff1e5a] bg-[#ff1e5a]/20'
-                                    : 'border-[#f3e600] bg-[#f3e600]/20'
-                                  : 'border-white/20 bg-black/70'
-                              }`}
-                            >
-                              <ModifierIcon
-                                modifierKey={pact.icon}
-                                className="h-5 w-5 object-contain drop-shadow-[0_2px_3px_#000]"
-                                alt={pact.name}
-                              />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center justify-between gap-1">
-                                <span
-                                  className={`ctr-font-mono text-[6.5px] font-black leading-none uppercase ${
-                                    isRed ? 'text-[#ff5d94]' : 'text-[#f3e600]'
-                                  }`}
-                                >
-                                  {isRed ? 'RED LAW' : 'WILD'}
-                                </span>
-                                <span
-                                  className={`ctr-font-mono px-1 py-[1px] text-[6.6px] font-black leading-none ${
-                                    isOn
-                                      ? isRed
-                                        ? 'bg-[#ff1e5a] text-white'
-                                        : 'bg-[#f3e600] text-[#070709]'
-                                      : 'bg-white/12 text-amber-200'
-                                  }`}
-                                >
-                                  +{pact.lootBonusPct}%
-                                </span>
-                              </div>
-                              <div className="mt-0.5 truncate text-[8.4px] font-black leading-tight text-white">
-                                {pact.name}
-                              </div>
-                            </div>
-                          </div>
-                          {showPactDetails ? (
-                            <div className="relative z-10 line-clamp-2 text-[7.3px] leading-[1.3] text-slate-200/95">
-                              {pact.shortDesc}
-                            </div>
-                          ) : (
-                            <div className="relative z-10 flex items-center justify-between">
-                              <span
-                                className={`ctr-font-mono text-[7px] font-black uppercase ${
-                                  isOn ? (isRed ? 'text-[#ff5d94]' : 'text-[#f3e600]') : 'text-slate-400'
+                  <>
+                    {/* Pacts Header Strip cleanly aligned with Squad & Artifact */}
+                    <div className="flex shrink-0 items-center justify-between gap-2 px-1.5">
+                      <span className="ctr-font-mono text-[8px] font-black tracking-wider text-[#f3e600] uppercase">
+                        RISK CONTRACTS · STACK FOR +LOOT
+                      </span>
+                      <span
+                        className={`ctr-font-mono -skew-x-10 border px-2 py-[3px] text-[7px] font-black uppercase ${
+                          activePacts.length > 0
+                            ? 'border-[#f3e600]/65 bg-[#f3e600]/15 text-[#f3e600]'
+                            : 'border-white/20 bg-[#0b101b]/80 text-slate-400'
+                        }`}
+                      >
+                        <span className="inline-block skew-x-10">
+                          {activePacts.length > 0 ? `+${pactLootBonus}% LOOT` : `${activePacts.length}/${TOWER_PACT_CATALOG.length} ON`}
+                        </span>
+                      </span>
+                    </div>
+
+                    {/* 2-Column Mobile / 4-Column Desktop Neo-Shibuya Tactical Risk Contract Cards */}
+                    <div className="ctr-scroll-region grid min-h-0 flex-1 auto-rows-max content-start grid-cols-2 gap-1.5 overflow-y-auto pr-0.5 desktop:grid-cols-4 desktop:gap-2">
+                      {TOWER_PACT_CATALOG.map((pact) => {
+                        const isOn = activePacts.includes(pact.id);
+                        const isRed = pact.tier === 'red';
+                        return (
+                          <button
+                            key={pact.id}
+                            type="button"
+                            aria-pressed={isOn}
+                            onClick={() => controller.togglePact(pact.id)}
+                            className={`sortie-tactical-card flex flex-col justify-between gap-1.5 p-2 pl-2.5 text-left ${
+                              isOn
+                                ? isRed
+                                  ? 'sortie-tactical-card-red'
+                                  : 'sortie-tactical-card-wild'
+                                : 'opacity-90 hover:opacity-100'
+                            }`}
+                            style={
+                              {
+                                '--sortie-card-stripe': isRed
+                                  ? 'repeating-linear-gradient(-45deg, #ff1e5a 0 3px, #0b0f19 3px 6px)'
+                                  : 'repeating-linear-gradient(-45deg, #f3e600 0 3px, #0b0f19 3px 6px)',
+                              } as CSSProperties
+                            }
+                          >
+                            <div className="relative z-10 flex items-center gap-1.5 pr-1">
+                              <div
+                                className={`flex h-7 w-7 shrink-0 items-center justify-center border ${
+                                  isOn
+                                    ? isRed
+                                      ? 'border-[#ff1e5a] bg-[#ff1e5a]/20'
+                                      : 'border-[#f3e600] bg-[#f3e600]/20'
+                                    : isRed
+                                      ? 'border-[#ff1e5a]/35 bg-[#060911]'
+                                      : 'border-[#f3e600]/35 bg-[#060911]'
                                 }`}
                               >
-                                {isOn ? 'ACTIVE' : 'TAP TO ADD'}
-                              </span>
+                                <ModifierIcon
+                                  modifierKey={pact.icon}
+                                  className="h-5 w-5 object-contain drop-shadow-[0_2px_3px_#000]"
+                                  alt={pact.name}
+                                />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-1">
+                                  <span
+                                    className={`ctr-font-mono text-[6.5px] font-black leading-none uppercase ${
+                                      isRed ? 'text-[#ff5d94]' : 'text-[#f3e600]'
+                                    }`}
+                                  >
+                                    {isRed ? 'RED LAW' : 'WILD'}
+                                  </span>
+                                  <div className="flex items-center gap-1">
+                                    {isOn && (
+                                      <span
+                                        className={`ctr-font-mono px-1 py-[1px] text-[6px] font-black leading-none uppercase ${
+                                          isRed ? 'bg-[#ff1e5a] text-white' : 'bg-[#f3e600] text-[#070709]'
+                                        }`}
+                                      >
+                                        ON
+                                      </span>
+                                    )}
+                                    <span
+                                      className={`ctr-font-mono px-1 py-[1px] text-[6.6px] font-black leading-none ${
+                                        isOn
+                                          ? isRed
+                                            ? 'border border-[#ff1e5a]/60 bg-[#ff1e5a]/25 text-rose-200'
+                                            : 'border border-[#f3e600]/60 bg-[#f3e600]/20 text-[#f3e600]'
+                                          : 'bg-white/10 text-amber-200'
+                                      }`}
+                                    >
+                                      +{pact.lootBonusPct}%
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="ctr-font-display mt-0.5 truncate text-[8.5px] font-black leading-tight text-white uppercase">
+                                  {pact.name}
+                                </div>
+                              </div>
                             </div>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
+                            <p className="relative z-10 line-clamp-2 text-[7.4px] leading-[1.28] text-slate-200/90">
+                              {pact.shortDesc}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
                 )}
               </div>
 
               {/* Pinned Iconic Full-Width DEPLOY TOWER CTA inside Console Deck Footer */}
-              <div className="relative z-10 mt-1.5 shrink-0">
+              <div className="relative z-10 mt-1.5 shrink-0 px-1 desktop:mx-auto desktop:w-full desktop:max-w-[680px]">
                 <button
                   type="button"
                   onClick={() => controller.launchTowerRun()}
-                  className="ns-deploy-btn group relative flex h-[46px] min-w-0 w-full items-center justify-center overflow-visible"
+                  className="sortie-deploy-cta group h-[44px] min-w-0 w-full overflow-visible desktop:h-[40px]"
                 >
-                  <img
-                    src={artUrl(ART_MANIFEST.uiKit.loadoutBtnDeploy)}
-                    alt=""
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 h-full w-full object-fill drop-shadow-[0_4px_10px_rgba(0,0,0,0.9)]"
-                  />
                   <img
                     src={artUrl(ART_MANIFEST.uiKit.loadoutSparkleYellow)}
                     alt=""
                     aria-hidden="true"
-                    className="ns-spark-pulse pointer-events-none absolute -top-1 -left-1 z-20 h-6 w-6 object-contain"
+                    className="ns-spark-pulse pointer-events-none absolute -top-1.5 -left-1.5 z-20 h-6 w-6 skew-x-9 object-contain"
                   />
                   <img
                     src={artUrl(ART_MANIFEST.uiKit.loadoutBoltYellow)}
                     alt=""
                     aria-hidden="true"
-                    className="pointer-events-none absolute -top-2 -right-0.5 z-20 h-6 w-4 rotate-[8deg] object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]"
+                    className="pointer-events-none absolute -top-2 -right-1 z-20 h-6 w-4 rotate-[8deg] skew-x-9 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]"
                   />
-                  <span className="ns-font-comic ns-text-stroke relative z-10 truncate whitespace-nowrap px-3 text-[16px] leading-none tracking-[0.04em] text-white uppercase min-[390px]:text-[18px]">
+                  <span className="ns-font-comic ns-text-stroke relative z-10 inline-block skew-x-9 truncate whitespace-nowrap px-4 text-[16px] leading-none tracking-[0.05em] text-white uppercase min-[390px]:text-[18px]">
                     {activeDiff === 'nightmare'
                       ? activeCp > 1
                         ? `${tr(lang, 'DEPLOY', 'TERJUN')} NM B${activeCp}F`
